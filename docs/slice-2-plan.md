@@ -1,0 +1,93 @@
+---
+title: Guild Guardian — slice 1 status and slice 2 plan
+relevance: Pick-up doc for continuing Guild Guardian coding — what slice 1 built and verified in-game, the dev workflow (live-client junction, reload vs restart, lint tool), hard-won WoW Forever pitfalls, and the ordered slice 2 backlog with design notes and APIs to verify.
+tags: [guild-guardian, wow, forever, addon, slice-2, handoff, plan]
+created: 2026-11-11
+author: Sam
+---
+
+# Guild Guardian — slice 1 status and slice 2 plan
+
+Read with [guild-guardian-spec.md](guild-guardian-spec.md), the design of record. This doc covers what has actually been built and what comes next.
+
+## Slice 1: done and verified in-game (Ric, 2026-11-11)
+
+| Area | State |
+|---|---|
+| Roster | C_Club scan, secret-value safe; search; online filter; sort online → rank → last seen → name; class colors; last-known zone for offline members |
+| Professions | Other members: **names only**. The roster's `professionNRank` is *not* skill on Forever (always 1). Self: real `rank/maxRank` via `GetProfessions` + `GetProfessionInfo` (refreshes on `SKILL_LINES_CHANGED`) |
+| Detail panel | Rank, zone, status, professions, notes (officer note only if `C_GuildInfo.CanViewOfficerNote()`), Whisper |
+| Promote/Demote | Secure macro buttons (`/gpromote Name`, `LeftButtonUp` + `useOnKeyDown=false`). **Confirmed by the `CHAT_MSG_SYSTEM` line** (pattern built from `ERR_GUILD_PROMOTE_SSS`/`ERR_GUILD_DEMOTE_SSS`), with a 60 s roster override so a stale roster can't re-arm the old rank. Buttons stay locked until confirmed or roster refresh (15 s ceiling). Audit entries go to `GuildGuardianDB.guilds[clubId].audit` (no UI yet) |
+| Ranks | Add, delete (empty only, confirm popup, red label), Up/Down (`GuildControlGetAllowedShifts` only for i > 1 and > 2 ranks). Rename/permissions open Blizzard's panel (`GuildControlUI_Show()`); GG enters **compact mode** (580 px, sidebar hidden) and docks beside it, then restores width and position on the panel's `OnHide` (deferred if in combat) |
+| Window | `ButtonFrameTemplate`, 1150×540, **left sidebar** (`SECTIONS` table in `UI.lua`), remembers last section (`GuildGuardianCharDB.section`), Esc closes, drag saves position (not while docked) |
+| EllesmereUI | Skinned via `EllesmereUI.RegisterSkin` (Shell, insets, buttons, edit box, checkbox, scroll bar). Secure buttons are also skinned, **out of combat only** (spec §7) |
+
+**Still to test in-game:**
+- **T14:** hover and click Promote/Demote in combat with `/console taintLog 1` (secure-button skin).
+- Open GG in combat, then close it with Esc and drag it. Brann expects this to be allowed (a parent of secure buttons); it hasn't been verified.
+- T8, T9, T10, T10b from the spec §9 are needed for slice 2 (spec, inspect, comms).
+
+## Code map (`GuildGuardian/`)
+
+| File | Role |
+|---|---|
+| `Core.lua` | Namespace, event dispatcher `ns.On`, SavedVariables init, `ns.IsSecret`/`ns.Safe`, `ns.GuildData()` (per-guild table keyed by club ID), `/gg` |
+| `Roster.lua` | Scan + coalescing (0.5 s), throttled `C_GuildInfo.GuildRoster()` (15 s), filters, overrides, cache |
+| `Ranks.lua` | Rank list/actions, Blizzard panel + docking |
+| `Secure.lua` | Promote/Demote buttons, arming, confirmation, audit, combat overlay |
+| `UI.lua` | Window, sidebar, Roster/Ranks pages, compact mode, EUI skin queue |
+
+Load order (TOC) matters: Core → Roster → Ranks → Secure → UI.
+
+## Dev workflow
+
+- **Live client:** `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\GuildGuardian` is a **junction** to `<repo>/GuildGuardian`, so edits are live with no copy step. Ric wants every change deployed automatically.
+- **Reload vs restart:** Lua/XML edits need `/reload`. New files or `.toc` changes need a full client restart.
+- **Lint before every handoff:** `cd tools && npm install && node check-lua.js`. It reports parse errors plus the globals each file uses; scan them for typos or locals used above their declaration (this caught real bugs twice).
+- **Errors:** Ric has `/console scriptErrors 1`. Window build runs in `xpcall` and forwards errors to `geterrorhandler()`, so failures pop up instead of failing silently.
+- **Verify every API** against `Ketho/wow-ui-source-forever` (branch `forever`; game type `camelot` = `Camelot/` overrides on `Mainline/`). Forever is the 12.1 engine with vanilla content.
+- **Shell gotcha:** editing Lua via bash heredocs mangles `\n` and `\001`. Write edit scripts to a file first, or use the Edit tool.
+
+## Pitfalls already paid for (don't repeat)
+
+1. Secure buttons need `useOnKeyDown=false`; addon buttons otherwise act on the down phase.
+2. **Protected frames can't anchor to regions** (font strings, textures). Anchor them to a Frame at fixed offsets.
+3. `GuildControlGetAllowedShifts(1)` errors with "invalid rank order". Never query the GM rank.
+4. The server roster lags by up to about 60 s; `C_GuildInfo.GuildRoster()` requests are throttled server-side. Confirm actions from `CHAT_MSG_SYSTEM`, not the roster.
+5. `GuildControlSaveRank` (rename) and `C_GuildInfo.Promote` are blocked for addons. API doc flags don't predict this; only in-game tests do.
+6. Blizzard's rank panel is a managed UI panel (`area = "left"`). Move GG, never the panel.
+7. Lua locals must be declared above first use, or the use silently becomes a global.
+
+## Slice 2 backlog (agreed order)
+
+### 1. Alt linking (spec F4, §5)
+- **UI:** an "Alts" block in the detail panel (it fills the empty gap) with "Link alt…" and "Set as main". The link dialog is a search list of guild members (wireframe in spec §2.3). In the roster, alts are indented under their main, with a "Mains only" filter.
+- **Data:** `GuildGuardianDB.guilds[clubId].links[altGUID] = { main = mainGUID, src = "officer", ts }`, one level only (linking to an alt re-points to its main). Search matches the main's name for alts.
+- **Decide with Ric:** who can link (GM only, or officers too); spec §10 Q1.
+- v2 options: write links into notes (blocked unless T5 passes), import "Alt of X" notes (F15).
+
+### 2. Addon comms (F8, spec §4.3)
+- Prefix `GGuard`, GUILD channel, self-report only: spec, item level, item IDs, profession **skill levels** (fixes the names-only limitation), declared main.
+- Check `Enum.SendAddonMessageResult` by name; re-queue on throttle or lockdown; secret-guard `CHAT_MSG_ADDON`.
+- Run T10/T10b first. Show source + age ("reported 2026-11-12") in the UI.
+
+### 3. Settings (EUI plugin)
+- With EUI installed, `EllesmereUI.RegisterPlugin("GuildGuardian", …)` puts the settings pages inside EUI's options window (see `PLUGINS_API.md` in the EllesmereUI repo). Without EUI, use a GG "Settings" sidebar section.
+- Candidate settings: share my data (default on, spec §10 Q2), auto-inspect group, purge-after days, group alts.
+
+### 4. Audit log view
+- New sidebar section listing `audit` entries (ISO date, 24-hour time, who, target, from → to), newest first. The data is already being recorded.
+
+### 5. Inspect (F9, spec §4.2)
+- Run T9 first. Forever's inspect frame has no talent tab, so spec may only come from comms.
+
+### Later
+- Bank section (Ric mentioned a Guild Bank tab).
+- Minimap/addon-compartment button.
+- Rank and class filters on the roster.
+- Sidebar scrolling once there are more entries than fit.
+
+## Open questions for Ric (carry forward)
+
+- Spec §10 Q1 (who links alts) and Q2 (share data default) block slice-2 items 1 and 2.
+- Bank tab scope: view contents, logs, or withdrawal limits?

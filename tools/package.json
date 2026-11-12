@@ -1,0 +1,11 @@
+{
+  "name": "guild-guardian-tools",
+  "private": true,
+  "description": "Dev-only checks for the Guild Guardian WoW addon (not shipped with the addon).",
+  "scripts": {
+    "check": "node check-lua.js"
+  },
+  "devDependencies": {
+    "luaparse": "^0.3.1"
+  }
+}
