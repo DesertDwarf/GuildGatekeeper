@@ -3,7 +3,7 @@ title: Guild Guardian — v1 design spec
 relevance: Design spec for the Guild Guardian addon on WoW Forever covering the v1 feature cut, UI wireframes, the secure promote/demote button, data collection (C_Club roster, inspect, addon comms), SavedVariables layout, the EllesmereUI theme, and the pre-coding /run test plan.
 tags: [guild-guardian, wow, forever, addon, spec, guild-ranks, secure-button, savedvariables, ellesmereui]
 created: 2026-11-11
-status: v0.2 — Brann review applied (pass-with-changes); awaiting Ric's approval
+status: v0.3 — Brann review applied; all must-have in-game tests passed (2026-11-11); awaiting Ric's approval
 author: Sam
 ---
 
@@ -29,12 +29,12 @@ Builds on the project brief (Clairvoyance workspace: `.clairvoyance/Docs/project
 | F4 | Main-to-alt linking (local, account-wide) | ✅ v1 | §5 |
 | F5 | Promote/demote buttons (one click = one step) | ✅ v1 | Secure macro button (§3) |
 | F6 | "Set rank to X" helper: shows the steps remaining; the button stays armed until the target is reached | ✅ v1 | Still one click per step, so no bulk |
-| F7 | Rank editor: add, delete (empty ranks only), rename, move up/down | ✅ v1 | Rename ❓ (T1) and move down ❓ (T3) |
+| F7 | Rank editor: add, delete (empty ranks only), move up/down; **rename hands off to Blizzard's rank settings** | ✅ v1 | Add/delete/up ✅, down ✅ (T3). `GuildControlSaveRank` is **blocked** from addon code ✅❌ (T1) |
 | F8 | Addon comms: members running Guild Guardian share their own spec, item level, gear, professions, and main | ✅ v1 | §4.3 |
 | F9 | Opportunistic inspect (target or group member, out of combat) | ✅ v1 | §4.2. Spec via inspect ❓ (T9) |
 | F10 | EllesmereUI skin when EUI is installed | ✅ v1 | §7. Cheap through EUI's public API |
 | F11 | Local audit log of rank changes made through Guild Guardian | ✅ v1 | Small. Useful for officers |
-| F12 | Rank permission flags editor | ⏭ v2 | v1 shows the flags read-only, plus an "Open Blizzard rank settings" button |
+| F12 | Rank permission flags editor | ⏭ v2, likely ❌ | Probably blocked like `GuildControlSaveRank` (T2 would confirm). v1 shows the flags read-only, plus an "Open Blizzard rank settings" button |
 | F13 | Write alt links into public/officer notes | ⏭ v2 | Depends on T5 (`C_GuildInfo.SetNote` is `HasRestrictions`) |
 | F14 | Share alt links between officers over comms | ⏭ v2 | Needs a trust model (who may assert links) |
 | F15 | Import alt links from existing note conventions ("Alt of X") | ⏭ v2 | Parser only, read-only. Easy follow-on |
@@ -133,24 +133,27 @@ window "Guild Guardian — Ranks":
     tab "Settings"
   list:
     slot "1 · Guild Master" state=locked:
-      text "1 member · cannot rename here, move, or delete" muted
+      text "1 member · can't move or delete" muted
     slot "2 · Officer":
       row:
-        input placeholder="Officer"
+        text "Officer" bold
+        spacer
         button "▲" disabled
         button "▼"
         button "Delete" disabled
       text "3 members · delete needs an empty rank" muted
     slot "3 · Raider" active:
       row:
-        input placeholder="Raider"
+        text "Raider" bold
+        spacer
         button "▲"
         button "▼"
         button "Delete" disabled
       text "11 members" muted
     slot "8 · Initiate":
       row:
-        input placeholder="Initiate"
+        text "Initiate" bold
+        spacer
         button "▲"
         button "▼" disabled
         button "Delete" accent=danger
@@ -158,7 +161,7 @@ window "Guild Guardian — Ranks":
   footer:
     row:
       button "Add rank" primary
-      button "Open Blizzard rank settings"
+      button "Rename / permissions…"
       spacer
       text "Ranks: 8 / 10" muted
 ```
@@ -166,7 +169,7 @@ window "Guild Guardian — Ranks":
 Behavior, mirroring `Blizzard_GuildControlUI.lua` (📄):
 - **Delete** is enabled only when `GetNumMembersInRank(i) == 0`. This matches Ric's ✅ finding. It is *also* disabled on the last rank when the rank above it has the authenticator flag (`C_GuildInfo.GuildControlGetRankFlags(i-1)[18]`).
 - **▲/▼** enabled state comes from `GuildControlGetAllowedShifts(i)`. Disable every arrow after a click until `GUILD_RANKS_UPDATE` fires, as Blizzard does (`GuildControlUI_DisableRankButtons`).
-- **Rename** commits on focus loss or Enter, only if the text changed and is non-empty: `GuildControlSetRank(i); GuildControlSaveRank(newName)`. This is the exact Blizzard pattern from `Blizzard_GuildControlUI.xml:33–34`. ❓ T1
+- **Rename: blocked for addons (T1, 2026-11-11).** `GuildControlSetRank(i); GuildControlSaveRank(newName)` (the Blizzard pattern from `Blizzard_GuildControlUI.xml:33–34`) raised *"ForceTaint_Strong has been blocked from an action only available to the Blizzard UI"* when run from `/run`. GG shows each rank name read-only, with a **"Rename in Blizzard UI"** button that opens Blizzard's guild rank settings. `GuildControlUI_Show()` (Blizzard's own bootstrap function) opens just that panel from addon code ✅ T19. To make it feel built in, **GG moves its own window, not Blizzard's**. The rank panel is a managed UI panel (`UIPanelWindows["GuildControlUI"] = { area = "left", … }` 📄 `UIPanelWindows.lua:33`), so Blizzard's panel manager snaps it back to the left slot (T20 ✅ confirmed this). GG therefore leaves the panel where it is and, out of combat, repositions its own window just right of `GuildControlUI:GetRight()`, restoring its saved position when the panel closes (`OnHide` hook via `HookScript`, which is non-tainting). Rename happens in Blizzard's edit box, and GG's list refreshes on `GUILD_RANKS_UPDATE`. GG never touches `UIPanelWindows` or calls `SetPoint` on Blizzard's frame.
 - **Add** calls `GuildControlAddRank(name)` ✅. Cap at `MAX_GUILDRANKS` (📄 Blizzard uses it; value to confirm in-game).
 - Ranks are only editable when `IsGuildLeader()`. Officers get a read-only view.
 - Each edit fires a `GUILD_RANKS_UPDATE`, and the view always re-reads from the API. No optimistic local state.
@@ -200,12 +203,13 @@ window "Link alt to Benaiah Savan":
 local promote = CreateFrame("Button", "GuildGuardianPromoteButton", detail,
     "SecureActionButtonTemplate, UIPanelButtonTemplate")
 promote:SetAttribute("type", "macro")
-promote:RegisterForClicks("LeftButtonUp")  -- up phase only, left button only (see click note)
+promote:RegisterForClicks("LeftButtonUp")  -- up phase only, left button only
+promote:SetAttribute("useOnKeyDown", false) -- REQUIRED: without it, addon buttons act on the DOWN phase (see click note)
 
 -- Called when the selected member changes (out of combat only).
 local function ArmRankButtons(member)
     if InCombatLockdown() then return QueueAfterCombat(ArmRankButtons, member) end
-    local name = ShortName(member.name)  -- strip "-Realm" (see T7); never quote
+    local name = member.name  -- Forever is realmless: roster names have no "-Realm" (T6 ✅); never quote
     if not IsSafeMacroName(name) then return DisarmRankButtons("invalid name") end
     promote:SetAttribute("macrotext", "/gpromote " .. name)
     demote:SetAttribute("macrotext",  "/gdemote "  .. name)
@@ -234,7 +238,7 @@ Rules:
 7. **Alternative to retest (T4):** the Blizzard roster dropdown uses `C_GuildInfo.SetGuildRankOrder(guid, rank)` (📄 `GuildRoster.lua:40`), which could set a rank directly from any secure context. It is `HasRestrictions`, and Ric hasn't tested it, so v1 assumes it's blocked. If T4 shows it works from `/run`, F6 becomes a single call. That's unlikely.
 8. **Skin:** the two secure buttons stay **stock** (un-skinned) in v1. See §7 and T14.
 
-**Click note (📄 in source; ❓ until T11/T11b pass in-game):** in `SecureActionButton_OnClick` (`SecureTemplates.lua:802–825`), a secure *mouse* press forces `useOnKeyDown` to false, so the macro always runs on the **up** phase whatever `ActionButtonUseKeyDown` is set to. Registering `AnyDown` therefore buys nothing, and it would fire `PostClick` on the down phase, disabling the button before the up phase could act (Brann's 🔴). Hence `LeftButtonUp` only. That also stops a right-click or middle-click from promoting anyone.
+**Click note (📄, corrected after T11 failed in-game on 2026-11-11):** `SecureActionButtonTemplate` calls `SecureActionButton_OnClick(self, button, down)` with **no** `isKeyPress`/`isSecureAction` arguments for addon-created buttons (`SecureTemplates.xml:6–8`: *"for now AddOns won't be able to have isKeyPress or isSecureAction set"*). The handler therefore uses the `useOnKeyDown` attribute, falling back to the `ActionButtonUseKeyDown` CVar (on by default), and acts only on the **down** phase. With only `LeftButtonUp` registered and no attribute, the click does nothing, which is exactly what T11 showed. Fix: keep `LeftButtonUp` (so PostClick fires once, after the action: Brann's 🔴 still holds) **and** set `useOnKeyDown=false`. ✅ T11 passed with this setup (2026-11-11).
 
 ---
 
@@ -252,7 +256,7 @@ flowchart LR
 
 Primary source: `C_Club.GetGuildClubId()` → `C_Club.GetClubMembers(clubId)` → `C_Club.GetMemberInfo(clubId, memberId)` (📄 `ClubDocumentation.lua`). This is the same path Blizzard's Communities roster uses. `ClubMemberInfo` fields include `guid, name, level, classID, race, zone, guildRank, guildRankOrder, memberNote, officerNote, presence, lastOnline{Year,Month,Day,Hour}, profession1ID/Name/Rank, profession2ID/Name/Rank`.
 
-- **Professions** come from this API for free, *if* Forever's server fills them in for vanilla professions. ❓ T6. Fallback: self-report over comms (§4.3).
+- **Professions come from the roster** ✅ (T6, 2026-11-11: `Mining 1 · Blacksmithing`). No inspect or comms needed for professions; comms self-report is only a freshness bonus.
 - Refresh: call `C_GuildInfo.GuildRoster()` (📄) on open and at most every 15 s. Rebuild on `GUILD_ROSTER_UPDATE` / `CLUB_MEMBER_UPDATED` (📄 events exist).
 - **Secret values.** `GetClubMembers`/`GetMemberInfo` are `SecretInChatMessagingLockdown` (📄). A secret value can't be compared, concatenated, used as a table key, or stored, and any of those throws.
   - Skip scans up front while `C_ChatInfo.InChatMessagingLockdown()` (📄 `ChatInfoDocumentation.lua:293`, existence ❓ T15) or `InCombatLockdown()` is true. Feature-detect it (`local f = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown`) rather than assuming it.
@@ -384,20 +388,20 @@ No Ace3 dependency. Libraries: LibStub only, plus CTL if Brann recommends it.
 | # | Purpose | Command(s) | Pass looks like |
 |---|---|---|---|
 | T0 | Setup: two test ranks | `/run GuildControlAddRank("GGTestA") GuildControlAddRank("GGTestB")` (✅ API) | Two new bottom ranks |
-| T1 | **Rename rank** | ① `/run local n=GuildControlGetNumRanks() GuildControlSetRank(n) GuildControlSaveRank("GGRenamed")` ② `/run print(GuildControlGetRankName(GuildControlGetNumRanks()))` | ② prints `GGRenamed`. No taint error |
+| T1 | **Rename rank** — ❌ **blocked** (2026-11-11: ForceTaint_Strong on ①; ② still printed `GGTestA`) | ① `/run local n=GuildControlGetNumRanks() GuildControlSetRank(n) GuildControlSaveRank("GGRenamed")` ② `/run print(GuildControlGetRankName(GuildControlGetNumRanks()))` | Done. Rename goes through Blizzard UI (§2.2) |
 | T2 | Permission flag write (v2, but cheap to learn now). Flag 2 = **guild chat speak**, on the **bottom test rank only** | ① `/run GGF=C_GuildInfo.GuildControlGetRankFlags(GuildControlGetNumRanks())[2] print(GGF)` ② `/run GuildControlSetRank(GuildControlGetNumRanks()) GuildControlSetRankFlag(2,not GGF)` ③ repeat ① | ③ prints the opposite of ①. Then run ② again to flip it back |
-| T3 | **Shift rank down** (only the two test ranks swap) | `/run GuildControlShiftRankDown(GuildControlGetNumRanks()-1)` | `GGTestA`/`GGTestB` swap. Run it again to restore the order |
+| T3 | **Shift rank down** ✅ (2026-11-11) (only the two test ranks swap) | `/run GuildControlShiftRankDown(GuildControlGetNumRanks()-1)` | `GGTestA`/`GGTestB` swap. Run it again to restore the order |
 | T4 | `SetGuildRankOrder` from addon code | ① `/run local c=C_Club.GetGuildClubId() for _,m in ipairs(C_Club.GetClubMembers(c)) do local i=C_Club.GetMemberInfo(c,m) if i and i.name=="<Test Alt>" then GGM=i end end print(GGM and GGM.guid)` ② `/run C_GuildInfo.SetGuildRankOrder(GGM.guid,GGM.guildRankOrder+1)` | ① prints a GUID. ② expect ❌ ForceTaint. If it works, F6 simplifies |
 | T5 | Write a note from addon code | `/run C_GuildInfo.SetNote(GGM.guid,"GG test",true)` (after T4 ①) | ✅ unlocks F13 |
-| T6 | **C_Club roster fields** | `/run local c=C_Club.GetGuildClubId() local i=C_Club.GetMemberInfo(c,C_Club.GetClubMembers(c)[1]) print(c,i.name,i.guildRankOrder,i.zone,i.profession1Name,i.profession1Rank,i.profession2Name)` | Professions not nil = free profession data. Note `c`, and compare it on a second login (guild key stability) |
+| T6 | **C_Club roster fields** ✅ (2026-11-11: professions filled, no realm in names) | `/run local c=C_Club.GetGuildClubId() local i=C_Club.GetMemberInfo(c,C_Club.GetClubMembers(c)[1]) print(c,i.name,i.guildRankOrder,i.zone,i.profession1Name,i.profession1Rank,i.profession2Name)` | Professions not nil = free profession data. Note `c`, and compare it on a second login (guild key stability) |
 | T6b | Legacy roster API (low priority) | `/run print(GetGuildRosterInfo(1))` | Only matters if C_Club proves unreliable |
-| T7 | **Name format** | Look at T4 ①'s `GGM.name`. If it includes `-Realm`, also try `/gpromote <Test Alt>-<Realm>` | Tells `ShortName()` whether to strip the realm |
+| T7 | **Name format** — ✅ answered by T6 (2026-11-11): names have no `-Realm`; Forever is realmless | — | No realm stripping needed |
 | T8 | Own spec | `/run local s=C_SpecializationInfo.GetSpecialization() print(s, C_SpecializationInfo.GetSpecializationInfo(s))` | Spec index + ID + name |
 | T9 | Inspect spec/gear | Target a guildie. ① `/run NotifyInspect("target")` ② after 2 s: `/run print(C_SpecializationInfo.GetInspectSpecialization("target"), GetInventoryItemLink("target",1))` | Spec ID ≠ 0 means inspect gives spec |
 | T10 | Addon comms | `/run print(C_ChatInfo.RegisterAddonMessagePrefix("GGuardT"), C_ChatInfo.SendAddonMessage("GGuardT","hi","GUILD"))` | Second value is the result enum (0 = `Success`) |
 | T10b | Comms in an instance | Repeat T10 inside a dungeon, both in and out of combat | Learn the lockdown result (e.g. 11 = `AddOnMessageLockdown`) |
-| T11 | **Secure button prototype** (core v1 mechanism) | ① `/run local b=CreateFrame("Button","GGT",UIParent,"SecureActionButtonTemplate,UIPanelButtonTemplate") b:SetSize(140,26) b:SetPoint("CENTER") b:SetText("GG test")` ② `/run GGT:RegisterForClicks("LeftButtonUp") GGT:SetAttribute("type","macro") GGT:SetAttribute("macrotext","/gpromote <Test Alt>")` — click once. Then repeat ② with `/gdemote` | The test alt moves **exactly one** rank per click |
-| T11b | One step per click | With T11 armed: double-click quickly, wait, then press and hold the mouse button for 1 s before releasing. Also try a right-click | Double-click moves **two** steps (the prototype has no debounce; GG's debounce prevents this), the hold moves one step on release, and right-click does nothing |
+| T11 | **Secure button prototype** (core v1 mechanism) ✅ (2026-11-11: promote and demote each moved one rank, with `useOnKeyDown=false`) | ① `/run local b=CreateFrame("Button","GGT",UIParent,"SecureActionButtonTemplate,UIPanelButtonTemplate") b:SetSize(140,26) b:SetPoint("CENTER") b:SetText("GG test")` ② `/run GGT:RegisterForClicks("LeftButtonUp") GGT:SetAttribute("type","macro") GGT:SetAttribute("useOnKeyDown",false) GGT:SetAttribute("macrotext","/gpromote <Test Alt>")` — click once. Then repeat ② with `/gdemote` | The test alt moves **exactly one** rank per click |
+| T11b | One step per click ✅ (2026-11-11: double-click = 2 steps as predicted; hold = 1 step on release; right-click = nothing) | With T11 armed: double-click quickly, wait, then press and hold the mouse button for 1 s before releasing. Also try a right-click | Double-click moves **two** steps (the prototype has no debounce; GG's debounce prevents this), the hold moves one step on release, and right-click does nothing |
 | T11c | Combat behavior | In combat (e.g. a training dummy): ① `/run GGT:SetAttribute("macrotext","/gdemote <Test Alt>")` ② `/run GGT:Disable()` ③ click `GGT` | ① expect ADDON_ACTION_BLOCKED. Record whether ② is blocked and whether ③ still works |
 | T12 | EllesmereUI present | With EUI installed: `/run print(EllesmereUI and EllesmereUI.RegisterSkin, EllesmereUI and EllesmereUI.IS_FOREVER)` | `function: … true` |
 | T13 | Rank cap | `/run print(MAX_GUILDRANKS, GuildControlGetNumRanks())` | Confirms the cap the UI enforces |
@@ -406,6 +410,8 @@ No Ace3 dependency. Libraries: LibStub only, plus CTL if Brann recommends it.
 | T16 | What confirms a rank change | ① `/run GGE=CreateFrame("Frame") for _,e in ipairs({"GUILD_ROSTER_UPDATE","CLUB_MEMBER_UPDATED","CHAT_MSG_SYSTEM"}) do GGE:RegisterEvent(e) end GGE:SetScript("OnEvent",function(_,e) print(GetTime(),e) end)` ② click `GGT` | Which events fire, and how long after the click |
 | T17 | Promote an offline member | Log the test alt out, then click `GGT` | Works or not, and the exact failure message |
 | T18 | GM safety | ① from a non-GM officer, if one is available: `/gdemote <Guild Master name>` ② try to `/gpromote` an officer into rank 1 | Both fail safely. Record the messages |
+| T19 | Open Blizzard rank settings from addon code ✅ (2026-11-11: opens just the rank panel) | ① `/run GuildControlUI_Show()` ② rename a test rank in that panel by hand | Panel opens and the rename sticks, with no taint popup |
+| T20 | Docked rank panel: rename still works after addon code moves the panel — ✅ (2026-11-11): panel snapped back to the left edge (managed panel), but renames in it stuck twice (③ printed each new name) with no taint popup. Design changed to move GG instead | ① `/run GuildControlUI_Show() GuildControlUI:ClearAllPoints() GuildControlUI:SetPoint("LEFT",UIParent,"CENTER",50,0)` ② rename a test rank in that panel by hand, then click elsewhere ③ `/run print(GuildControlGetRankName(GuildControlGetNumRanks()))` | Panel moves; ③ prints the new name; no taint popup |
 
 **Cleanup**
 - `/run GuildControlDelRank(GuildControlGetNumRanks())`, run twice. It only deletes the **last** rank, and only if it's empty, so move the test alt out first.
@@ -437,3 +443,10 @@ No Ace3 dependency. Libraries: LibStub only, plus CTL if Brann recommends it.
   - 🟡 Tests: lines split under 255 chars, placeholders explained, two test ranks, flag 2 named; added T11b, T11c, T14–T18.
   - Declined: `## LoadOnDemand: 0` (that's already the default).
   - Brann offered a re-review of v0.2.
+- 2026-11-11 — Ric's first test run (v0.3):
+  - T1 ❌: `GuildControlSaveRank` is blocked (ForceTaint_Strong). Rename now hands off to Blizzard UI; T19 added.
+  - T3 ✅. T6 ✅: professions come from the roster, and names have no realm (T7 answered).
+  - T11 did nothing. Root cause: the v0.2 click-note misread. Addon buttons don't get `isSecureAction`, so `useOnKeyDown=false` is required with `LeftButtonUp`. Spec code and T11 fixed.
+  - Re-run: T11 ✅ promote and demote, one rank each. T19 ✅ `GuildControlUI_Show()` opens the rank panel. Added T20 (docked panel) for an in-addon rename feel.
+  - T20: Blizzard's panel manager snaps the rank panel back to the left slot. Docking design flipped: GG positions its own window beside the panel. Renames there stuck twice with no taint (✅).
+  - T11b ✅: double-click = two steps (so GG's debounce is required), hold = one step on release, right-click = nothing. **All must-have tests passed.**
