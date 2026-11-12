@@ -10,6 +10,15 @@ author: Sam
 
 Read with [guild-guardian-spec.md](guild-guardian-spec.md), the design of record. This doc covers what has actually been built and what comes next.
 
+## ▶ Verify first next session (remind Ric!)
+
+Ric asked to be reminded to check these before anything else:
+1. **Status line clears when selecting another member.** Promote/demote someone, then click a different member: the "Promoted/Demoted X…" line under the buttons should disappear. Reselecting during an in-flight change keeps the status (by design). Fixed 2026-11-11 in `Secure.Arm`, not yet seen in-game.
+2. **T14:** hover and click Promote/Demote in combat (training dummy) with `/console taintLog 1`. These are now EUI-skinned.
+3. Open GG in combat, then close it with Esc and drag it.
+
+Seen working in Ric's 2026-11-11 screenshots: grey/white sidebar labels, offline zone in the list, red Delete label, skinned Promote/Demote.
+
 ## Slice 1: done and verified in-game (Ric, 2026-11-11)
 
 | Area | State |
@@ -63,7 +72,10 @@ Load order (TOC) matters: Core → Roster → Ranks → Secure → UI.
 ### 1. Alt linking (spec F4, §5)
 - **UI:** an "Alts" block in the detail panel (it fills the empty gap) with "Link alt…" and "Set as main". The link dialog is a search list of guild members (wireframe in spec §2.3). In the roster, alts are indented under their main, with a "Mains only" filter.
 - **Data:** `GuildGuardianDB.guilds[clubId].links[altGUID] = { main = mainGUID, src = "officer", ts }`, one level only (linking to an alt re-points to its main). Search matches the main's name for alts.
-- **Decide with Ric:** who can link (GM only, or officers too); spec §10 Q1.
+- **Permission (decided by Ric, 2026-11-11):** the GM picks the **lowest rank allowed to link alts**; that rank and every rank above it may link. Example: picking "Officer" also allows "Pastor" and "Guild Master".
+  - Store as a rank **order**, not a name (rank names can change). Re-validate after `GUILD_RANKS_UPDATE`: if the GM reorders or deletes ranks, the threshold must follow the intended rank. Store `{ order, nameAtSave }`, and if the name at that order changed, show a warning in Settings.
+  - The setting only matters to *other* players' clients once links are shared (F14). It has to reach them from the GM: broadcast it over GG comms (GM-signed by sender rank order 1, verified on receipt via the roster) and cache it per guild. In v1, links are local, so it gates only the link UI on each client.
+  - Enforced client-side (receivers drop links from senders below the threshold). It's a convenience rule, not security.
 - v2 options: write links into notes (blocked unless T5 passes), import "Alt of X" notes (F15).
 
 ### 2. Addon comms (F8, spec §4.3)
@@ -73,7 +85,9 @@ Load order (TOC) matters: Core → Roster → Ranks → Secure → UI.
 
 ### 3. Settings (EUI plugin)
 - With EUI installed, `EllesmereUI.RegisterPlugin("GuildGuardian", …)` puts the settings pages inside EUI's options window (see `PLUGINS_API.md` in the EllesmereUI repo). Without EUI, use a GG "Settings" sidebar section.
-- Candidate settings: share my data (default on, spec §10 Q2), auto-inspect group, purge-after days, group alts.
+- **Data sharing (decided by Ric, 2026-11-11):** ask on first load with a popup ("Share your character's spec, gear, and profession levels with guildmates who run Guild Guardian?" Yes/No). **Esc, close, or No = off.** The answer is saved to `GuildGuardianDB.settings.shareData` (account-wide, `nil` = not asked yet) and can be changed in Settings. No comms are sent until the answer is Yes.
+- GM-only setting: "Lowest rank allowed to link alts" (dropdown of current ranks; see item 1).
+- Other candidate settings: auto-inspect group, purge-after days, group alts.
 
 ### 4. Audit log view
 - New sidebar section listing `audit` entries (ISO date, 24-hour time, who, target, from → to), newest first. The data is already being recorded.
@@ -89,5 +103,5 @@ Load order (TOC) matters: Core → Roster → Ranks → Secure → UI.
 
 ## Open questions for Ric (carry forward)
 
-- Spec §10 Q1 (who links alts) and Q2 (share data default) block slice-2 items 1 and 2.
+- ~~Spec §10 Q1/Q2~~ answered 2026-11-11 (see items 1 and 3 above).
 - Bank tab scope: view contents, logs, or withdrawal limits?

@@ -421,8 +421,8 @@ No Ace3 dependency. Libraries: LibStub only, plus CTL if Brann recommends it.
 
 ## 10. Open questions for Ric
 
-1. Should officers (not just the GM) be able to use the alt-linking UI, and should their links count as authoritative?
-2. Opt-in or opt-out for sharing your own data over comms? (The spec assumes **on by default** with a toggle.)
+1. ~~Who can link alts?~~ **Answered 2026-11-11:** the GM picks the lowest rank allowed to link alts; that rank and all ranks above it may link (details in `slice-2-plan.md`).
+2. ~~Share data by default?~~ **Answered 2026-11-11:** ask on first load (Yes/No); Esc, close, or No = off; changeable in Settings.
 3. Is the audit log (F11) worth keeping in v1, or should it be cut?
 4. Any roster columns missing for your guild's workflow (e.g., join date, guild rep, raid attendance)?
 5. Do you want main/alt links written into notes eventually (v2), and if so, which note and what format?

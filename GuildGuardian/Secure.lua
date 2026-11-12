@@ -79,7 +79,11 @@ end
 
 -- Points the buttons at `entry` (or clears them when nil). Out of combat only.
 function Secure.Arm(entry)
+    -- A new selection clears the last result ("Demoted X…"). Roster refreshes
+    -- re-arm the same member and keep it; an in-flight change keeps its status.
+    local previousGUID = selected and selected.guid
     selected = entry
+    if not pending and (entry and entry.guid) ~= previousGUID then SetStatus("") end
     if not promote then return end
     if InCombatLockdown() then
         armAfterCombat = true
