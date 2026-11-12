@@ -1,0 +1,16 @@
+# Clairvoyance workspace state (staff notes, routing, session files)
+.clairvoyance/
+library.md
+.tmp/
+.git-worktrees/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Packaging output
+*.zip
+.release/
