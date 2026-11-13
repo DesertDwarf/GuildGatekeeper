@@ -1254,48 +1254,39 @@ local SECTIONS = {
     { key = "settings", label = "Settings" },
 }
 local NAV_ROW_HEIGHT = 28
--- The Achievements tabard has 44 px of plain cloth above the emblem (it hangs
--- from a tall banner rail there). We crop that off the top of both the
--- background and the border, which share the same 256 px-tall texture grid,
--- so they stay aligned and nothing is stretched.
-local TABARD_CROP = 44
-local HEADER_HEIGHT = 176 - TABARD_CROP   -- guild tabard + name + member count above the sidebar entries
-
--- Guild header: the hanging guild tabard from Blizzard's Achievements window
--- (AchievementGuildTabardTemplate: explicit file and texture coordinates,
--- identical in Forever and retail), hanging from the top of the sidebar. The
--- emblem is drawn at 52x60, close to its 64 px native size, and the header
--- never scales with the window, so it stays sharp.
-local TABARD_FILE = "Interface\\AchievementFrame\\GuildTabard"
+-- Guild header: the guild crest exactly as Blizzard's Guild & Communities
+-- list draws it (CommunitiesList.xml, identical in Forever and retail): the
+-- communities-guildbanner-background/-border atlases at 52x51 with the
+-- emblem 36x42, centered 5.5 px above the shield's center. Drawn at 1.25x;
+-- the emblem (64 px native) still stays below native size, so it is sharp.
+local CREST_SCALE = 1.25
+local HEADER_HEIGHT = 124   -- crest + name + member count above the sidebar entries
 
 local function BuildGuildHeader(parent)
+    local k = CREST_SCALE
     local h = CreateFrame("Frame", nil, parent)
     h:SetPoint("TOPLEFT", 3, -3)
     h:SetPoint("TOPRIGHT", -3, -3)
     h:SetHeight(HEADER_HEIGHT)
 
-    local tabard = CreateFrame("Frame", nil, h)
-    tabard:SetSize(72, 128 - TABARD_CROP)
-    tabard:SetPoint("TOP", 0, 0)
-    local bg = tabard:CreateTexture(nil, "BACKGROUND")
-    bg:SetTexture(TABARD_FILE)
-    bg:SetTexCoord(0.00781250, 0.57031250, 0.48437500 + TABARD_CROP / 256, 0.98437500)
-    bg:SetSize(72, 128 - TABARD_CROP)
-    bg:SetPoint("TOP", 0, 0)
-    local border = tabard:CreateTexture(nil, "BORDER")
-    border:SetTexture(TABARD_FILE)
-    border:SetTexCoord(0.00781250, 0.44531250, 0.00390625 + TABARD_CROP / 256, 0.47656250)
-    border:SetSize(56, 121 - TABARD_CROP)
-    border:SetPoint("TOP", 0, 0)
-    local emblem = tabard:CreateTexture(nil, "ARTWORK")
-    emblem:SetSize(52, 60)
-    emblem:SetPoint("BOTTOM", 0, 14)
+    local crest = CreateFrame("Frame", nil, h)
+    crest:SetSize(52 * k, 51 * k)
+    crest:SetPoint("TOP", 0, -10)
+    local bg = crest:CreateTexture(nil, "BACKGROUND")
+    bg:SetAtlas("communities-guildbanner-background")
+    bg:SetAllPoints()
+    local emblem = crest:CreateTexture(nil, "ARTWORK")
+    emblem:SetSize(36 * k, 42 * k)
+    emblem:SetPoint("CENTER", crest, "CENTER", 0, 5.5 * k)
+    local border = crest:CreateTexture(nil, "OVERLAY")
+    border:SetAtlas("communities-guildbanner-border")
+    border:SetAllPoints()
     h.art = { bg, border, emblem }
     h.bg, h.border, h.emblem = bg, border, emblem
-    h.tabard = tabard
+    h.crest = crest
 
     h.name = h:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    h.name:SetPoint("TOP", tabard, "BOTTOM", 0, -6)
+    h.name:SetPoint("TOP", crest, "BOTTOM", 0, -6)
     h.name:SetWidth(NAV_WIDTH - 26)
     h.name:SetJustifyH("CENTER")
     h.name:SetWordWrap(true)
