@@ -107,6 +107,8 @@ SlashCmdList.GUILDGUARDIAN = function(msg)
         ns.Comms.PrintStatus()
     elseif msg == "settings" then
         ns.UI.Show("settings")
+    elseif msg == "reset" then
+        ns.UI.ResetWindow()
     else
         ns.UI.Toggle()
     end

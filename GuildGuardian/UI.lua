@@ -156,6 +156,19 @@ ns.On("PLAYER_REGEN_ENABLED", function()
     end
 end)
 
+-- Back to the default size, centered. Not in combat (it moves the secure buttons).
+function UI.ResetWindow()
+    if not frame then return end
+    if InCombatLockdown() then
+        ns.Print("the window can't be reset during combat.")
+        return
+    end
+    if UI.compact then UI.ExitCompact() end
+    ns.cdb.window = {}
+    UI.RestorePosition()
+    ns.Print("window reset to its default size and position.")
+end
+
 local function SavePosition()
     local point, _, relPoint, x, y = frame:GetPoint(1)
     ns.cdb.window = { point = point, relPoint = relPoint, x = x, y = y,
@@ -182,6 +195,26 @@ local function ColumnShown(col)
     return col.default == true
 end
 
+local COLUMN_BY_KEY = {}
+for _, col in ipairs(COLUMNS) do COLUMN_BY_KEY[col.key] = col end
+
+-- The columns after Name, in the player's chosen order (columns added in a
+-- later version are appended).
+local function MovableColumns()
+    local out, seen = {}, {}
+    for _, key in ipairs(ns.db.settings.columnOrder or {}) do
+        local col = COLUMN_BY_KEY[key]
+        if col and not col.always and not seen[key] then
+            out[#out + 1] = col
+            seen[key] = true
+        end
+    end
+    for i = 2, #COLUMNS do
+        if not seen[COLUMNS[i].key] then out[#out + 1] = COLUMNS[i] end
+    end
+    return out
+end
+
 local function CellText(key, e)
     if key == "level" then return e.level or "" end
     if key == "lastOnline" then return e.online and "|cff40ff40online|r" or (e.lastOnline or "") end
@@ -193,8 +226,8 @@ end
 -- Width of the shown non-Name columns.
 local function ScrollingWidth()
     local w = 0
-    for i = 2, #COLUMNS do
-        if ColumnShown(COLUMNS[i]) then w = w + COLUMNS[i].width end
+    for _, col in ipairs(MovableColumns()) do
+        if ColumnShown(col) then w = w + col.width end
     end
     return w
 end
@@ -203,8 +236,7 @@ end
 -- hOffset. Works for both rows (font strings) and the header (buttons).
 local function LayoutCells(cells, area)
     local x = -hOffset
-    for i = 2, #COLUMNS do
-        local col = COLUMNS[i]
+    for _, col in ipairs(MovableColumns()) do
         local cell = cells[col.key]
         if ColumnShown(col) then
             cell:ClearAllPoints()
@@ -316,24 +348,29 @@ function UI.SortBy(col, mouseButton)
     RefreshList()
 end
 
+local ApplyHOffset   -- defined below; UpdateHScroll calls it
+
 -- Shows/hides the sideways scroll bar and keeps hOffset in range.
 local function UpdateHScroll()
     if not roster.scrollBox then return end
     local view = roster.scrollBox:GetWidth() - COLUMNS[1].width
     local content = ScrollingWidth()
     local max = math.max(0, math.floor(content - view + 0.5))
+    roster.hMax = max
     local bar = roster.hbar
     bar:SetShown(max > 0)
-    roster.scrollBox:SetPoint("BOTTOMRIGHT", -22, max > 0 and 18 or 4)
-    bar:SetMinMaxValues(0, max)
-    if hOffset > max then hOffset = max end
-    bar:SetValue(hOffset)
-    if content > 0 and view > 0 then
-        bar.thumb:SetWidth(math.max(30, bar:GetWidth() * math.min(1, view / content)))
+    roster.scrollBox:SetPoint("BOTTOMRIGHT", -30, max > 0 and 30 or 4)
+    if hOffset > max then ApplyHOffset(max) end
+    if max > 0 then
+        -- Visible share of the columns, and ~40 px per arrow click / wheel notch.
+        -- Init can report a scroll back to 0%; remember where we were.
+        local keep = hOffset
+        bar:Init(math.min(1, view / content), math.min(1, 40 / max))
+        bar:SetScrollPercentage(keep / max, true)
     end
 end
 
-local function ApplyHOffset(value)
+function ApplyHOffset(value)
     hOffset = math.floor(value + 0.5)
     layoutVersion = layoutVersion + 1
     LayoutCells(roster.header.cells, roster.header.area)
@@ -362,8 +399,8 @@ end
 local function OpenColumnsMenu(owner)
     MenuUtil.CreateContextMenu(owner, function(_, root)
         root:CreateTitle("Show columns")
-        for _, col in ipairs(COLUMNS) do
-            if not col.always and not (col.officer and not CanViewOfficerNote()) then
+        for _, col in ipairs(MovableColumns()) do
+            if not (col.officer and not CanViewOfficerNote()) then
                 local label = col.shared and (col.label .. " (shared by GG users)") or col.label
                 root:CreateCheckbox(label, function() return ColumnShown(col) end, function()
                     ns.db.settings.columns = ns.db.settings.columns or {}
@@ -372,7 +409,45 @@ local function OpenColumnsMenu(owner)
                 end)
             end
         end
+        root:CreateDivider()
+        root:CreateTitle("Drag column headers to reorder")
+        root:CreateButton("Reset column order", function()
+            ns.db.settings.columnOrder = nil
+            UI.ColumnsChanged()
+        end)
     end)
+end
+
+-- Drop a dragged header: it moves before or after the column under the
+-- cursor (whichever half the cursor is over). Name never moves.
+function UI.DropColumn(key)
+    local area = roster.header.area
+    local left, scale = area:GetLeft(), area:GetEffectiveScale()
+    if not left then return end
+    local x = GetCursorPosition() / scale - left + hOffset
+    local target, after
+    local pos = 0
+    for _, col in ipairs(MovableColumns()) do
+        if ColumnShown(col) then
+            if x >= pos or not target then
+                target, after = col.key, x > pos + col.width / 2
+            end
+            pos = pos + col.width
+        end
+    end
+    if not target or target == key then return end
+    local order = {}
+    for _, col in ipairs(MovableColumns()) do
+        if col.key ~= key then order[#order + 1] = col.key end
+    end
+    for i, k in ipairs(order) do
+        if k == target then
+            table.insert(order, after and i + 1 or i, key)
+            break
+        end
+    end
+    ns.db.settings.columnOrder = order
+    UI.ColumnsChanged()
 end
 
 -------------------------------------------------------------------------------
@@ -736,6 +811,11 @@ local function BuildSettingsPage(page)
     settingsUI.euiNote:SetPoint("TOPLEFT", eui, "BOTTOMLEFT", 4, -6)
     settingsUI.euiNote:SetWidth(620)
     settingsUI.euiNote:SetWordWrap(true)
+
+    local reset = Button(page, "Reset window size and position", 230, function() UI.ResetWindow() end)
+    reset:SetPoint("TOPLEFT", settingsUI.euiNote, "BOTTOMLEFT", -2, -16)
+    local resetNote = Label(page, "GameFontDisableSmall", "Centers the window at its default size. Also: /gg reset")
+    resetNote:SetPoint("LEFT", reset, "RIGHT", 10, 0)
 end
 
 -------------------------------------------------------------------------------
@@ -958,7 +1038,7 @@ local function BuildRosterPage(page)
     -- Header: Name fixed, other columns in a clipping area that scrolls sideways.
     local header = CreateFrame("Frame", nil, listInset)
     header:SetPoint("TOPLEFT", 4, -2)
-    header:SetPoint("TOPRIGHT", -22, -2)
+    header:SetPoint("TOPRIGHT", -30, -2)
     header:SetHeight(18)
     header.area = CreateFrame("Frame", nil, header)
     header.area:SetPoint("TOPLEFT", COLUMNS[1].width, 0)
@@ -972,11 +1052,27 @@ local function BuildRosterPage(page)
         b.label = Label(b, "GameFontNormalSmall", col.label)
         b.label:SetPoint("LEFT")
         b.label:SetPoint("RIGHT")
-        b:SetScript("OnClick", function(_, mouseButton) UI.SortBy(col, mouseButton) end)
+        b:SetScript("OnClick", function(self, mouseButton)
+            if self.dragging then return end   -- a drag ended here, not a click
+            UI.SortBy(col, mouseButton)
+        end)
+        if not col.always then
+            b:RegisterForDrag("LeftButton")
+            b:SetScript("OnDragStart", function(self)
+                self.dragging = true
+                self:SetAlpha(0.4)
+            end)
+            b:SetScript("OnDragStop", function(self)
+                self:SetAlpha(1)
+                UI.DropColumn(col.key)
+                C_Timer.After(0, function() self.dragging = nil end)
+            end)
+        end
         b:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:SetText(col.label, 1, 1, 1)
             GameTooltip:AddLine("Click to sort, click again to reverse. Right-click for the default order.", nil, nil, nil, true)
+            if not col.always then GameTooltip:AddLine("Drag to move this column.", nil, nil, nil, true) end
             if col.shared then
                 GameTooltip:AddLine("Only filled in for members who run Guild Guardian and share their data.", 0.7, 0.7, 0.7, true)
             end
@@ -999,10 +1095,10 @@ local function BuildRosterPage(page)
 
     local scrollBox = CreateFrame("Frame", nil, listInset, "WowScrollBoxList")
     scrollBox:SetPoint("TOPLEFT", 4, -22)
-    scrollBox:SetPoint("BOTTOMRIGHT", -22, 4)
-    local scrollBar = CreateFrame("EventFrame", nil, listInset, "MinimalScrollBar")
-    scrollBar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 6, 0)
-    scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 6, 0)
+    scrollBox:SetPoint("BOTTOMRIGHT", -30, 4)
+    local scrollBar = CreateFrame("EventFrame", nil, listInset, "WowTrimScrollBar")
+    scrollBar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 3, 0)
+    scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 3, 0)
     local view = CreateScrollBoxListLinearView()
     view:SetElementExtent(ROW_HEIGHT)
     view:SetElementInitializer("Button", InitRow)
@@ -1010,29 +1106,18 @@ local function BuildRosterPage(page)
     roster.scrollBox = scrollBox
     Skin("ScrollBar", scrollBar)
 
-    -- Sideways scroll bar under the scrolling columns; shown only when needed.
-    local hbar = CreateFrame("Slider", nil, listInset)
-    hbar:SetOrientation("HORIZONTAL")
-    hbar:SetHeight(10)
-    hbar:SetPoint("BOTTOMLEFT", 4 + COLUMNS[1].width, 4)
-    hbar:SetPoint("BOTTOMRIGHT", -22, 4)
-    local track = hbar:CreateTexture(nil, "BACKGROUND")
-    track:SetAllPoints()
-    track:SetColorTexture(1, 1, 1, 0.06)
-    local thumb = hbar:CreateTexture(nil, "OVERLAY")
-    thumb:SetColorTexture(0.75, 0.75, 0.75, 0.6)
-    thumb:SetSize(40, 8)
-    hbar:SetThumbTexture(thumb)
-    hbar.thumb = thumb
-    hbar:SetValueStep(1)
-    hbar:SetObeyStepOnDrag(true)
-    hbar:SetScript("OnValueChanged", function(_, value)
+    -- Sideways scroll bar (Blizzard's horizontal Trim bar, matching the
+    -- vertical one) under the scrolling columns; shown only when needed.
+    local hbar = CreateFrame("EventFrame", nil, listInset, "WowTrimHorizontalScrollBar")
+    hbar:SetPoint("BOTTOMLEFT", 4 + COLUMNS[1].width, 2)
+    hbar:SetPoint("BOTTOMRIGHT", -30, 2)
+    hbar:RegisterCallback(BaseScrollBoxEvents.OnScroll, function(_, percentage)
+        local value = percentage * (roster.hMax or 0)
         if math.abs(value - hOffset) >= 1 then ApplyHOffset(value) end
-    end)
-    hbar:EnableMouseWheel(true)
-    hbar:SetScript("OnMouseWheel", function(self, delta) self:SetValue(self:GetValue() - delta * 40) end)
+    end, roster)
     hbar:Hide()
     roster.hbar = hbar
+    Skin("ScrollBar", hbar)
 
     -- Detail
     local d = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
