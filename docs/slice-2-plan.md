@@ -70,6 +70,7 @@ Load order (TOC) matters: Core → Roster → Ranks → Secure → UI.
 ## Slice 2 backlog (agreed order)
 
 ### 1. Alt linking (spec F4, §5)
+**Built 2026-11-12, awaiting in-game test** (`Alts.lua`, roster grouping in `Roster.Filter`, UI in `UI.lua`; offline logic tests in `tools/test-alts.lua`, 21 checks). Detail panel: "Main & alts" text + Link alt… / Set as main / Unlink; link dialog with search; roster indents alts under mains, `+N` alt count, "Mains only" filter; Ranks page: GM "Alt linking" rank dropdown with rename/removal warning. Non-GM clients fall back to `CanGuildPromote()` until the GM's choice is shared over comms.
 - **UI:** an "Alts" block in the detail panel (it fills the empty gap) with "Link alt…" and "Set as main". The link dialog is a search list of guild members (wireframe in spec §2.3). In the roster, alts are indented under their main, with a "Mains only" filter.
 - **Data:** `GuildGuardianDB.guilds[clubId].links[altGUID] = { main = mainGUID, src = "officer", ts }`, one level only (linking to an alt re-points to its main). Search matches the main's name for alts.
 - **Permission (decided by Ric, 2026-11-11):** the GM picks the **lowest rank allowed to link alts**; that rank and every rank above it may link. Example: picking "Officer" also allows "Pastor" and "Guild Master".

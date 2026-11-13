@@ -109,7 +109,7 @@ end
 
 function Roster.UpdateSearchText(e)
     e.search = table.concat({ e.name, e.rankName, e.zone, e.note, e.officerNote,
-        e.professions, e.className or "" }, "\n"):lower()
+        e.professions, e.className or "", e.mainName or "" }, "\n"):lower()
 end
 
 -- Keeps a just-confirmed rank change visible until the server roster shows it,
@@ -169,6 +169,7 @@ function Roster.Scan()
         end
     end
     ApplyOverrides(byGUID)
+    if ns.Alts then ns.Alts.Annotate(members, byGUID) end
     table.sort(members, SortEntries)
     Roster.members, Roster.byGUID = members, byGUID
     Roster.numRanks = GuildControlGetNumRanks() or 0
@@ -224,14 +225,51 @@ end
 -------------------------------------------------------------------------------
 -- Search and filter
 -------------------------------------------------------------------------------
--- filters: { text = "", onlineOnly = bool }
+-- Re-applies alt links after they change, without a server round trip.
+function Roster.Reannotate()
+    if ns.Alts then ns.Alts.Annotate(Roster.members, Roster.byGUID) end
+    Notify()
+end
+
+-- filters: { text = "", onlineOnly = bool, mainsOnly = bool }
+-- Alts are listed right after their main (entry.indent = true). An alt whose
+-- main is filtered out (or has left the guild) appears on its own, unindented.
 function Roster.Filter(filters)
     local text = filters.text and strtrim(filters.text):lower() or ""
+    local byGUID = Roster.byGUID
+    local function matches(e)
+        return (not filters.onlineOnly or e.online)
+            and (text == "" or e.search:find(text, 1, true))
+    end
+
+    local altsByMain = {}
+    for _, e in ipairs(Roster.members) do
+        if e.mainGUID and byGUID[e.mainGUID] then
+            local list = altsByMain[e.mainGUID] or {}
+            list[#list + 1] = e
+            altsByMain[e.mainGUID] = list
+        end
+    end
+
     local out = {}
     for _, e in ipairs(Roster.members) do
-        if (not filters.onlineOnly or e.online)
-            and (text == "" or e.search:find(text, 1, true)) then
-            out[#out + 1] = e
+        local groupedAlt = e.mainGUID and byGUID[e.mainGUID]
+        if not groupedAlt then
+            -- e is a main, an unlinked member, or an alt whose main left.
+            local shown = matches(e) and not (filters.mainsOnly and e.mainGUID)
+            if shown then
+                e.indent = false
+                out[#out + 1] = e
+            end
+            local kids = altsByMain[e.guid]
+            if kids and not filters.mainsOnly then
+                for _, kid in ipairs(kids) do
+                    if matches(kid) then
+                        kid.indent = shown
+                        out[#out + 1] = kid
+                    end
+                end
+            end
         end
     end
     return out
@@ -261,4 +299,9 @@ end)
 
 ns.On("PLAYER_REGEN_ENABLED", function()
     if deferred then Roster.RequestScan() end
+end)
+
+-- Alts.lua loads after this file; subscribe once everything is loaded.
+ns.On("PLAYER_LOGIN", function()
+    if ns.Alts then ns.Alts.OnChange(Roster.Reannotate) end
 end)

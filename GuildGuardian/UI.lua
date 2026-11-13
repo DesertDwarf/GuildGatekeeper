@@ -26,7 +26,7 @@ local roster = {}      -- roster page widgets
 local detail = {}      -- detail panel widgets
 local ranksUI = {}     -- ranks page widgets
 local selectedGUID
-local filters = { text = "", onlineOnly = false }
+local filters = { text = "", onlineOnly = false, mainsOnly = false }
 local skin             -- EllesmereUI skin facade, if present
 local buildError       -- set if building the window failed (see PLAYER_LOGIN)
 local ReportBuildError -- defined near the bottom; declared here so UI.Show/Toggle see it
@@ -176,7 +176,15 @@ local function InitRow(row, entry)
     end
     row.entry = entry
     local c = row.cells
-    c.name:SetText(ClassColored(entry.name, entry.classFile))
+    -- Alts sit indented under their main; mains show how many alts they have.
+    local indent = entry.indent and 14 or 0
+    c.name:SetPoint("LEFT", 4 + indent, 0)
+    c.name:SetWidth(COLUMNS[1].width - 6 - indent)
+    local nameText = ClassColored(entry.name, entry.classFile)
+    if entry.altCount and entry.altCount > 0 then
+        nameText = nameText .. "  |cff8a8a8a+" .. entry.altCount .. "|r"
+    end
+    c.name:SetText(nameText)
     c.level:SetText(entry.level or "")
     c.rankName:SetText(entry.rankName)
     c.zone:SetText(entry.zone)
@@ -190,6 +198,7 @@ end
 local function RefreshList()
     if not frame then return end
     filters.onlineOnly = ns.db.settings.onlineOnly
+    filters.mainsOnly = ns.db.settings.mainsOnly
     local list = ns.Roster.Filter(filters)
     roster.scrollBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
     roster.count:SetFormattedText("%d shown · %d online · %d members",
@@ -203,13 +212,45 @@ end
 -- Detail panel
 -------------------------------------------------------------------------------
 local DETAIL_FIELDS = {
-    { key = "rank",         label = "Rank" },
-    { key = "zone",         label = "Zone" },
     { key = "status",       label = "Status" },
     { key = "professions",  label = "Professions" },
-    { key = "note",         label = "Public note" },
-    { key = "officerNote",  label = "Officer note" },
+    { key = "note",         label = "Public note",  lines = 2 },
+    { key = "officerNote",  label = "Officer note", lines = 2 },
+    { key = "alts",         label = "Main & alts",  lines = 3 },
 }
+
+local function MemberName(guid)
+    local e = ns.Roster.byGUID[guid]
+    if not e then return nil end
+    return ClassColored(e.name, e.classFile) .. " |cffaaaaaa(" .. (e.level or "?") .. ")|r"
+end
+
+local function AltsText(e)
+    if e.mainGUID then
+        local mainText = MemberName(e.mainGUID)
+            or ((e.mainName or "unknown") .. " |cffaaaaaa(not in guild)|r")
+        local others = {}
+        for _, guid in ipairs(ns.Alts.AltsOf(e.mainGUID)) do
+            if guid ~= e.guid then others[#others + 1] = MemberName(guid) end
+        end
+        local text = "Alt of " .. mainText
+        if #others > 0 then text = text .. "\nOther alts: " .. table.concat(others, ", ") end
+        return text
+    end
+    local alts = {}
+    for _, guid in ipairs(ns.Alts.AltsOf(e.guid)) do alts[#alts + 1] = MemberName(guid) end
+    if #alts == 0 then return "|cff8a8a8aNo linked characters|r" end
+    table.sort(alts)
+    return "Alts: " .. table.concat(alts, ", ")
+end
+
+local function LinkPermissionText()
+    local order, name = ns.Alts.Threshold()
+    if order then
+        return ("Linking alts is limited to %s and higher ranks."):format(name)
+    end
+    return "Linking alts is limited to members who can promote, until the Guild Master picks a rank on the Ranks page."
+end
 
 local function RefreshDetail()
     if not frame then return end
@@ -219,15 +260,27 @@ local function RefreshDetail()
         detail.sub:SetText("")
         for _, f in ipairs(DETAIL_FIELDS) do detail.values[f.key]:SetText("") end
         detail.whisper:Disable()
+        detail.linkAlt:Disable()
+        detail.setMain:Disable()
+        detail.unlink:Disable()
         return
     end
     detail.name:SetText(ClassColored(e.name, e.classFile))
-    detail.sub:SetText(("Level %s %s"):format(e.level or "?", e.className or ""))
+    detail.sub:SetText(("Level %s %s · %s (%s of %d)"):format(e.level or "?", e.className or "",
+        e.rankName, e.rankOrder or "?", ns.Roster.numRanks or 0))
     local v = detail.values
-    v.rank:SetText(("%s (%s of %d)"):format(e.rankName, e.rankOrder or "?", ns.Roster.numRanks or 0))
-    v.zone:SetText(e.zone ~= "" and e.zone or "—")
-    v.status:SetText(e.online and "|cff40ff40Online|r" or ("Offline " .. (e.lastOnline or "")))
+    local zone = e.zone ~= "" and e.zone or nil
+    if e.online then
+        v.status:SetText("|cff40ff40Online|r" .. (zone and (" · " .. zone) or ""))
+    else
+        v.status:SetText("Offline " .. (e.lastOnline or "") .. (zone and (" · last in " .. zone) or ""))
+    end
     v.professions:SetText(e.professions ~= "" and e.professions or "—")
+    v.alts:SetText(AltsText(e))
+    local canLink = ns.Alts.CanLink()
+    detail.linkAlt:SetEnabled(canLink)
+    detail.setMain:SetEnabled(canLink and e.mainGUID ~= nil)
+    detail.unlink:SetEnabled(canLink and e.mainGUID ~= nil)
     v.note:SetText(e.note ~= "" and e.note or "—")
     local canView = C_GuildInfo.CanViewOfficerNote and C_GuildInfo.CanViewOfficerNote()
     v.officerNote:SetText(canView and (e.officerNote ~= "" and e.officerNote or "—") or "(hidden)")
@@ -286,6 +339,20 @@ local function RefreshRanks()
     end
     local count, max = #list, ns.Ranks.MaxRanks()
     ranksUI.add:SetEnabled(editable and count < max)
+
+    local dd = ranksUI.linkDropdown
+    dd:SetEnabled(IsInGuild() and IsGuildLeader())
+    dd:GenerateMenu()
+    local order, rankName, changed = ns.Alts.Threshold()
+    if changed then
+        ranksUI.linkHint:SetText("|cffff5555That rank was renamed or removed. Please pick again.|r")
+    elseif order then
+        ranksUI.linkHint:SetText(rankName .. " and every rank above it can link alts.")
+    elseif IsGuildLeader() then
+        ranksUI.linkHint:SetText("Pick the lowest rank allowed to link alts. Until then, members who can promote may link.")
+    else
+        ranksUI.linkHint:SetText("Chosen by the Guild Master. Until then, members who can promote may link.")
+    end
     if not IsInGuild() then
         ranksUI.info:SetText("You're not in a guild.")
     elseif not IsGuildLeader() then
@@ -339,6 +406,28 @@ local function BuildRanksPage(page)
         ranksUI.rows[i] = row
     end
 
+    -- Alt-linking permission: the GM picks the lowest rank allowed to link.
+    local linkLabel = Label(inset, "GameFontNormal", "Alt linking:")
+    linkLabel:SetPoint("BOTTOMLEFT", 12, 20)
+    local dd = CreateFrame("DropdownButton", nil, inset, "WowStyle1DropdownTemplate")
+    dd:SetWidth(170)
+    dd:SetPoint("LEFT", linkLabel, "RIGHT", 10, 0)
+    dd:SetDefaultText("Not set")
+    dd:SetupMenu(function(_, root)
+        local num = GuildControlGetNumRanks() or 0
+        for i = 1, num do
+            root:CreateRadio(GuildControlGetRankName(i) or ("Rank " .. i),
+                function(order) return ns.Alts.Threshold() == order end,
+                function(order) ns.Alts.SetThreshold(order) end, i)
+        end
+    end)
+    Skin("Dropdown", dd)
+    ranksUI.linkDropdown = dd
+    ranksUI.linkHint = Label(inset, "GameFontDisableSmall")
+    ranksUI.linkHint:SetPoint("LEFT", dd, "RIGHT", 12, 0)
+    ranksUI.linkHint:SetPoint("RIGHT", inset, "RIGHT", -12, 0)
+    ranksUI.linkHint:SetWordWrap(true)
+
     ranksUI.add = Button(page, "Add rank", 110, function() ns.Ranks.Add() end)
     ranksUI.add:SetPoint("BOTTOMLEFT", 12, 12)
     ranksUI.rename = Button(page, "Rename / permissions…", 170, function() ns.Ranks.OpenBlizzardPanel() end)
@@ -353,6 +442,134 @@ local function BuildRanksPage(page)
     hint:SetPoint("RIGHT", -14, 0)
     hint:SetWordWrap(true)
     hint:SetJustifyV("TOP")
+end
+
+-------------------------------------------------------------------------------
+-- Link alt dialog (insecure; built on first use)
+-------------------------------------------------------------------------------
+local linkDialog
+
+local function LinkCandidates()
+    local d = linkDialog
+    local main = ns.Alts.MainOf(d.targetGUID) or d.targetGUID
+    local text = strtrim(d.search:GetText() or ""):lower()
+    local out = {}
+    for _, e in ipairs(ns.Roster.members) do
+        if e.guid ~= main and e.mainGUID ~= main
+            and (text == "" or e.name:lower():find(text, 1, true)) then
+            out[#out + 1] = e
+        end
+    end
+    return out
+end
+
+local function RefreshLinkDialog()
+    local d = linkDialog
+    if not (d and d:IsShown()) then return end
+    local target = ns.Roster.byGUID[d.targetGUID]
+    if not target then d:Hide() return end
+    d.scrollBox:SetDataProvider(CreateDataProvider(LinkCandidates()), ScrollBoxConstants.RetainScrollPosition)
+    d.link:SetEnabled(d.choiceGUID ~= nil and ns.Alts.CanLink())
+end
+
+local function InitLinkRow(row, e)
+    if not row.label then
+        row.label = Label(row)
+        row.label:SetPoint("LEFT", 6, 0)
+        row.label:SetPoint("RIGHT", -6, 0)
+        local hl = row:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.08)
+        row.selectedTex = row:CreateTexture(nil, "BACKGROUND")
+        row.selectedTex:SetAllPoints()
+        row.selectedTex:SetColorTexture(0.3, 0.6, 1, 0.25)
+        row:SetScript("OnClick", function(self)
+            linkDialog.choiceGUID = self.entry.guid
+            RefreshLinkDialog()
+        end)
+    end
+    row.entry = e
+    local extra = e.mainGUID and ("  |cff8a8a8a(alt of " .. (e.mainName or "?") .. ")|r") or ""
+    row.label:SetText(ClassColored(e.name, e.classFile) .. "  |cffaaaaaa" .. (e.level or "?")
+        .. " · " .. e.rankName .. "|r" .. extra)
+    row.selectedTex:SetShown(e.guid == linkDialog.choiceGUID)
+end
+
+local function BuildLinkDialog()
+    local d = CreateFrame("Frame", "GuildGuardianLinkDialog", UIParent, "ButtonFrameTemplate")
+    ButtonFrameTemplate_HidePortrait(d)
+    d.Inset:Hide()
+    d:SetSize(380, 460)
+    d:SetPoint("CENTER")
+    d:SetFrameStrata("DIALOG")
+    d:SetToplevel(true)
+    d:SetClampedToScreen(true)
+    d:SetMovable(true)
+    d:EnableMouse(true)
+    d:RegisterForDrag("LeftButton")
+    d:SetScript("OnDragStart", d.StartMoving)
+    d:SetScript("OnDragStop", d.StopMovingOrSizing)
+    d:SetScript("OnHide", function(self) self.choiceGUID = nil end)
+    table.insert(UISpecialFrames, "GuildGuardianLinkDialog")
+    linkDialog = d
+
+    d.prompt = Label(d, "GameFontHighlightSmall")
+    d.prompt:SetPoint("TOPLEFT", 16, -34)
+    d.prompt:SetPoint("RIGHT", -16, 0)
+    d.prompt:SetWordWrap(true)
+
+    d.search = CreateFrame("EditBox", nil, d, "SearchBoxTemplate")
+    d.search:SetSize(330, 20)
+    d.search:SetPoint("TOPLEFT", 22, -74)
+    d.search.Instructions:SetText("Search guild members")
+    d.search:HookScript("OnTextChanged", RefreshLinkDialog)
+
+    local inset = CreateFrame("Frame", nil, d, "InsetFrameTemplate")
+    inset:SetPoint("TOPLEFT", 12, -100)
+    inset:SetPoint("BOTTOMRIGHT", -12, 44)
+    d.scrollBox = CreateFrame("Frame", nil, inset, "WowScrollBoxList")
+    d.scrollBox:SetPoint("TOPLEFT", 4, -4)
+    d.scrollBox:SetPoint("BOTTOMRIGHT", -22, 4)
+    local bar = CreateFrame("EventFrame", nil, inset, "MinimalScrollBar")
+    bar:SetPoint("TOPLEFT", d.scrollBox, "TOPRIGHT", 6, 0)
+    bar:SetPoint("BOTTOMLEFT", d.scrollBox, "BOTTOMRIGHT", 6, 0)
+    local view = CreateScrollBoxListLinearView()
+    view:SetElementExtent(ROW_HEIGHT)
+    view:SetElementInitializer("Button", InitLinkRow)
+    ScrollUtil.InitScrollBoxListWithScrollBar(d.scrollBox, bar, view)
+
+    d.cancel = Button(d, CANCEL or "Cancel", 90, function() d:Hide() end)
+    d.cancel:SetPoint("BOTTOMRIGHT", -12, 12)
+    d.link = Button(d, "Link", 90, function()
+        local ok, err = ns.Alts.Link(d.choiceGUID, d.targetGUID)
+        if ok then d:Hide() elseif err then ns.Print(err) end
+    end)
+    d.link:SetPoint("RIGHT", d.cancel, "LEFT", -8, 0)
+
+    Skin("Shell", d)
+    Skin("CloseButton", d.CloseButton)
+    Skin("Inset", inset)
+    Skin("EditBox", d.search)
+    Skin("ScrollBar", bar)
+end
+
+function UI.OpenLinkDialog(target)
+    if not target then return end
+    if not linkDialog then BuildLinkDialog() end
+    local d = linkDialog
+    d.targetGUID, d.choiceGUID = target.guid, nil
+    local title = "Link an alt to " .. target.name
+    if d.SetTitle then d:SetTitle(title) elseif d.TitleContainer then d.TitleContainer.TitleText:SetText(title) end
+    local main = target.mainGUID and ns.Roster.byGUID[target.mainGUID]
+    if main then
+        d.prompt:SetText(("Pick the character to link. %s is an alt of %s, so it joins %s's group."):format(
+            target.name, main.name, main.name))
+    else
+        d.prompt:SetText(("Pick the character to link as an alt of %s."):format(target.name))
+    end
+    d.search:SetText("")
+    d:Show()
+    RefreshLinkDialog()
 end
 
 -------------------------------------------------------------------------------
@@ -384,6 +601,19 @@ local function BuildRosterPage(page)
         RefreshList()
     end)
     Skin("Checkbox", online)
+
+    local mains = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+    mains:SetSize(24, 24)
+    mains:SetPoint("LEFT", online.Text, "RIGHT", 16, 0)
+    mains.Text:ClearAllPoints()
+    mains.Text:SetPoint("LEFT", mains, "RIGHT", 4, 0)
+    mains.Text:SetText("Mains only")
+    mains:SetChecked(ns.db.settings.mainsOnly)
+    mains:SetScript("OnClick", function(self)
+        ns.db.settings.mainsOnly = self:GetChecked()
+        RefreshList()
+    end)
+    Skin("Checkbox", mains)
 
     -- Refresh sits over the detail column, with a timestamp so a click is
     -- visibly acknowledged even when the server has nothing new.
@@ -460,13 +690,38 @@ local function BuildRosterPage(page)
         local value = Label(d, "GameFontHighlightSmall")
         value:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -2)
         value:SetPoint("RIGHT", d, "RIGHT", -12, 0)
-        if f.key == "note" or f.key == "officerNote" then
+        if f.lines then
             value:SetWordWrap(true)
-            value:SetMaxLines(3)
+            value:SetMaxLines(f.lines)
         end
         detail.values[f.key] = value
         prev = value
     end
+
+    local function AltButton(text, width, tooltip, onClick)
+        local b = Button(d, text, width, function()
+            local e = selectedGUID and ns.Roster.byGUID[selectedGUID]
+            if e then onClick(e) end
+        end)
+        b:SetMotionScriptsWhileDisabled(true)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            local text = ns.Alts.CanLink() and tooltip or LinkPermissionText()
+            GameTooltip:SetText(text, 1, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+        return b
+    end
+    detail.linkAlt = AltButton("Link alt…", 86, "Pick a character to link as an alt of this member.",
+        function(e) UI.OpenLinkDialog(e) end)
+    detail.linkAlt:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -6)
+    detail.setMain = AltButton("Set as main", 92, "Make this alt the main of its group.",
+        function(e) ns.Alts.SetMain(e.guid) end)
+    detail.setMain:SetPoint("LEFT", detail.linkAlt, "RIGHT", 6, 0)
+    detail.unlink = AltButton("Unlink", 70, "Remove this character from its main's group.",
+        function(e) ns.Alts.Unlink(e.guid) end)
+    detail.unlink:SetPoint("LEFT", detail.setMain, "RIGHT", 6, 0)
 
     -- Rank block, laid out bottom-up at fixed offsets from the panel frame.
     -- The secure buttons anchor to the panel itself (see Secure.Create).
@@ -699,3 +954,11 @@ end)
 ns.Ranks.OnChange(function()
     if frame and frame:IsShown() then RefreshRanks() end
 end)
+
+-- Alt changes reach the roster list/detail through Roster.Reannotate; the
+-- Ranks page (threshold picker) and the link dialog refresh here.
+ns.Alts.OnChange(function()
+    if frame and frame:IsShown() then RefreshRanks() end
+    RefreshLinkDialog()
+end)
+ns.Roster.OnChange(RefreshLinkDialog)
