@@ -14,6 +14,7 @@ const luaparse = require('luaparse');
 const addonDir = path.join(__dirname, '..', 'GuildGuardian');
 const files = fs.readdirSync(addonDir).filter((f) => f.endsWith('.lua')).sort();
 let failed = 0;
+const badEscapes = [];
 
 for (const file of files) {
   const src = fs.readFileSync(path.join(addonDir, file), 'utf8');
@@ -30,9 +31,17 @@ for (const file of files) {
     if (!n || typeof n !== 'object') return;
     if (Array.isArray(n)) { n.forEach(walk); return; }
     if (n.type === 'Identifier' && n.isLocal === false) globals.add(n.name);
+    // Unknown escapes like "\A" are legal Lua but silently drop the backslash,
+    // which breaks Windows-style texture paths (write "Interface\\Foo").
+    // Pairs of backslashes are removed first so "\\A" isn't flagged.
+    if (n.type === 'StringLiteral' && typeof n.raw === 'string' && !n.raw.startsWith('[')) {
+      const bad = n.raw.replace(/\\\\/g, '').match(/\\[^abfnrtvz"'\r\n0-9x]/);
+      if (bad) { badEscapes.push(`${file}: ${n.raw}`); }
+    }
     for (const k of Object.keys(n)) walk(n[k]);
   })(ast);
   console.log(`OK   ${file}\n     globals: ${[...globals].sort().join(' ')}`);
 }
 
-process.exit(failed ? 1 : 0);
+for (const b of badEscapes) console.log(`ESCAPE ${b}`);
+process.exit(failed || badEscapes.length ? 1 : 0);
