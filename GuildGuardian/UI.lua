@@ -749,6 +749,7 @@ function UI.RefreshSettings()
     local hasEUI = (EllesmereUI and EllesmereUI.RegisterSkin) and true or false
     settingsUI.eui:SetChecked(hasEUI and ns.db.settings.useEllesmere ~= false)
     settingsUI.eui:SetEnabled(hasEUI)
+    settingsUI.crest:SetChecked(ns.db.settings.showCrest ~= false)
     settingsUI.euiNote:SetText(hasEUI
         and "Takes effect after a reload. Without it, Guild Guardian uses Blizzard's standard look."
         or "EllesmereUI isn't installed, so Guild Guardian uses Blizzard's standard look.")
@@ -821,8 +822,25 @@ local function BuildSettingsPage(page)
     settingsUI.euiNote:SetWidth(620)
     settingsUI.euiNote:SetWordWrap(true)
 
+    local crest = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+    crest:SetSize(24, 24)
+    crest:SetPoint("TOPLEFT", settingsUI.euiNote, "BOTTOMLEFT", -4, -12)
+    crest.Text:ClearAllPoints()
+    crest.Text:SetPoint("LEFT", crest, "RIGHT", 4, 0)
+    crest.Text:SetFontObject("GameFontHighlight")
+    crest.Text:SetText("Show the guild crest in the sidebar")
+    crest:SetScript("OnClick", function(self)
+        ns.db.settings.showCrest = self:GetChecked() and true or false
+        UI.RefreshGuildHeader()
+    end)
+    Skin("Checkbox", crest)
+    settingsUI.crest = crest
+    local crestNote = Label(page, "GameFontDisableSmall",
+        "Guilds that haven't designed a crest never show one.")
+    crestNote:SetPoint("TOPLEFT", crest, "BOTTOMLEFT", 4, -6)
+
     local reset = Button(page, "Reset window size and position", 230, function() UI.ResetWindow() end)
-    reset:SetPoint("TOPLEFT", settingsUI.euiNote, "BOTTOMLEFT", -2, -16)
+    reset:SetPoint("TOPLEFT", crestNote, "BOTTOMLEFT", -2, -16)
     local resetNote = Label(page, "GameFontDisableSmall", "Centers the window at its default size. Also: /gg reset")
     resetNote:SetPoint("LEFT", reset, "RIGHT", 10, 0)
 end
@@ -1260,7 +1278,7 @@ local NAV_ROW_HEIGHT = 28
 -- emblem 36x42, centered 5.5 px above the shield's center. Drawn at 1.25x;
 -- the emblem (64 px native) still stays below native size, so it is sharp.
 local CREST_SCALE = 1.25
-local HEADER_HEIGHT = 124   -- crest + name + member count above the sidebar entries
+local HEADER_HEIGHT = 124   -- initial size; UI.RefreshGuildHeader fits it to the content
 
 local function BuildGuildHeader(parent)
     local k = CREST_SCALE
@@ -1286,7 +1304,7 @@ local function BuildGuildHeader(parent)
     h.crest = crest
 
     h.name = h:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    h.name:SetPoint("TOP", crest, "BOTTOM", 0, -6)
+    -- (anchored in UI.RefreshGuildHeader: below the crest, or at the top)
     h.name:SetWidth(NAV_WIDTH - 26)
     h.name:SetJustifyH("CENTER")
     h.name:SetWordWrap(true)
@@ -1303,23 +1321,48 @@ local function BuildGuildHeader(parent)
     return h
 end
 
+-- True when the guild has designed a tabard emblem. Same test Blizzard's
+-- SetGuildTabardTextures uses; guilds without one would otherwise show
+-- Blizzard's grey placeholder, which looks like a real crest.
+local function GuildHasCrest()
+    local f = C_GuildInfo and C_GuildInfo.GetGuildTabardInfo
+    if not f then return false end
+    local ok, info = pcall(f, "player")
+    return ok and type(info) == "table" and info.emblemFileID ~= nil
+end
+
 function UI.RefreshGuildHeader()
     local h = nav.header
     if not h then return end
     local inGuild = IsInGuild()
-    for _, tex in ipairs(h.art) do tex:SetShown(inGuild) end
-    if not inGuild then
+    local showCrest = inGuild and ns.db.settings.showCrest ~= false and GuildHasCrest()
+    for _, tex in ipairs(h.art) do tex:SetShown(showCrest) end
+    if showCrest then
+        -- Blizzard's helper colors the shield and border and picks the emblem.
+        pcall(SetLargeGuildTabardTextures, "player", h.emblem, h.bg, h.border)
+    end
+
+    if inGuild then
+        local name = GetGuildInfo("player")
+        if type(name) ~= "string" or ns.IsSecret(name) then name = "" end
+        h.name:SetText(name)
+        h.count:SetFormattedText("%d members · %d online", #ns.Roster.members, ns.Roster.CountOnline())
+    else
         h.name:SetText("Not in a guild")
         h.count:SetText("")
-        return
     end
-    -- Blizzard's helper colors the banner/border and picks the emblem (or the
-    -- "no logo" art when the guild has no tabard design).
-    pcall(SetLargeGuildTabardTextures, "player", h.emblem, h.bg, h.border)
-    local name = GetGuildInfo("player")
-    if type(name) ~= "string" or ns.IsSecret(name) then name = "" end
-    h.name:SetText(name)
-    h.count:SetFormattedText("%d members · %d online", #ns.Roster.members, ns.Roster.CountOnline())
+
+    -- Name sits under the crest, or at the top without one; the header grows
+    -- or shrinks to fit, and the sidebar entries (anchored to its bottom) follow.
+    h.name:ClearAllPoints()
+    if showCrest then
+        h.name:SetPoint("TOP", h.crest, "BOTTOM", 0, -6)
+    else
+        h.name:SetPoint("TOP", h, "TOP", 0, -10)
+    end
+    local height = 10 + (showCrest and (h.crest:GetHeight() + 6) or 0)
+        + h.name:GetStringHeight() + 3 + (h.count:GetText() ~= "" and h.count:GetStringHeight() or 0) + 14
+    h:SetHeight(height)
 end
 
 -- Pages fill the area right of the sidebar, or the whole window when `full`
@@ -1382,7 +1425,7 @@ local function BuildSidebar()
     for i, sec in ipairs(SECTIONS) do
         local btn = CreateFrame("Button", nil, f)
         btn:SetHeight(NAV_ROW_HEIGHT)
-        btn:SetPoint("TOPLEFT", 3, -3 - HEADER_HEIGHT - (i - 1) * (NAV_ROW_HEIGHT + 2))
+        btn:SetPoint("TOPLEFT", nav.header, "BOTTOMLEFT", 0, -(i - 1) * (NAV_ROW_HEIGHT + 2))
         btn:SetPoint("RIGHT", f, "RIGHT", -3, 0)
         btn.key = sec.key
 
