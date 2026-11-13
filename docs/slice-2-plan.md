@@ -82,6 +82,8 @@ Load order (TOC) matters: Core → Roster → Ranks → Secure → UI.
 ### 2. Addon comms (F8, spec §4.3)
 **Built 2026-11-12, awaiting multi-player test** (`Comms.lua`; offline tests `tools/test-comms.lua`, 23 checks). Protocol and trust rules are documented at the top of `Comms.lua`. Shares spec, item level (only if `GetAverageItemLevel` exists; unverified on Forever), and profession levels. Alt links (with tombstones in `g.unlinked`) and the GM's threshold sync to all GG users regardless of the share setting. First-load Yes/No prompt (Esc = No) and a Settings section. `/gg comms` prints counters for testers. Not yet: gear item IDs, declared main, the "has addon" filter.
 Untested in-game: whisper targets with two-word names; behavior in instances (T10b).
+- 2026-11-12 night, Ric's `/gg comms`: `sharing ON · sent 3 · received 3 · dropped 0 · last result 0 · GG users seen 1`. Sends succeed on Forever (result 0 = Success), and one other GG user's report arrived.
+- **Next session, ask Ric:** who the other sharer was; whether their professions show levels; whether whispered replies reached them (two-word names); alt-link sync between two linkers; whether item level appears; and the call to keep alt links syncing even for players who answered No.
 - Prefix `GGuard`, GUILD channel, self-report only: spec, item level, item IDs, profession **skill levels** (fixes the names-only limitation), declared main.
 - Check `Enum.SendAddonMessageResult` by name; re-queue on throttle or lockdown; secret-guard `CHAT_MSG_ADDON`.
 - Run T10/T10b first. Show source + age ("reported 2026-11-12") in the UI.
