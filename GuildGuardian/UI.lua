@@ -355,9 +355,14 @@ end
 local ApplyHOffset   -- defined below; UpdateHScroll calls it
 
 -- Shows/hides the sideways scroll bar and keeps hOffset in range.
-local function UpdateHScroll()
-    if not roster.scrollBox then return end
-    local view = roster.scrollBox:GetWidth() - COLUMNS[1].width
+-- insetWidth: the list panel's width as just reported by its OnSizeChanged.
+-- Reading widths back mid-resize can return last frame's value, which made
+-- the bar flicker and sometimes stay hidden; the reported width is current.
+local function UpdateHScroll(insetWidth)
+    if not (roster.scrollBox and roster.hbar) then return end
+    -- The scroll box spans the panel minus 4 px on the left and 22 px on the right.
+    local width = insetWidth or roster.listInset:GetWidth()
+    local view = width - 26 - COLUMNS[1].width
     local content = ScrollingWidth()
     local max = math.max(0, math.floor(content - view + 0.5))
     roster.hMax = max
@@ -1038,6 +1043,7 @@ local function BuildRosterPage(page)
     listInset:SetPoint("TOPLEFT", 10, -62)
     listInset:SetPoint("BOTTOMRIGHT", -DETAIL_WIDTH - 16, 10)
     roster.listInset = listInset
+    listInset:HookScript("OnSizeChanged", function(_, w) UpdateHScroll(w) end)
 
     -- Header: Name fixed, other columns in a clipping area that scrolls sideways.
     local header = CreateFrame("Frame", nil, listInset)
@@ -1411,7 +1417,6 @@ local function Build()
     grip:SetScript("OnMouseUp", StopSizing)
     grip:SetScript("OnHide", StopSizing)
     UI.grip = grip
-    frame:HookScript("OnSizeChanged", function() UpdateHScroll() end)
 
     BuildSidebar()
     for _, sec in ipairs(SECTIONS) do
