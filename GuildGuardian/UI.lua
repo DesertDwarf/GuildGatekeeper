@@ -334,7 +334,7 @@ local function RefreshList()
     filters.sortAscending = sort and sort.ascending or false
     local list = ns.Roster.Filter(filters)
     roster.scrollBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
-    roster.count:SetFormattedText("%d of %d · %d online", #list, #ns.Roster.members, ns.Roster.CountOnline())
+    roster.count:SetFormattedText("%d shown", #list)
 end
 
 -- Click: sort by this column (click again to reverse). Right-click: back to
@@ -1254,6 +1254,73 @@ local SECTIONS = {
     { key = "settings", label = "Settings" },
 }
 local NAV_ROW_HEIGHT = 28
+local HEADER_HEIGHT = 150   -- guild banner + name + member count above the sidebar entries
+
+-- Guild header: the crest on the hanging banner Blizzard's Guild Finder uses
+-- (guildfinder-card-guildbanner-* atlases, 140x96, emblem 72x82), at 90% so
+-- it sits inside the sidebar. The emblem art is 64 px at most, so it is shown
+-- near native size and never stretched by window resizing.
+local function BuildGuildHeader(parent)
+    local scale = 0.9
+    local h = CreateFrame("Frame", nil, parent)
+    h:SetPoint("TOPLEFT", 3, -3)
+    h:SetPoint("TOPRIGHT", -3, -3)
+    h:SetHeight(HEADER_HEIGHT)
+
+    local bg = h:CreateTexture(nil, "ARTWORK", nil, 1)
+    bg:SetAtlas("guildfinder-card-guildbanner-background")
+    bg:SetSize(140 * scale, 96 * scale)
+    bg:SetPoint("TOP", 0, -8)
+    local shadow = h:CreateTexture(nil, "ARTWORK", nil, 0)
+    shadow:SetAtlas("guildfinder-card-guildbanner-shadow", true)
+    shadow:SetSize(shadow:GetWidth() * scale, shadow:GetHeight() * scale)
+    shadow:SetPoint("BOTTOM", bg, "BOTTOM", 0, 0)
+    local border = h:CreateTexture(nil, "ARTWORK", nil, 2)
+    border:SetAtlas("guildfinder-card-guildbanner-border")
+    border:SetSize(140 * scale, 96 * scale)
+    border:SetPoint("BOTTOM", bg, "BOTTOM", 0, 0)
+    local emblem = h:CreateTexture(nil, "ARTWORK", nil, 3)
+    emblem:SetSize(72 * scale, 82 * scale)
+    emblem:SetPoint("CENTER", bg, "CENTER", 0, 15 * scale)
+    h.art = { bg, shadow, border, emblem }
+    h.bg, h.border, h.emblem = bg, border, emblem
+
+    h.name = h:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    h.name:SetPoint("TOP", bg, "BOTTOM", 0, -8)
+    h.name:SetWidth(NAV_WIDTH - 26)
+    h.name:SetJustifyH("CENTER")
+    h.name:SetWordWrap(true)
+    h.name:SetMaxLines(2)
+    h.count = h:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    h.count:SetPoint("TOP", h.name, "BOTTOM", 0, -3)
+    h.count:SetJustifyH("CENTER")
+
+    local line = h:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(1, 1, 1, 0.08)
+    line:SetHeight(1)
+    line:SetPoint("BOTTOMLEFT", 6, 4)
+    line:SetPoint("BOTTOMRIGHT", -6, 4)
+    return h
+end
+
+function UI.RefreshGuildHeader()
+    local h = nav.header
+    if not h then return end
+    local inGuild = IsInGuild()
+    for _, tex in ipairs(h.art) do tex:SetShown(inGuild) end
+    if not inGuild then
+        h.name:SetText("Not in a guild")
+        h.count:SetText("")
+        return
+    end
+    -- Blizzard's helper colors the banner/border and picks the emblem (or the
+    -- "no logo" art when the guild has no tabard design).
+    pcall(SetLargeGuildTabardTextures, "player", h.emblem, h.bg, h.border)
+    local name = GetGuildInfo("player")
+    if type(name) ~= "string" or ns.IsSecret(name) then name = "" end
+    h.name:SetText(name)
+    h.count:SetFormattedText("%d members · %d online", #ns.Roster.members, ns.Roster.CountOnline())
+end
 
 -- Pages fill the area right of the sidebar, or the whole window when `full`
 -- (compact/docked mode). Called out of combat only.
@@ -1309,11 +1376,13 @@ local function BuildSidebar()
     nav.divider = divider
     divider:SetShown(skin ~= nil)
 
+    nav.header = BuildGuildHeader(f)
+
     local r, g, b = AccentColor()
     for i, sec in ipairs(SECTIONS) do
         local btn = CreateFrame("Button", nil, f)
         btn:SetHeight(NAV_ROW_HEIGHT)
-        btn:SetPoint("TOPLEFT", 3, -3 - (i - 1) * (NAV_ROW_HEIGHT + 2))
+        btn:SetPoint("TOPLEFT", 3, -3 - HEADER_HEIGHT - (i - 1) * (NAV_ROW_HEIGHT + 2))
         btn:SetPoint("RIGHT", f, "RIGHT", -3, 0)
         btn.key = sec.key
 
@@ -1432,6 +1501,7 @@ local function Build()
 
     frame:SetScript("OnShow", function()
         ns.Roster.RequestServerUpdate()
+        UI.RefreshGuildHeader()
         UpdateHScroll()
         RefreshList()
         RefreshDetail()
@@ -1500,6 +1570,7 @@ end)
 
 ns.Roster.OnChange(function()
     if frame and frame:IsShown() then
+        UI.RefreshGuildHeader()
         RefreshList()
         RefreshDetail()
     end
@@ -1520,3 +1591,8 @@ ns.Comms.onSettingChanged = function()
     UI.RefreshSettings()
     if frame and frame:IsShown() then RefreshDetail() end
 end
+
+-- Guild joined/left, or the tabard changed.
+ns.On("PLAYER_GUILD_UPDATE", function()
+    if frame and frame:IsShown() then UI.RefreshGuildHeader() end
+end)
