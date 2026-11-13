@@ -1254,39 +1254,43 @@ local SECTIONS = {
     { key = "settings", label = "Settings" },
 }
 local NAV_ROW_HEIGHT = 28
-local HEADER_HEIGHT = 150   -- guild banner + name + member count above the sidebar entries
+local HEADER_HEIGHT = 176   -- guild tabard + name + member count above the sidebar entries
 
--- Guild header: the crest on the hanging banner Blizzard's Guild Finder uses
--- (guildfinder-card-guildbanner-* atlases, 140x96, emblem 72x82), at 90% so
--- it sits inside the sidebar. The emblem art is 64 px at most, so it is shown
--- near native size and never stretched by window resizing.
+-- Guild header: the hanging guild tabard from Blizzard's Achievements window
+-- (AchievementGuildTabardTemplate: explicit file and texture coordinates,
+-- identical in Forever and retail), hanging from the top of the sidebar. The
+-- emblem is drawn at 52x60, close to its 64 px native size, and the header
+-- never scales with the window, so it stays sharp.
+local TABARD_FILE = "Interface\AchievementFrame\GuildTabard"
+
 local function BuildGuildHeader(parent)
-    local scale = 0.9
     local h = CreateFrame("Frame", nil, parent)
     h:SetPoint("TOPLEFT", 3, -3)
     h:SetPoint("TOPRIGHT", -3, -3)
     h:SetHeight(HEADER_HEIGHT)
 
-    local bg = h:CreateTexture(nil, "ARTWORK", nil, 1)
-    bg:SetAtlas("guildfinder-card-guildbanner-background")
-    bg:SetSize(140 * scale, 96 * scale)
-    bg:SetPoint("TOP", 0, -8)
-    local shadow = h:CreateTexture(nil, "ARTWORK", nil, 0)
-    shadow:SetAtlas("guildfinder-card-guildbanner-shadow", true)
-    shadow:SetSize(shadow:GetWidth() * scale, shadow:GetHeight() * scale)
-    shadow:SetPoint("BOTTOM", bg, "BOTTOM", 0, 0)
-    local border = h:CreateTexture(nil, "ARTWORK", nil, 2)
-    border:SetAtlas("guildfinder-card-guildbanner-border")
-    border:SetSize(140 * scale, 96 * scale)
-    border:SetPoint("BOTTOM", bg, "BOTTOM", 0, 0)
-    local emblem = h:CreateTexture(nil, "ARTWORK", nil, 3)
-    emblem:SetSize(72 * scale, 82 * scale)
-    emblem:SetPoint("CENTER", bg, "CENTER", 0, 15 * scale)
-    h.art = { bg, shadow, border, emblem }
+    local tabard = CreateFrame("Frame", nil, h)
+    tabard:SetSize(72, 128)
+    tabard:SetPoint("TOP", 0, 0)
+    local bg = tabard:CreateTexture(nil, "BACKGROUND")
+    bg:SetTexture(TABARD_FILE)
+    bg:SetTexCoord(0.00781250, 0.57031250, 0.48437500, 0.98437500)
+    bg:SetSize(72, 128)
+    bg:SetPoint("TOP", 0, 0)
+    local border = tabard:CreateTexture(nil, "BORDER")
+    border:SetTexture(TABARD_FILE)
+    border:SetTexCoord(0.00781250, 0.44531250, 0.00390625, 0.47656250)
+    border:SetSize(56, 121)
+    border:SetPoint("TOP", 0, 0)
+    local emblem = tabard:CreateTexture(nil, "ARTWORK")
+    emblem:SetSize(52, 60)
+    emblem:SetPoint("BOTTOM", 0, 14)
+    h.art = { bg, border, emblem }
     h.bg, h.border, h.emblem = bg, border, emblem
+    h.tabard = tabard
 
     h.name = h:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    h.name:SetPoint("TOP", bg, "BOTTOM", 0, -8)
+    h.name:SetPoint("TOP", tabard, "BOTTOM", 0, -6)
     h.name:SetWidth(NAV_WIDTH - 26)
     h.name:SetJustifyH("CENTER")
     h.name:SetWordWrap(true)
