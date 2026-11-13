@@ -1353,19 +1353,46 @@ local function Build()
     grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
     grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
     grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    -- Our own sizing instead of StartSizing: the size comes straight from the
+    -- pointer position every frame, so the handle stays under the pointer,
+    -- stops at the minimum size and at the screen edges, and resumes as soon
+    -- as the pointer comes back. (StartSizing tracks mouse *movement*, loses
+    -- whatever happens past the minimum, and fights SetClampedToScreen.)
+    local grabX, grabY   -- pointer offset from the bottom-right corner at grab time
+    local function StopSizing()
+        if not grip.sizing then return end
+        grip.sizing = false
+        grip:SetScript("OnUpdate", nil)
+        if not UI.compact then SavePosition() end
+    end
+    local function SizeToPointer()
+        if InCombatLockdown() then StopSizing() return end
+        local scale = frame:GetEffectiveScale()
+        local x, y = GetCursorPosition()
+        x, y = x / scale, y / scale
+        local left, top = frame:GetLeft(), frame:GetTop()
+        local ratio = UIParent:GetEffectiveScale() / scale
+        local maxW = math.min(2400, UIParent:GetRight() * ratio - left)
+        local maxH = math.min(1400, top - UIParent:GetBottom() * ratio)
+        local w = math.max(MIN_WIDTH, math.min(maxW, x + grabX - left))
+        local h = math.max(MIN_HEIGHT, math.min(maxH, top - (y + grabY)))
+        frame:SetSize(w, h)
+    end
     grip:SetScript("OnMouseDown", function()
         if InCombatLockdown() or UI.compact then return end
-        -- Pin the top-left corner first: a center-anchored frame grows on
-        -- both sides while sizing, so the corner drifts away from the mouse.
+        -- Pin the top-left corner so only the bottom-right edge moves.
         local left, top = frame:GetLeft(), frame:GetTop()
         frame:ClearAllPoints()
         frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
-        frame:StartSizing("BOTTOMRIGHT", true)
+        local scale = frame:GetEffectiveScale()
+        local x, y = GetCursorPosition()
+        grabX = (left + frame:GetWidth()) - x / scale
+        grabY = (top - frame:GetHeight()) - y / scale
+        grip.sizing = true
+        grip:SetScript("OnUpdate", SizeToPointer)
     end)
-    grip:SetScript("OnMouseUp", function()
-        frame:StopMovingOrSizing()
-        if not UI.compact then SavePosition() end
-    end)
+    grip:SetScript("OnMouseUp", StopSizing)
+    grip:SetScript("OnHide", StopSizing)
     UI.grip = grip
     frame:HookScript("OnSizeChanged", function() UpdateHScroll() end)
 
