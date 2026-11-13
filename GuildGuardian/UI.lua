@@ -1254,7 +1254,12 @@ local SECTIONS = {
     { key = "settings", label = "Settings" },
 }
 local NAV_ROW_HEIGHT = 28
-local HEADER_HEIGHT = 176   -- guild tabard + name + member count above the sidebar entries
+-- The Achievements tabard has 44 px of plain cloth above the emblem (it hangs
+-- from a tall banner rail there). We crop that off the top of both the
+-- background and the border, which share the same 256 px-tall texture grid,
+-- so they stay aligned and nothing is stretched.
+local TABARD_CROP = 44
+local HEADER_HEIGHT = 176 - TABARD_CROP   -- guild tabard + name + member count above the sidebar entries
 
 -- Guild header: the hanging guild tabard from Blizzard's Achievements window
 -- (AchievementGuildTabardTemplate: explicit file and texture coordinates,
@@ -1270,17 +1275,17 @@ local function BuildGuildHeader(parent)
     h:SetHeight(HEADER_HEIGHT)
 
     local tabard = CreateFrame("Frame", nil, h)
-    tabard:SetSize(72, 128)
+    tabard:SetSize(72, 128 - TABARD_CROP)
     tabard:SetPoint("TOP", 0, 0)
     local bg = tabard:CreateTexture(nil, "BACKGROUND")
     bg:SetTexture(TABARD_FILE)
-    bg:SetTexCoord(0.00781250, 0.57031250, 0.48437500, 0.98437500)
-    bg:SetSize(72, 128)
+    bg:SetTexCoord(0.00781250, 0.57031250, 0.48437500 + TABARD_CROP / 256, 0.98437500)
+    bg:SetSize(72, 128 - TABARD_CROP)
     bg:SetPoint("TOP", 0, 0)
     local border = tabard:CreateTexture(nil, "BORDER")
     border:SetTexture(TABARD_FILE)
-    border:SetTexCoord(0.00781250, 0.44531250, 0.00390625, 0.47656250)
-    border:SetSize(56, 121)
+    border:SetTexCoord(0.00781250, 0.44531250, 0.00390625 + TABARD_CROP / 256, 0.47656250)
+    border:SetSize(56, 121 - TABARD_CROP)
     border:SetPoint("TOP", 0, 0)
     local emblem = tabard:CreateTexture(nil, "ARTWORK")
     emblem:SetSize(52, 60)
