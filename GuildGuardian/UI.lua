@@ -1261,7 +1261,7 @@ local HEADER_HEIGHT = 176   -- guild tabard + name + member count above the side
 -- identical in Forever and retail), hanging from the top of the sidebar. The
 -- emblem is drawn at 52x60, close to its 64 px native size, and the header
 -- never scales with the window, so it stays sharp.
-local TABARD_FILE = "Interface\AchievementFrame\GuildTabard"
+local TABARD_FILE = "Interface\\AchievementFrame\\GuildTabard"
 
 local function BuildGuildHeader(parent)
     local h = CreateFrame("Frame", nil, parent)
