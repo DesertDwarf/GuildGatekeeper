@@ -144,7 +144,7 @@ function UI.ExitCompact()
     UI.compact = false
     if UI.grip then UI.grip:Show() end
     nav.frame:Show()
-    nav.divider:Show()
+    nav.divider:SetShown(skin ~= nil)
     UI.AnchorPage(pages.ranks, false)
     UI.RestorePosition()
 end
@@ -1269,10 +1269,13 @@ local function SelectSection(key)
 end
 
 local function BuildSidebar()
-    local f = CreateFrame("Frame", nil, frame)
-    f:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -34)
-    f:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 10, 10)
-    f:SetWidth(NAV_WIDTH - 16)
+    -- Framed like the left column of Blizzard's Guild & Communities window;
+    -- EllesmereUI flattens the inset into its themed backdrop.
+    local f = CreateFrame("Frame", nil, frame, "InsetFrameTemplate")
+    f:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -30)
+    f:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 8, 10)
+    f:SetWidth(NAV_WIDTH - 14)
+    Skin("Inset", f)
     nav.frame = f
 
     local divider = frame:CreateTexture(nil, "ARTWORK")
@@ -1281,13 +1284,14 @@ local function BuildSidebar()
     divider:SetPoint("TOPLEFT", frame, "TOPLEFT", NAV_WIDTH - 1, -30)
     divider:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", NAV_WIDTH - 1, 8)
     nav.divider = divider
+    divider:SetShown(skin ~= nil)
 
     local r, g, b = AccentColor()
     for i, sec in ipairs(SECTIONS) do
         local btn = CreateFrame("Button", nil, f)
         btn:SetHeight(NAV_ROW_HEIGHT)
-        btn:SetPoint("TOPLEFT", 0, -(i - 1) * (NAV_ROW_HEIGHT + 2))
-        btn:SetPoint("RIGHT", f, "RIGHT", 0, 0)
+        btn:SetPoint("TOPLEFT", 3, -3 - (i - 1) * (NAV_ROW_HEIGHT + 2))
+        btn:SetPoint("RIGHT", f, "RIGHT", -3, 0)
         btn.key = sec.key
 
         btn.selected = btn:CreateTexture(nil, "BACKGROUND")
@@ -1351,7 +1355,12 @@ local function Build()
     grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
     grip:SetScript("OnMouseDown", function()
         if InCombatLockdown() or UI.compact then return end
-        frame:StartSizing("BOTTOMRIGHT")
+        -- Pin the top-left corner first: a center-anchored frame grows on
+        -- both sides while sizing, so the corner drifts away from the mouse.
+        local left, top = frame:GetLeft(), frame:GetTop()
+        frame:ClearAllPoints()
+        frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+        frame:StartSizing("BOTTOMRIGHT", true)
     end)
     grip:SetScript("OnMouseUp", function()
         frame:StopMovingOrSizing()
@@ -1435,6 +1444,7 @@ ns.On("PLAYER_LOGIN", function()
         EllesmereUI.RegisterSkin("GuildGuardian", function(S)
             skin = S
             ApplySkinQueue()
+            if nav.divider and not UI.compact then nav.divider:Show() end
         end)
     end
 end)
