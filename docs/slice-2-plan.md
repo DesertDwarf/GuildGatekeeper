@@ -36,6 +36,16 @@ Seen working in Ric's 2026-11-11 screenshots: grey/white sidebar labels, offline
 - Open GG in combat, then close it with Esc and drag it. Brann expects this to be allowed (a parent of secure buttons); it hasn't been verified.
 - T8, T9, T10, T10b from the spec §9 are needed for slice 2 (spec, inspect, comms).
 
+## UI round, 2026-11-13 (all verified in-game by Ric on retail; themes on and off)
+
+- **Retail support:** TOC `16001, 120105`; both clients junctioned to the repo folder.
+- **Roster:** Columns menu (Lvl, Rank, Zone, Last seen, Professions, Spec, iLvl, Public note, Officer note); sortable headers (click / click again / right-click = default; alts stay under mains); draggable column order (Name fixed); Name column frozen with sideways scrolling.
+- **Scroll bars:** vertical = Blizzard `MinimalScrollBar` (as in Guild & Communities); horizontal = `GuildGuardianHorizontalScrollBar` (Widgets.xml/.lua: the Minimal art rotated 90 degrees via 8-value SetTexCoord). The sideways bar updates from the list inset's own OnSizeChanged width (reading widths back mid-resize was stale and made it flicker). With EllesmereUI, a skin touch-up turns EUI's vertical thumb line sideways.
+- **Window:** resizable via a custom grip that sizes from the pointer position every frame (StartSizing lost overshoot and fought SetClampedToScreen); min 1010x540; Settings > "Reset window size and position" and `/gg reset`. Hide/Show details toggle (out of combat only).
+- **Permissions in the detail panel:** Officer note, the Change rank block (Secure.SetShown), and the alt buttons are hidden when the player lacks the permission.
+- **Look:** modern ButtonFrame kept (Ric chose not to match the old rank-panel dialog); sidebar in an inset like Guild & Communities' left column; guild header with the Achievements guild tabard (AchievementGuildTabardTemplate coords), the guild name, and member/online counts. Settings > "Use the EllesmereUI theme" (reload prompt).
+- **Lint:** `tools/check-lua.js` also flags unknown escape sequences (single-backslash texture paths).
+
 ## Code map (`GuildGuardian/`)
 
 | File | Role |
@@ -44,9 +54,10 @@ Seen working in Ric's 2026-11-11 screenshots: grey/white sidebar labels, offline
 | `Roster.lua` | Scan + coalescing (0.5 s), throttled `C_GuildInfo.GuildRoster()` (15 s), filters, overrides, cache |
 | `Ranks.lua` | Rank list/actions, Blizzard panel + docking |
 | `Secure.lua` | Promote/Demote buttons, arming, confirmation, audit, combat overlay |
-| `UI.lua` | Window, sidebar, Roster/Ranks pages, compact mode, EUI skin queue |
+| `UI.lua` | Window, sidebar + guild header, Roster/Ranks/Settings pages, columns/sorting/sideways scroll, resize, compact mode, EUI skin queue |
+| `Widgets.lua` / `Widgets.xml` | Horizontal Minimal-style scroll bar template (rotated Blizzard art) |
 
-Load order (TOC) matters: Core → Roster → Ranks → Secure → UI.
+Load order (TOC) matters: Core → Roster → Alts → Comms → Ranks → Secure → Widgets.lua → Widgets.xml → UI.
 
 ## Dev workflow
 
