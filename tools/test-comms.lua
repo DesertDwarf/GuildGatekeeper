@@ -184,4 +184,15 @@ receive("H1;x", "New Person")
 out = drain()
 check("no report when not sharing", not anySent(out, "^S1;", "New Person"))
 
+-- 10. Our own echoed broadcast is ignored even when UnitName doesn't match
+--     the roster name (the bug Ric hit on 2026-11-12).
+ns.db.settings.shareData = true
+stub("UnitName", function() return "Me" end)
+drain()
+receive("S1;0.2.0-dev;65;Holy;-;-;-", "Me Self")
+out = drain()
+check("own echo not stored", not (g.members[ME.guid] and g.members[ME.guid].reported))
+check("no reply to ourselves", #out == 0)
+check("self not counted", Comms.CountReporters() == 1)   -- only Manny shared
+
 print(("all %d checks passed"):format(pass))

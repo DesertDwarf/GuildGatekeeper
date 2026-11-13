@@ -67,7 +67,11 @@ local function EntryForSender(sender)
     return nil
 end
 
-local function IsMe(sender)
+-- Our own GUILD broadcasts echo back to us. Identify ourselves by the roster
+-- entry (isSelf / GUID), not by name: the name check alone missed Ric's
+-- two-word character on Forever (2026-11-12) and GG answered itself.
+local function IsMe(sender, entry)
+    if entry and (entry.isSelf or entry.guid == UnitGUID("player")) then return true end
     local me = UnitName("player")
     return me ~= nil and (ShortName(sender) == me or sender == me)
 end
@@ -117,6 +121,7 @@ end
 
 local function Send(text, channel, target)
     if #text > 255 then return end
+    if target and IsMe(target, EntryForSender(target)) then return end
     queue[#queue + 1] = { text = text, channel = channel, target = target }
     if not ticker then ticker = C_Timer.NewTicker(SEND_INTERVAL, Pump) end
 end
@@ -335,9 +340,9 @@ end
 ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
     if ns.IsSecret(prefix) or ns.IsSecret(text) or ns.IsSecret(sender) or ns.IsSecret(channel) then return end
     if prefix ~= PREFIX or type(text) ~= "string" or type(sender) ~= "string" then return end
-    if IsMe(sender) then return end
     if channel ~= "GUILD" and channel ~= "WHISPER" then return end
     local entry = EntryForSender(sender)
+    if IsMe(sender, entry) then return end
     if not entry then return end   -- not (yet) in our roster
     local parts = { strsplit(";", text) }
     local handler = handlers[parts[1]]
@@ -354,6 +359,7 @@ function Comms.Annotate(members)
     if not g then return end
     for _, e in ipairs(members) do
         local m = g.members[e.guid]
+        if e.isSelf and m then m.reported = nil end
         local r = m and m.reported
         e.reported = r
         if r and not e.isSelf and r.profs and r.profs ~= "" then
@@ -366,7 +372,7 @@ end
 function Comms.CountReporters()
     local n = 0
     for _, e in ipairs(ns.Roster.members) do
-        if e.reported then n = n + 1 end
+        if e.reported and not e.isSelf then n = n + 1 end
     end
     return n
 end
