@@ -1,6 +1,6 @@
-## Interface: 16001
+## Interface: 16001, 120105
 ## Title: Guild Guardian
-## Notes: Guild roster, alt linking, and rank management for WoW: Forever.
+## Notes: Guild roster, alt linking, and rank management for WoW: Forever and retail.
 ## Author: Ric Fischer
 ## Version: 0.2.0-alpha.2
 ## SavedVariables: GuildGuardianDB

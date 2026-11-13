@@ -195,4 +195,15 @@ check("own echo not stored", not (g.members[ME.guid] and g.members[ME.guid].repo
 check("no reply to ourselves", #out == 0)
 check("self not counted", Comms.CountReporters() == 1)   -- only Manny shared
 
+-- 11. Retail cross-realm names: exact "Name-Realm" wins over a same-named local member.
+local localBob = member("Player-1-00B1", "Bob", 4)
+local farBob = member("Player-2-00B2", "Bob-Farshore", 4)
+table.insert(Roster.members, localBob); Roster.byGUID[localBob.guid] = localBob
+table.insert(Roster.members, farBob); Roster.byGUID[farBob.guid] = farBob
+receive("S1;v;0;;-;Alchemy:10:75;-", "Bob-Farshore")
+check("cross-realm report goes to Bob-Farshore", g.members[farBob.guid] and g.members[farBob.guid].reported)
+check("not to local Bob", not (g.members[localBob.guid] and g.members[localBob.guid].reported))
+receive("S1;v;0;;-;Mining:5:75;-", "Bob-Homerealm")   -- our own realm: roster shows plain "Bob"
+check("same-realm sender maps to plain name", g.members[localBob.guid] and g.members[localBob.guid].reported)
+
 print(("all %d checks passed"):format(pass))

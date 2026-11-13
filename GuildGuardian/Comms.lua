@@ -59,12 +59,19 @@ local function IsGUID(v)
 end
 
 -- Roster entry for a CHAT_MSG_ADDON sender ("Name" or "Name-Realm").
+-- Exact "Name-Realm" matches win; otherwise fall back to the bare name (the
+-- sender's realm is our own, or the client is realmless like Forever).
+-- On retail, two members can share a name on different realms.
 local function EntryForSender(sender)
     local short = ShortName(sender)
+    local fallback
     for _, e in ipairs(ns.Roster.members) do
-        if e.name == short or e.name == sender then return e end
+        if e.name == sender then return e end
+        if not fallback and ShortName(e.name) == short and not e.name:find("-", 1, true) then
+            fallback = e
+        end
     end
-    return nil
+    return fallback
 end
 
 -- Our own GUILD broadcasts echo back to us. Identify ourselves by the roster

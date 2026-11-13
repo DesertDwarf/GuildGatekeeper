@@ -1,6 +1,6 @@
 # Guild Guardian
 
-A guild-management addon for **World of Warcraft: Forever** (`## Interface: 16001`).
+A guild-management addon for **World of Warcraft: Forever** and **retail (Midnight)** (`## Interface: 16001, 120105`).
 
 > **Status:** design phase. The v1 spec is under review; no addon code yet.
 

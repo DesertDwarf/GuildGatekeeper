@@ -50,7 +50,7 @@ Load order (TOC) matters: Core → Roster → Ranks → Secure → UI.
 
 ## Dev workflow
 
-- **Live client:** `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\GuildGuardian` is a **junction** to `<repo>/GuildGuardian`, so edits are live with no copy step. Ric wants every change deployed automatically.
+- **Live clients:** `World of Warcraft\_forever_\Interface\AddOns\GuildGuardian` and `World of Warcraft\_retail_\Interface\AddOns\GuildGuardian` are both **junctions** to `<repo>/GuildGuardian`, so edits are live in both with no copy step. Retail (12.1.5, Interface 120105) added 2026-11-13; its UI source is `Gethe/wow-ui-source` branch `live`. Retail names can carry `-Realm`; Comms matches exact `Name-Realm` first. Ric wants every change deployed automatically.
 - **Reload vs restart:** Lua/XML edits need `/reload`. New files or `.toc` changes need a full client restart.
 - **Lint before every handoff:** `cd tools && npm install && node check-lua.js`. It reports parse errors plus the globals each file uses; scan them for typos or locals used above their declaration (this caught real bugs twice).
 - **Errors:** Ric has `/console scriptErrors 1`. Window build runs in `xpcall` and forwards errors to `geterrorhandler()`, so failures pop up instead of failing silently.
