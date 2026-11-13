@@ -233,6 +233,50 @@ ns.On("PLAYER_REGEN_ENABLED", function()
 end)
 
 -------------------------------------------------------------------------------
+-- Show/hide for other protected frames (e.g. the notes button), deferred
+-- until after combat when needed.
+local pendingShown = {}
+function Secure.SetFrameShown(f, show)
+    if not f then return end
+    if InCombatLockdown() then
+        pendingShown[f] = show and true or false
+        return
+    end
+    f:SetShown(show)
+end
+ns.On("PLAYER_REGEN_ENABLED", function()
+    for f, show in pairs(pendingShown) do f:SetShown(show) end
+    wipe(pendingShown)
+end)
+
+-- "Edit notes…": Blizzard blocks addons from editing guild notes, both
+-- C_GuildInfo.SetNote and Blizzard's own note popup when an addon opens it
+-- (T5, Forever 2026-11-13). This secure button instead presses Blizzard's
+-- Guild micro button ("click" action), so Blizzard opens its guild window
+-- itself, untainted, and notes edited there save normally (tested in-game).
+-- It can't preselect the member; that would taint the window again.
+function Secure.CreateGuildWindowButton(parent, x, y)
+    if not GuildMicroButton then return nil end
+    local b = CreateFrame("Button", "GuildGuardianGuildWindowButton", parent,
+        "SecureActionButtonTemplate, UIPanelButtonTemplate")
+    b:SetSize(110, 22)
+    b:SetText("Edit notes…")
+    b:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", x, y)
+    b:RegisterForClicks("LeftButtonUp")
+    b:SetAttribute("useOnKeyDown", false)
+    b:SetAttribute("type", "click")
+    b:SetAttribute("clickbutton", GuildMicroButton)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Edit notes in Blizzard's guild window", 1, 1, 1)
+        GameTooltip:AddLine("Blizzard only allows guild notes to be edited in its own window. "
+            .. "This opens it: go to Roster, click the member, then click their note.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    return b
+end
+
 -- Construction (called once from UI build at PLAYER_LOGIN, out of combat)
 -------------------------------------------------------------------------------
 local function MakeButton(name, parent, label, kind)

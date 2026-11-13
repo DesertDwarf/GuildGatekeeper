@@ -551,6 +551,7 @@ local function RefreshDetail()
         detail.sub:SetText("")
         for _, f in ipairs(DETAIL_FIELDS) do detail.values[f.key]:SetText("") end
         detail.whisper:Disable()
+        ns.Secure.SetFrameShown(detail.notes, false)
         detail.linkAlt:Disable()
         detail.setMain:Disable()
         detail.unlink:Disable()
@@ -575,6 +576,10 @@ local function RefreshDetail()
     v.note:SetText(e.note ~= "" and e.note or "—")
     v.officerNote:SetText(e.officerNote ~= "" and e.officerNote or "—")
     detail.whisper:SetEnabled(e.online and not e.isSelf)
+    -- Only offered when the player could actually edit one of this member's notes.
+    local canEditNote = e.isSelf or (CanEditPublicNote and CanEditPublicNote())
+        or (C_GuildInfo.CanEditOfficerNote and C_GuildInfo.CanEditOfficerNote())
+    ns.Secure.SetFrameShown(detail.notes, canEditNote and true or false)
 end
 
 function UI.Select(entry)
@@ -1247,6 +1252,10 @@ local function BuildRosterPage(page)
         if tell then tell(e.name) end
     end)
     detail.whisper:SetPoint("BOTTOMLEFT", 12, 12)
+
+    -- Secure hand-off to Blizzard's guild window for note editing (see Secure.lua).
+    detail.notes = ns.Secure.CreateGuildWindowButton(d, 120, 12)
+    if detail.notes then Skin("Button", detail.notes, true) end
 
     if ns.cdb.detailHidden then UI.SetDetailShown(false) end
 end
