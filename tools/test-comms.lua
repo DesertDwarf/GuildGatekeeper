@@ -1,0 +1,187 @@
+-- Offline test for Comms.lua: feeds fake addon messages from fake guildmates
+-- and checks what is stored and what gets sent back.
+--   cd tools && node run-lua.js test-comms.lua
+local now = 5000
+local timers = {}
+local function stub(name, value) _G[name] = value end
+stub("Enum", { ClubMemberPresence = { Offline = 3 }, SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3 } })
+stub("C_Timer", {
+    After = function(_, fn) timers[#timers + 1] = fn end,
+    NewTimer = function() return { Cancel = function() end } end,
+    NewTicker = function(_, fn) _G.__pump = fn; return { Cancel = function() _G.__pump = nil end } end,
+})
+local function runTimers() while #timers > 0 do table.remove(timers, 1)() end end
+stub("GetServerTime", function() return now end)
+stub("GetTime", function() return now end)
+stub("time", function() return now end)
+stub("UnitGUID", function() return "Player-1-AAAA" end)
+stub("UnitName", function() return "Me Self" end)
+stub("IsInGuild", function() return true end)
+local isGM = false
+stub("IsGuildLeader", function() return isGM end)
+stub("CanGuildPromote", function() return true end)
+local rankNames = { "Guild Master", "Pastor", "Officer", "Member" }
+stub("GuildControlGetNumRanks", function() return #rankNames end)
+stub("GuildControlGetRankName", function(i) return rankNames[i] end)
+stub("strtrim", function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end)
+stub("wipe", function(t) for k in pairs(t) do t[k] = nil end return t end)
+stub("strsplit", function(sep, text)
+    local out = {}
+    for field in (text .. sep):gmatch("(.-)" .. sep:gsub("%p", "%%%0")) do out[#out + 1] = field end
+    return table.unpack(out)
+end)
+stub("GetProfessions", function() return 1, 2 end)
+stub("GetProfessionInfo", function(i)
+    if i == 1 then return "Leatherworking", nil, 52, 75 end
+    return "Skinning", nil, 96, 150
+end)
+stub("C_SpecializationInfo", {
+    GetSpecialization = function() return 1 end,
+    GetSpecializationInfo = function() return 65, "Holy" end,
+})
+stub("GetSpecializationInfoByID", function(id) if id == 70 then return 70, "Retribution" end end)
+local sent = {}
+stub("C_ChatInfo", {
+    RegisterAddonMessagePrefix = function() return true end,
+    SendAddonMessage = function(prefix, text, channel, target)
+        sent[#sent + 1] = { text = text, channel = channel, target = target }
+        return 0
+    end,
+})
+stub("StaticPopupDialogs", {})
+stub("StaticPopup_Show", function() end)
+stub("YES", "Yes"); stub("NO", "No")
+
+local handlers = {}
+local g = { links = {}, members = {} }
+local ns = {
+    On = function(event, fn) handlers[event] = handlers[event] or {}; table.insert(handlers[event], fn) end,
+    Safe = function(v) return v end,
+    IsSecret = function() return false end,
+    InMessagingLockdown = function() return false end,
+    GuildData = function() return g end,
+    Print = function() end,
+    version = "0.2.0-dev",
+    db = { settings = { shareData = true } },
+}
+for _, f in ipairs({ "Roster", "Alts", "Comms" }) do
+    assert(loadfile("../GuildGuardian/" .. f .. ".lua"))("GuildGuardian", ns)
+end
+local Roster, Alts, Comms = ns.Roster, ns.Alts, ns.Comms
+
+local function member(guid, name, order, online)
+    local e = { guid = guid, name = name, rankName = rankNames[order], rankOrder = order, zone = "", note = "",
+                officerNote = "", professions = "Mining", online = online ~= false, hoursOffline = 0 }
+    Roster.UpdateSearchText(e)
+    return e
+end
+local GM = member("Player-1-0001", "Grand Master", 1)
+local OFF = member("Player-1-0002", "Olive Officer", 3)
+local MEM = member("Player-1-0003", "Manny Member", 4)
+local ALT = member("Player-1-0004", "Alty Alt", 4)
+local ME = member("Player-1-AAAA", "Me Self", 3); ME.isSelf = true
+Roster.members = { GM, OFF, MEM, ALT, ME }
+Roster.byGUID = {}
+for _, e in ipairs(Roster.members) do Roster.byGUID[e.guid] = e end
+Roster.myRankOrder = 3
+
+local function receive(text, sender, channel)
+    for _, fn in ipairs(handlers.CHAT_MSG_ADDON) do fn("CHAT_MSG_ADDON", "GGuard", text, channel or "GUILD", sender) end
+    runTimers()
+end
+local function drain()
+    while _G.__pump do _G.__pump() end
+    local out = sent; sent = {}; return out
+end
+local pass = 0
+local function check(label, cond)
+    if not cond then error("FAIL " .. label, 2) end
+    pass = pass + 1
+end
+local function esc(text) return (text:gsub("%p", "%%%0")) end
+local function anySent(list, pattern, target)
+    for _, m in ipairs(list) do
+        if m.text:match(pattern) and (target == nil or m.target == target) then return true end
+    end
+    return false
+end
+
+-- 1. Self report format.
+Comms.BroadcastSelf()
+local out = drain()
+check("self report sent to GUILD", out[1] and out[1].channel == "GUILD")
+check("self report fields", out[1].text == "S1;0.2.0-dev;65;Holy;-;Leatherworking:52:75;Skinning:96:150")
+
+-- 2. A guildmate's report is stored and shown; GUILD hello gets one whispered reply.
+receive("S1;0.2.0-dev;70;Retribution;58;Mining:120:150;Blacksmithing:110:150", "Manny Member")
+Alts.NotifyChanged(); Roster.Reannotate()
+check("report stored", g.members[MEM.guid] and g.members[MEM.guid].reported.specName == "Retribution")
+check("professions replaced with levels", MEM.professions == "Mining 120/150 · Blacksmithing 110/150")
+check("ilvl parsed", MEM.reported.ilvl == 58)
+out = drain()
+check("whispered our report back", anySent(out, "^S1;", "Manny Member"))
+receive("S1;0.2.0-dev;70;Retribution;58;-;-", "Manny Member")
+out = drain()
+check("no second reply", not anySent(out, "^S1;", "Manny Member"))
+receive("S1;x;0;;-;-;-", "Stranger Danger")
+check("unknown sender ignored", g.members["Stranger"] == nil)
+
+-- 3. Links from a Member are rejected without a GM threshold; GM's are accepted.
+receive("L1;" .. ALT.guid .. ";" .. MEM.guid .. ";6000", "Manny Member")
+check("member link rejected", Alts.MainOf(ALT.guid) == nil)
+receive("L1;" .. ALT.guid .. ";" .. GM.guid .. ";6000", "Grand Master")
+check("GM link accepted", Alts.MainOf(ALT.guid) == GM.guid)
+
+-- 4. Threshold only from the GM; then an Officer's links are accepted, a Member's still not.
+receive("T1;3;Officer;6100", "Olive Officer")
+check("officer can't set threshold", Alts.Threshold() == nil)
+receive("T1;3;Officer;6100", "Grand Master")
+check("GM threshold accepted", Alts.Threshold() == 3)
+receive("L1;" .. ALT.guid .. ";" .. OFF.guid .. ";6200", "Olive Officer")
+check("officer link accepted", Alts.MainOf(ALT.guid) == OFF.guid)
+receive("U1;" .. ALT.guid .. ";6300", "Manny Member")
+check("member unlink rejected", Alts.MainOf(ALT.guid) == OFF.guid)
+
+-- 5. Older records don't overwrite newer ones; tombstones win when newer.
+receive("L1;" .. ALT.guid .. ";" .. GM.guid .. ";6150", "Grand Master")
+check("older link ignored", Alts.MainOf(ALT.guid) == OFF.guid)
+receive("U1;" .. ALT.guid .. ";6400", "Grand Master")
+check("newer unlink applied", Alts.MainOf(ALT.guid) == nil)
+receive("L1;" .. ALT.guid .. ";" .. GM.guid .. ";6350", "Olive Officer")
+check("stale relink blocked by tombstone", Alts.MainOf(ALT.guid) == nil)
+receive("L1;not-a-guid;" .. GM.guid .. ";7000", "Grand Master")
+check("malformed GUID ignored", Alts.MainOf("not-a-guid") == nil)
+
+-- 6. Digest: someone newer -> we request; we're a linker -> we serve all records.
+drain()
+receive("D1;5;9999", "Olive Officer", "WHISPER")
+out = drain()
+check("asked newer peer for links", anySent(out, "^Q1$", "Olive Officer"))
+receive("Q1", "Grand Master", "WHISPER")
+out = drain()
+check("served records on request", anySent(out, "^U1;" .. esc(ALT.guid), "Grand Master"))
+
+-- 7. Local edits broadcast to GUILD.
+Alts.Link(MEM.guid, GM.guid)
+out = drain()
+check("local link broadcast", anySent(out, "^L1;" .. esc(MEM.guid) .. ";" .. esc(GM.guid)))
+
+-- 8. Whispers to offline members are not sent.
+MEM.online = false
+receive("H1;0.2.0-dev", "Olive Officer")   -- already greeted? first H1 from Olive: answers
+OFF.online = false
+receive("H1;x", "Grand Master")
+GM.online = false
+out = drain()
+check("no whispers to offline players", not anySent(out, ".", "Grand Master"))
+
+-- 9. Sharing off: no self report on hello replies.
+ns.db.settings.shareData = false
+GM.online = true
+local fresh = member("Player-1-0009", "New Person", 4)
+table.insert(Roster.members, fresh); Roster.byGUID[fresh.guid] = fresh
+receive("H1;x", "New Person")
+out = drain()
+check("no report when not sharing", not anySent(out, "^S1;", "New Person"))
+
+print(("all %d checks passed"):format(pass))

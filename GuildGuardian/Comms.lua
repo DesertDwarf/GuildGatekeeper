@@ -1,0 +1,426 @@
+-- Guild Guardian: addon comms between guild members running GG (spec §4.3).
+--
+-- What travels (prefix "GGuard", fields separated by ";"):
+--   S1;ver;specID;specName;ilvl;prof1;prof2   self report (only if sharing is on)
+--                                             profN = "name:rank:max" or "-"
+--   H1;ver                                    hello from a player who doesn't share
+--   T1;order;rankName;ts                      GM's alt-link minimum rank
+--   D1;count;newestTs                         alt-link digest (whisper)
+--   Q1                                        "send me all alt links" (whisper)
+--   L1;altGUID;mainGUID;ts / U1;altGUID;ts    one alt link / unlink record
+--
+-- Flow: on login each player broadcasts S1 (or H1) to GUILD. Everyone who
+-- hears a GUILD hello for the first time this session whispers back their own
+-- S1, and linkers also send a digest; whoever is behind asks with Q1. Local
+-- alt edits are broadcast as they happen. Replies only ever answer GUILD
+-- messages, never whispers, so nothing loops.
+--
+-- Trust: anyone can send on this prefix. Reports are display-only ("shared by
+-- addon"); alt-link records are accepted only from the GM or from ranks at or
+-- above the GM's threshold; T1 only from the GM (rank 1).
+local _, ns = ...
+
+local Comms = {}
+ns.Comms = Comms
+
+local PREFIX = "GGuard"
+local SEND_INTERVAL = 0.35   -- seconds between messages (~3/s)
+local BACKOFF = 3            -- pause after a throttle/lockdown result
+local Result = Enum.SendAddonMessageResult or {}
+
+Comms.stats = { sent = 0, received = 0, dropped = 0, lastResult = nil, lastSelfSend = nil }
+
+-------------------------------------------------------------------------------
+-- Consent
+-------------------------------------------------------------------------------
+function Comms.IsSharing()
+    return ns.db and ns.db.settings.shareData == true
+end
+
+function Comms.SetSharing(on)
+    ns.db.settings.shareData = on and true or false
+    if on then Comms.BroadcastSelf() end
+    if Comms.onSettingChanged then Comms.onSettingChanged() end
+end
+
+-------------------------------------------------------------------------------
+-- Helpers
+-------------------------------------------------------------------------------
+local function Clean(text)
+    return (tostring(text or ""):gsub("[;:|%c]", ""))
+end
+
+local function ShortName(name)
+    return (name:gsub("%-.*$", ""))
+end
+
+local function IsGUID(v)
+    return type(v) == "string" and v:match("^Player%-%d+%-%x+$") ~= nil
+end
+
+-- Roster entry for a CHAT_MSG_ADDON sender ("Name" or "Name-Realm").
+local function EntryForSender(sender)
+    local short = ShortName(sender)
+    for _, e in ipairs(ns.Roster.members) do
+        if e.name == short or e.name == sender then return e end
+    end
+    return nil
+end
+
+local function IsMe(sender)
+    local me = UnitName("player")
+    return me ~= nil and (ShortName(sender) == me or sender == me)
+end
+
+-------------------------------------------------------------------------------
+-- Send queue (rate-limited; retries throttled/lockdown sends)
+-------------------------------------------------------------------------------
+local queue = {}
+local ticker
+local pausedUntil = 0
+local warnedResults = {}
+
+local function IsRetryable(res)
+    return res == Result.AddonMessageThrottle or res == Result.ChannelThrottle
+        or res == Result.AddOnMessageLockdown
+end
+
+local function Pump()
+    if #queue == 0 then
+        if ticker then ticker:Cancel(); ticker = nil end
+        return
+    end
+    if GetTime() < pausedUntil or ns.InMessagingLockdown() then return end
+    local msg = table.remove(queue, 1)
+    -- Whispers go only to online roster members; whispering an offline name
+    -- prints a "No player named ..." system message.
+    if msg.target then
+        local e = EntryForSender(msg.target)
+        if not (e and e.online) then return end
+    end
+    local ok, res = pcall(C_ChatInfo.SendAddonMessage, PREFIX, msg.text, msg.channel, msg.target)
+    Comms.stats.lastResult = ok and res or "error"
+    if ok and (res == true or res == Result.Success or res == nil) then
+        Comms.stats.sent = Comms.stats.sent + 1
+    elseif ok and IsRetryable(res) then
+        table.insert(queue, 1, msg)
+        pausedUntil = GetTime() + BACKOFF
+    else
+        Comms.stats.dropped = Comms.stats.dropped + 1
+        local key = tostring(ok and res or "error")
+        if not warnedResults[key] then
+            warnedResults[key] = true
+            ns.Print("couldn't send addon data (" .. key .. ").")
+        end
+    end
+end
+
+local function Send(text, channel, target)
+    if #text > 255 then return end
+    queue[#queue + 1] = { text = text, channel = channel, target = target }
+    if not ticker then ticker = C_Timer.NewTicker(SEND_INTERVAL, Pump) end
+end
+
+local function Later(minDelay, maxDelay, fn)
+    C_Timer.After(minDelay + math.random() * (maxDelay - minDelay), fn)
+end
+
+-------------------------------------------------------------------------------
+-- Self report
+-------------------------------------------------------------------------------
+local function ProfessionField(index)
+    if not index then return "-" end
+    local ok, name, _, rank, maxRank = pcall(GetProfessionInfo, index)
+    if not (ok and type(name) == "string" and rank) then return "-" end
+    return Clean(name) .. ":" .. tonumber(rank) .. ":" .. (tonumber(maxRank) or 0)
+end
+
+local function BuildSelfReport()
+    local specID, specName = 0, ""
+    local sf = C_SpecializationInfo and C_SpecializationInfo.GetSpecialization
+    if sf then
+        local okIdx, index = pcall(sf)
+        if okIdx and type(index) == "number" and index > 0 then
+            local okInfo, id, name = pcall(C_SpecializationInfo.GetSpecializationInfo, index)
+            if okInfo then specID, specName = tonumber(id) or 0, Clean(name) end
+        end
+    end
+    local ilvl = "-"
+    if GetAverageItemLevel then  -- not used by Forever's own UI; optional
+        local ok, overall, equipped = pcall(GetAverageItemLevel)
+        local v = ok and (equipped or overall)
+        if type(v) == "number" and v > 0 then ilvl = tostring(math.floor(v + 0.5)) end
+    end
+    local p1, p2
+    if GetProfessions then
+        local ok, a, b = pcall(GetProfessions)
+        if ok then p1, p2 = a, b end
+    end
+    return table.concat({ "S1", Clean(ns.version), specID, specName, ilvl,
+        ProfessionField(p1), ProfessionField(p2) }, ";")
+end
+
+function Comms.BroadcastSelf()
+    if not (IsInGuild() and Comms.IsSharing()) then return end
+    Send(BuildSelfReport(), "GUILD")
+    Comms.stats.lastSelfSend = time()
+end
+
+local function SayHello()
+    if not IsInGuild() then return end
+    if Comms.IsSharing() then
+        Comms.BroadcastSelf()
+    else
+        Send("H1;" .. Clean(ns.version), "GUILD")
+    end
+end
+
+-- Re-share after changes, at most once per 10 s.
+local changePending = false
+local function SelfChanged()
+    if changePending or not Comms.IsSharing() then return end
+    changePending = true
+    C_Timer.After(10, function()
+        changePending = false
+        Comms.BroadcastSelf()
+    end)
+end
+
+-------------------------------------------------------------------------------
+-- Receiving
+-------------------------------------------------------------------------------
+local function ParseProfession(field)
+    if field == nil or field == "-" then return nil end
+    local name, rank, maxRank = field:match("^([^:]+):(%d+):(%d+)$")
+    if not name then return nil end
+    rank, maxRank = tonumber(rank), tonumber(maxRank)
+    if maxRank and maxRank > 0 then return ("%s %d/%d"):format(name, rank, maxRank) end
+    return ("%s %d"):format(name, rank)
+end
+
+local function StoreReport(entry, parts)
+    local g = ns.GuildData()
+    if not g then return end
+    local specID = tonumber(parts[3]) or 0
+    local specName = parts[4] ~= "" and parts[4] or nil
+    if specID > 0 and GetSpecializationInfoByID then
+        local ok, _, localized = pcall(GetSpecializationInfoByID, specID)
+        if ok and type(localized) == "string" then specName = localized end
+    end
+    local profs = {}
+    for i = 6, 7 do
+        local text = ParseProfession(parts[i])
+        if text then profs[#profs + 1] = text end
+    end
+    local m = g.members[entry.guid] or {}
+    m.name = entry.name
+    m.reported = {
+        ver = parts[2], specID = specID, specName = specName,
+        ilvl = tonumber(parts[5]), profs = table.concat(profs, " · "), ts = GetServerTime(),
+    }
+    g.members[entry.guid] = m
+end
+
+-- May this sender change alt links?
+local function CanSendLinks(entry)
+    if not entry.rankOrder then return false end
+    if entry.rankOrder == 1 then return true end
+    local order = ns.Alts.Threshold()
+    return order ~= nil and entry.rankOrder <= order
+end
+
+local greeted = {}     -- sender -> true once we've answered their GUILD hello
+local served = {}      -- sender -> GetTime() of last full link dump to them
+local requestedAt = 0  -- last Q1 we sent
+
+local function SendDigest(target)
+    if not ns.Alts.CanLink() then return end
+    local count, newest = ns.Alts.Digest()
+    if count == 0 then return end
+    Send(("D1;%d;%d"):format(count, newest), "WHISPER", target)
+end
+
+local function SendThreshold(channel, target)
+    if not IsGuildLeader() then return end
+    local order, name = ns.Alts.Threshold()
+    local g = ns.GuildData()
+    local t = g and g.linkMinRank
+    if not (order and t) then return end
+    Send(("T1;%d;%s;%d"):format(order, Clean(name), t.ts or 0), channel, target)
+end
+
+local function AnswerHello(sender)
+    if greeted[sender] then return end
+    greeted[sender] = true
+    if Comms.IsSharing() then
+        Later(1, 8, function() Send(BuildSelfReport(), "WHISPER", sender) end)
+    end
+    Later(3, 12, function()
+        SendThreshold("WHISPER", sender)
+        SendDigest(sender)
+    end)
+end
+
+local refreshPending = false
+local function RefreshSoon()
+    if refreshPending then return end
+    refreshPending = true
+    C_Timer.After(0.3, function()
+        refreshPending = false
+        ns.Alts.NotifyChanged()   -- reannotates the roster and refreshes the UI
+    end)
+end
+
+local handlers = {}
+
+handlers.S1 = function(parts, entry, sender, channel)
+    StoreReport(entry, parts)
+    RefreshSoon()
+    if channel == "GUILD" then AnswerHello(sender) end
+end
+
+handlers.H1 = function(_, _, sender, channel)
+    if channel == "GUILD" then AnswerHello(sender) end
+end
+
+handlers.T1 = function(parts, entry)
+    if entry.rankOrder ~= 1 then return end
+    local order, name, ts = tonumber(parts[2]), parts[3], tonumber(parts[4])
+    if not (order and ts and name and name ~= "") then return end
+    if ns.Alts.ApplyRemoteThreshold(order, name, ts) then RefreshSoon() end
+end
+
+handlers.D1 = function(parts, _, sender)
+    local count, newest = tonumber(parts[2]), tonumber(parts[3])
+    if not (count and newest) then return end
+    local myCount, myNewest = ns.Alts.Digest()
+    if newest > myNewest or (newest == myNewest and count > myCount) then
+        if GetTime() - requestedAt > 30 then
+            requestedAt = GetTime()
+            Send("Q1", "WHISPER", sender)
+        end
+    elseif myNewest > newest and not greeted["digest:" .. sender] then
+        greeted["digest:" .. sender] = true   -- they're behind: offer ours once
+        SendDigest(sender)
+    end
+end
+
+handlers.Q1 = function(_, _, sender)
+    if not ns.Alts.CanLink() then return end
+    if served[sender] and GetTime() - served[sender] < 60 then return end
+    served[sender] = GetTime()
+    for _, r in ipairs(ns.Alts.AllRecords()) do
+        if r[1] == "L" then
+            Send(("L1;%s;%s;%d"):format(r[2], r[3], r[4]), "WHISPER", sender)
+        else
+            Send(("U1;%s;%d"):format(r[2], r[4]), "WHISPER", sender)
+        end
+    end
+end
+
+handlers.L1 = function(parts, entry)
+    if not CanSendLinks(entry) then return end
+    local alt, main, ts = parts[2], parts[3], tonumber(parts[4])
+    if not (IsGUID(alt) and IsGUID(main) and ts) then return end
+    if ns.Alts.ApplyRemote("L", alt, main, ts) then RefreshSoon() end
+end
+
+handlers.U1 = function(parts, entry)
+    if not CanSendLinks(entry) then return end
+    local alt, ts = parts[2], tonumber(parts[3])
+    if not (IsGUID(alt) and ts) then return end
+    if ns.Alts.ApplyRemote("U", alt, nil, ts) then RefreshSoon() end
+end
+
+ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
+    if ns.IsSecret(prefix) or ns.IsSecret(text) or ns.IsSecret(sender) or ns.IsSecret(channel) then return end
+    if prefix ~= PREFIX or type(text) ~= "string" or type(sender) ~= "string" then return end
+    if IsMe(sender) then return end
+    if channel ~= "GUILD" and channel ~= "WHISPER" then return end
+    local entry = EntryForSender(sender)
+    if not entry then return end   -- not (yet) in our roster
+    local parts = { strsplit(";", text) }
+    local handler = handlers[parts[1]]
+    if not handler then return end
+    Comms.stats.received = Comms.stats.received + 1
+    handler(parts, entry, sender, channel)
+end)
+
+-------------------------------------------------------------------------------
+-- Roster annotation: reported data shows up in the list and detail panel
+-------------------------------------------------------------------------------
+function Comms.Annotate(members)
+    local g = ns.GuildData()
+    if not g then return end
+    for _, e in ipairs(members) do
+        local m = g.members[e.guid]
+        local r = m and m.reported
+        e.reported = r
+        if r and not e.isSelf and r.profs and r.profs ~= "" then
+            e.professions = r.profs
+            ns.Roster.UpdateSearchText(e)
+        end
+    end
+end
+
+function Comms.CountReporters()
+    local n = 0
+    for _, e in ipairs(ns.Roster.members) do
+        if e.reported then n = n + 1 end
+    end
+    return n
+end
+
+-------------------------------------------------------------------------------
+-- Wiring
+-------------------------------------------------------------------------------
+-- Local alt edits go out immediately.
+ns.Alts.onRecord = function(kind, alt, main, ts)
+    if not IsInGuild() then return end
+    if kind == "L" then
+        Send(("L1;%s;%s;%d"):format(alt, main, ts), "GUILD")
+    else
+        Send(("U1;%s;%d"):format(alt, ts), "GUILD")
+    end
+end
+ns.Alts.onThreshold = function()
+    SendThreshold("GUILD")
+end
+
+local function AskConsent()
+    if not IsInGuild() or ns.db.settings.shareData ~= nil then return end
+    StaticPopupDialogs.GUILDGUARDIAN_SHARE = StaticPopupDialogs.GUILDGUARDIAN_SHARE or {
+        text = "Guild Guardian\n\nShare your character's spec, item level, and profession levels "
+            .. "with guildmates who also run Guild Guardian?\n\nYou can change this later under Settings.",
+        button1 = YES, button2 = NO,
+        OnAccept = function() Comms.SetSharing(true) end,
+        OnCancel = function() Comms.SetSharing(false) end,
+        -- Esc or any other close counts as No.
+        OnHide = function() if ns.db.settings.shareData == nil then Comms.SetSharing(false) end end,
+        timeout = 0, whileDead = true, hideOnEscape = true,
+    }
+    StaticPopup_Show("GUILDGUARDIAN_SHARE")
+end
+
+-- Register at load (before any reply can arrive), not at login.
+C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
+
+ns.On("PLAYER_LOGIN", function()
+    C_Timer.After(8, AskConsent)
+    -- Hello after the roster has loaded, jittered so a raid night's logins
+    -- don't all broadcast at once.
+    Later(10, 25, SayHello)
+end)
+
+for _, event in ipairs({ "SKILL_LINES_CHANGED", "PLAYER_SPECIALIZATION_CHANGED",
+    "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_EQUIPMENT_CHANGED" }) do
+    ns.On(event, SelfChanged)
+end
+
+-- /gg comms: quick status for testers.
+function Comms.PrintStatus()
+    local s = Comms.stats
+    ns.Print(("sharing %s · sent %d · received %d · dropped %d · last result %s · GG users seen %d"):format(
+        Comms.IsSharing() and "ON" or "off", s.sent, s.received, s.dropped,
+        tostring(s.lastResult), Comms.CountReporters()))
+end

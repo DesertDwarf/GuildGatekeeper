@@ -214,6 +214,7 @@ end
 local DETAIL_FIELDS = {
     { key = "status",       label = "Status" },
     { key = "professions",  label = "Professions" },
+    { key = "reported",     label = "Shared by Guild Guardian" },
     { key = "note",         label = "Public note",  lines = 2 },
     { key = "officerNote",  label = "Officer note", lines = 2 },
     { key = "alts",         label = "Main & alts",  lines = 3 },
@@ -242,6 +243,19 @@ local function AltsText(e)
     if #alts == 0 then return "|cff8a8a8aNo linked characters|r" end
     table.sort(alts)
     return "Alts: " .. table.concat(alts, ", ")
+end
+
+local function ReportedText(e)
+    local r = e.reported
+    if e.isSelf then
+        return ns.Comms.IsSharing() and "You are sharing your data" or "|cff8a8a8aYou are not sharing (see Settings)|r"
+    end
+    if not r then return "|cff8a8a8aNothing shared|r" end
+    local parts = {}
+    if r.specName then parts[#parts + 1] = r.specName end
+    if r.ilvl then parts[#parts + 1] = "item level " .. r.ilvl end
+    parts[#parts + 1] = "|cffaaaaaa" .. date("%Y-%m-%d %H:%M", r.ts) .. "|r"
+    return table.concat(parts, " · ")
 end
 
 local function LinkPermissionText()
@@ -276,6 +290,7 @@ local function RefreshDetail()
         v.status:SetText("Offline " .. (e.lastOnline or "") .. (zone and (" · last in " .. zone) or ""))
     end
     v.professions:SetText(e.professions ~= "" and e.professions or "—")
+    v.reported:SetText(ReportedText(e))
     v.alts:SetText(AltsText(e))
     local canLink = ns.Alts.CanLink()
     detail.linkAlt:SetEnabled(canLink)
@@ -442,6 +457,57 @@ local function BuildRanksPage(page)
     hint:SetPoint("RIGHT", -14, 0)
     hint:SetWordWrap(true)
     hint:SetJustifyV("TOP")
+end
+
+-------------------------------------------------------------------------------
+-- Settings page
+-------------------------------------------------------------------------------
+local settingsUI = {}
+
+function UI.RefreshSettings()
+    if not settingsUI.share then return end
+    settingsUI.share:SetChecked(ns.Comms.IsSharing())
+    local s = ns.Comms.stats
+    local last = s.lastSelfSend and date("%Y-%m-%d %H:%M", s.lastSelfSend) or "not this session"
+    settingsUI.status:SetText(("Last shared: %s\nGuild members sharing with you: %d"):format(
+        last, ns.Comms.CountReporters()))
+end
+
+local function BuildSettingsPage(page)
+    local header = Label(page, "GameFontNormalLarge", "Data sharing")
+    header:SetPoint("TOPLEFT", 20, -44)
+
+    local share = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+    share:SetSize(24, 24)
+    share:SetPoint("TOPLEFT", header, "BOTTOMLEFT", -4, -12)
+    share.Text:ClearAllPoints()
+    share.Text:SetPoint("LEFT", share, "RIGHT", 4, 0)
+    share.Text:SetFontObject("GameFontHighlight")
+    share.Text:SetText("Share my character's spec, item level, and profession levels")
+    share:SetScript("OnClick", function(self)
+        ns.Comms.SetSharing(self:GetChecked())
+        UI.RefreshSettings()
+    end)
+    Skin("Checkbox", share)
+    settingsUI.share = share
+
+    local about = Label(page, "GameFontDisableSmall",
+        "Only guildmates who also run Guild Guardian receive it. Turning this off stops new updates; "
+        .. "what you already shared stays with them, marked with the date it was shared.")
+    about:SetPoint("TOPLEFT", share, "BOTTOMLEFT", 4, -6)
+    about:SetWidth(620)
+    about:SetWordWrap(true)
+
+    settingsUI.status = Label(page, "GameFontHighlightSmall")
+    settingsUI.status:SetPoint("TOPLEFT", about, "BOTTOMLEFT", 0, -14)
+    settingsUI.status:SetWordWrap(true)
+
+    local altsNote = Label(page, "GameFontDisableSmall",
+        "Alt links and the Guild Master's alt-linking rank are always kept in sync between Guild Guardian "
+        .. "users, because they are guild records rather than personal data.")
+    altsNote:SetPoint("TOPLEFT", settingsUI.status, "BOTTOMLEFT", 0, -18)
+    altsNote:SetWidth(620)
+    altsNote:SetWordWrap(true)
 end
 
 -------------------------------------------------------------------------------
@@ -760,6 +826,7 @@ end
 local SECTIONS = {
     { key = "roster", label = "Roster" },
     { key = "ranks",  label = "Ranks" },
+    { key = "settings", label = "Settings" },
 }
 local NAV_ROW_HEIGHT = 28
 
@@ -794,7 +861,9 @@ local function SelectSection(key)
         if on then b.label:SetTextColor(1, 1, 1) else b.label:SetTextColor(0.62, 0.62, 0.62) end
     end
     ns.cdb.section = key
-    if key == "ranks" then RefreshRanks() else RefreshList(); RefreshDetail() end
+    if key == "ranks" then RefreshRanks()
+    elseif key == "settings" then UI.RefreshSettings()
+    else RefreshList(); RefreshDetail() end
 end
 
 local function BuildSidebar()
@@ -876,6 +945,7 @@ local function Build()
     end
 
     BuildRosterPage(pages.roster)
+    BuildSettingsPage(pages.settings)
     BuildRanksPage(pages.ranks)
 
     frame:SetScript("OnShow", function()
@@ -962,3 +1032,7 @@ ns.Alts.OnChange(function()
     RefreshLinkDialog()
 end)
 ns.Roster.OnChange(RefreshLinkDialog)
+ns.Comms.onSettingChanged = function()
+    UI.RefreshSettings()
+    if frame and frame:IsShown() then RefreshDetail() end
+end

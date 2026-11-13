@@ -13,7 +13,7 @@ Read with [guild-guardian-spec.md](guild-guardian-spec.md), the design of record
 ## ▶ Verify first next session (remind Ric!)
 
 Ric asked to be reminded to check these before anything else:
-1. **Status line clears when selecting another member.** Promote/demote someone, then click a different member: the "Promoted/Demoted X…" line under the buttons should disappear. Reselecting during an in-flight change keeps the status (by design). Fixed 2026-11-11 in `Secure.Arm`, not yet seen in-game.
+1. ✅ (Ric, 2026-11-12) **Status line clears when selecting another member.** Promote/demote someone, then click a different member: the "Promoted/Demoted X…" line under the buttons should disappear. Reselecting during an in-flight change keeps the status (by design). Fixed 2026-11-11 in `Secure.Arm`, not yet seen in-game.
 2. **T14:** hover and click Promote/Demote in combat (training dummy) with `/console taintLog 1`. These are now EUI-skinned.
 3. Open GG in combat, then close it with Esc and drag it.
 
@@ -80,6 +80,8 @@ Load order (TOC) matters: Core → Roster → Ranks → Secure → UI.
 - v2 options: write links into notes (blocked unless T5 passes), import "Alt of X" notes (F15).
 
 ### 2. Addon comms (F8, spec §4.3)
+**Built 2026-11-12, awaiting multi-player test** (`Comms.lua`; offline tests `tools/test-comms.lua`, 23 checks). Protocol and trust rules are documented at the top of `Comms.lua`. Shares spec, item level (only if `GetAverageItemLevel` exists; unverified on Forever), and profession levels. Alt links (with tombstones in `g.unlinked`) and the GM's threshold sync to all GG users regardless of the share setting. First-load Yes/No prompt (Esc = No) and a Settings section. `/gg comms` prints counters for testers. Not yet: gear item IDs, declared main, the "has addon" filter.
+Untested in-game: whisper targets with two-word names; behavior in instances (T10b).
 - Prefix `GGuard`, GUILD channel, self-report only: spec, item level, item IDs, profession **skill levels** (fixes the names-only limitation), declared main.
 - Check `Enum.SendAddonMessageResult` by name; re-queue on throttle or lockdown; secret-guard `CHAT_MSG_ADDON`.
 - Run T10/T10b first. Show source + age ("reported 2026-11-12") in the UI.

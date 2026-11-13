@@ -4,7 +4,7 @@
   "description": "Dev-only checks for the Guild Guardian WoW addon (not shipped with the addon).",
   "scripts": {
     "check": "node check-lua.js",
-    "test": "node run-lua.js test-alts.lua"
+    "test": "node run-lua.js test-alts.lua && node run-lua.js test-comms.lua"
   },
   "devDependencies": {
     "fengari": "^0.1.5",

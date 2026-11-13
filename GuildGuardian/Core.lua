@@ -103,6 +103,10 @@ SlashCmdList.GUILDGUARDIAN = function(msg)
         ns.UI.Show("ranks")
     elseif msg == "version" then
         ns.Print("version", ns.version)
+    elseif msg == "comms" then
+        ns.Comms.PrintStatus()
+    elseif msg == "settings" then
+        ns.UI.Show("settings")
     else
         ns.UI.Toggle()
     end

@@ -170,6 +170,7 @@ function Roster.Scan()
     end
     ApplyOverrides(byGUID)
     if ns.Alts then ns.Alts.Annotate(members, byGUID) end
+    if ns.Comms then ns.Comms.Annotate(members) end
     table.sort(members, SortEntries)
     Roster.members, Roster.byGUID = members, byGUID
     Roster.numRanks = GuildControlGetNumRanks() or 0
@@ -228,6 +229,7 @@ end
 -- Re-applies alt links after they change, without a server round trip.
 function Roster.Reannotate()
     if ns.Alts then ns.Alts.Annotate(Roster.members, Roster.byGUID) end
+    if ns.Comms then ns.Comms.Annotate(Roster.members) end
     Notify()
 end
 
