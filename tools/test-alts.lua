@@ -61,6 +61,15 @@ check("search finds alt via main name", names(Roster.Filter({ text = "alpha" }))
 check("online only drops offline alt", names(Roster.Filter({ text = "", onlineOnly = true })), "Alpha,>Bravo,Delta,Echo")
 check("alt shown alone when main filtered", names(Roster.Filter({ text = "bravo" })), "Bravo")
 
+-- Sorting: by level high-to-low; alts stay under their main; missing values last.
+A.level, B.level, C.level, D.level, E.level = 10, 60, 30, nil, 50
+check("sort level desc", names(Roster.Filter({ text = "", sortKey = "level", sortAscending = false })),
+    "Echo,Alpha,>Bravo,>Charlie,Delta")
+check("sort level asc (nil still last)", names(Roster.Filter({ text = "", sortKey = "level", sortAscending = true })),
+    "Alpha,>Charlie,>Bravo,Echo,Delta")
+check("sort name desc", names(Roster.Filter({ text = "", sortKey = "name", sortAscending = false })),
+    "Echo,Delta,Alpha,>Charlie,>Bravo")
+
 -- Linking to an alt joins that alt's main (one level).
 Alts.Link("D", "B")
 check("D joins A's group", Alts.MainOf("D"), "A")

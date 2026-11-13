@@ -5,19 +5,27 @@ local _, ns = ...
 local UI = {}
 ns.UI = UI
 
-local NAV_WIDTH = 150        -- left sidebar; pages keep a 1000 px content area
-local WIDTH, HEIGHT = NAV_WIDTH + 1000, 540
+local NAV_WIDTH = 150        -- left sidebar
+local WIDTH, HEIGHT = NAV_WIDTH + 1000, 540         -- default size
+local MIN_WIDTH, MIN_HEIGHT = NAV_WIDTH + 860, 540  -- the detail panel needs 540 px of height
 local COMPACT_WIDTH = 580   -- just the rank list, used while docked to Blizzard's rank panel
 local ROW_HEIGHT = 18
 local DETAIL_WIDTH = 300
 
+-- Roster columns. Name is always shown and never scrolls; the others scroll
+-- sideways when they don't fit. `sort` is a key of Roster.SORT_VALUES;
+-- `numeric` columns sort high-to-low on the first click.
 local COLUMNS = {
-    { key = "name",        label = "Name",        width = 150 },
-    { key = "level",       label = "Lvl",         width = 32 },
-    { key = "rankName",    label = "Rank",        width = 92 },
-    { key = "zone",        label = "Zone",        width = 120 },
-    { key = "lastOnline",  label = "Last seen",   width = 62 },
-    { key = "professions", label = "Professions", width = 182 },
+    { key = "name",        label = "Name",         width = 160, sort = "name", always = true },
+    { key = "level",       label = "Lvl",          width = 36,  sort = "level", default = true, numeric = true },
+    { key = "rankName",    label = "Rank",         width = 100, sort = "rank", default = true },
+    { key = "zone",        label = "Zone",         width = 130, sort = "zone", default = true },
+    { key = "lastOnline",  label = "Last seen",    width = 70,  sort = "lastSeen", default = true },
+    { key = "professions", label = "Professions",  width = 210, sort = "professions", default = true },
+    { key = "spec",        label = "Spec",         width = 100, sort = "spec", shared = true },
+    { key = "ilvl",        label = "iLvl",         width = 40,  sort = "ilvl", numeric = true, shared = true },
+    { key = "note",        label = "Public note",  width = 170, sort = "note" },
+    { key = "officerNote", label = "Officer note", width = 170, sort = "officerNote", officer = true },
 }
 
 local frame, pages = nil, {}
@@ -101,6 +109,7 @@ end
 function UI.RestorePosition()
     if not frame or InCombatLockdown() then return end
     local w = ns.cdb and ns.cdb.window or {}
+    frame:SetSize(math.max(w.w or WIDTH, MIN_WIDTH), math.max(w.h or HEIGHT, MIN_HEIGHT))
     frame:ClearAllPoints()
     if w.point then
         frame:SetPoint(w.point, UIParent, w.relPoint or w.point, w.x or 0, w.y or 0)
@@ -120,6 +129,7 @@ function UI.EnterCompact()
     UI.compact = true
     UI.Show("ranks")
     frame:SetWidth(COMPACT_WIDTH)
+    if UI.grip then UI.grip:Hide() end
     nav.frame:Hide()
     nav.divider:Hide()
     UI.AnchorPage(pages.ranks, true)
@@ -132,7 +142,7 @@ function UI.ExitCompact()
         return
     end
     UI.compact = false
-    frame:SetWidth(WIDTH)
+    if UI.grip then UI.grip:Show() end
     nav.frame:Show()
     nav.divider:Show()
     UI.AnchorPage(pages.ranks, false)
@@ -148,24 +158,77 @@ end)
 
 local function SavePosition()
     local point, _, relPoint, x, y = frame:GetPoint(1)
-    ns.cdb.window = { point = point, relPoint = relPoint, x = x, y = y }
+    ns.cdb.window = { point = point, relPoint = relPoint, x = x, y = y,
+        w = math.floor(frame:GetWidth() + 0.5), h = math.floor(frame:GetHeight() + 0.5) }
     UI.docked = false
 end
 
 -------------------------------------------------------------------------------
--- Roster list rows (pooled by the ScrollBox)
+-- Roster list: columns, rows (pooled by the ScrollBox), header, sorting,
+-- and sideways scrolling
 -------------------------------------------------------------------------------
+local hOffset = 0         -- sideways scroll of the non-Name columns, in pixels
+local layoutVersion = 0   -- bumped when columns or hOffset change
+
+local function CanViewOfficerNote()
+    return (C_GuildInfo.CanViewOfficerNote and C_GuildInfo.CanViewOfficerNote()) and true or false
+end
+
+local function ColumnShown(col)
+    if col.always then return true end
+    if col.officer and not CanViewOfficerNote() then return false end
+    local chosen = ns.db.settings.columns
+    if chosen and chosen[col.key] ~= nil then return chosen[col.key] end
+    return col.default == true
+end
+
+local function CellText(key, e)
+    if key == "level" then return e.level or "" end
+    if key == "lastOnline" then return e.online and "|cff40ff40online|r" or (e.lastOnline or "") end
+    if key == "spec" then return e.reported and e.reported.specName or "" end
+    if key == "ilvl" then return e.reported and e.reported.ilvl or "" end
+    return e[key] or ""
+end
+
+-- Width of the shown non-Name columns.
+local function ScrollingWidth()
+    local w = 0
+    for i = 2, #COLUMNS do
+        if ColumnShown(COLUMNS[i]) then w = w + COLUMNS[i].width end
+    end
+    return w
+end
+
+-- Places the non-Name cells inside `area` (a clipping frame), shifted left by
+-- hOffset. Works for both rows (font strings) and the header (buttons).
+local function LayoutCells(cells, area)
+    local x = -hOffset
+    for i = 2, #COLUMNS do
+        local col = COLUMNS[i]
+        local cell = cells[col.key]
+        if ColumnShown(col) then
+            cell:ClearAllPoints()
+            cell:SetPoint("LEFT", area, "LEFT", x + 2, 0)
+            cell:SetWidth(col.width - 6)
+            cell:Show()
+            x = x + col.width
+        else
+            cell:Hide()
+        end
+    end
+end
+
 local function InitRow(row, entry)
     if not row.cells then
         row.cells = {}
-        local x = 4
-        for _, col in ipairs(COLUMNS) do
-            local fs = Label(row)
-            fs:SetPoint("LEFT", x, 0)
-            fs:SetWidth(col.width - 6)
-            row.cells[col.key] = fs
-            x = x + col.width
-        end
+        local name = Label(row)
+        name:SetPoint("LEFT", 4, 0)
+        row.cells.name = name
+        row.area = CreateFrame("Frame", nil, row)
+        row.area:SetPoint("TOPLEFT", COLUMNS[1].width, 0)
+        row.area:SetPoint("BOTTOMRIGHT")
+        row.area:SetClipsChildren(true)
+        for i = 2, #COLUMNS do row.cells[COLUMNS[i].key] = Label(row.area) end
         local hl = row:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         hl:SetColorTexture(1, 1, 1, 0.08)
@@ -177,8 +240,8 @@ local function InitRow(row, entry)
         -- hovering shows it in full.
         row:SetScript("OnEnter", function(self)
             local truncated = false
-            for _, fs in pairs(self.cells) do
-                if fs:IsTruncated() then truncated = true end
+            for key, fs in pairs(self.cells) do
+                if fs:IsShown() and fs:IsTruncated() then truncated = true end
             end
             local e = self.entry
             if not (truncated and e) then return end
@@ -187,42 +250,129 @@ local function InitRow(row, entry)
             GameTooltip:AddLine(("Level %s · %s"):format(e.level or "?", e.rankName), 1, 1, 1)
             if e.zone ~= "" then GameTooltip:AddLine(e.zone, 1, 1, 1) end
             if e.professions ~= "" then GameTooltip:AddLine(e.professions, 1, 1, 1, true) end
+            if e.note ~= "" then GameTooltip:AddLine(e.note, 0.8, 0.8, 0.8, true) end
             GameTooltip:Show()
         end)
         row:SetScript("OnLeave", GameTooltip_Hide)
+    end
+    if row.layoutVersion ~= layoutVersion then
+        LayoutCells(row.cells, row.area)
+        row.layoutVersion = layoutVersion
     end
     row.entry = entry
     local c = row.cells
     -- Alts sit indented under their main; mains show how many alts they have.
     local indent = entry.indent and 14 or 0
     c.name:SetPoint("LEFT", 4 + indent, 0)
-    c.name:SetWidth(COLUMNS[1].width - 6 - indent)
+    c.name:SetWidth(COLUMNS[1].width - 8 - indent)
     local nameText = ClassColored(entry.name, entry.classFile)
     if entry.altCount and entry.altCount > 0 then
         nameText = nameText .. "  |cff8a8a8a+" .. entry.altCount .. "|r"
     end
     c.name:SetText(nameText)
-    c.level:SetText(entry.level or "")
-    c.rankName:SetText(entry.rankName)
-    c.zone:SetText(entry.zone)
-    c.lastOnline:SetText(entry.online and "|cff40ff40online|r" or (entry.lastOnline or ""))
-    c.professions:SetText(entry.professions)
+    for i = 2, #COLUMNS do
+        local key = COLUMNS[i].key
+        if c[key]:IsShown() then c[key]:SetText(CellText(key, entry)) end
+    end
     local alpha = entry.online and 1 or 0.6
     for _, fs in pairs(c) do fs:SetAlpha(alpha) end
     row.selectedTex:SetShown(entry.guid == selectedGUID)
+end
+
+local function UpdateHeaderLabels()
+    local sort = ns.db.settings.sort
+    for _, col in ipairs(COLUMNS) do
+        local b = roster.header.cells[col.key]
+        local active = sort and sort.key == col.sort
+        b.label:SetText(active and (col.label .. (sort.ascending and " ^" or " v")) or col.label)
+        b.label:SetFontObject(active and "GameFontHighlightSmall" or "GameFontNormalSmall")
+    end
 end
 
 local function RefreshList()
     if not frame then return end
     filters.onlineOnly = ns.db.settings.onlineOnly
     filters.mainsOnly = ns.db.settings.mainsOnly
+    local sort = ns.db.settings.sort
+    filters.sortKey = sort and sort.key or nil
+    filters.sortAscending = sort and sort.ascending or false
     local list = ns.Roster.Filter(filters)
     roster.scrollBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
-    roster.count:SetFormattedText("%d shown · %d online · %d members",
-        #list, ns.Roster.CountOnline(), #ns.Roster.members)
-    if ns.Roster.lastScanAt then
-        roster.updated:SetText("Updated " .. date("%H:%M:%S", ns.Roster.lastScanAt))
+    roster.count:SetFormattedText("%d of %d · %d online", #list, #ns.Roster.members, ns.Roster.CountOnline())
+end
+
+-- Click: sort by this column (click again to reverse). Right-click: back to
+-- the default order (online first, then rank).
+function UI.SortBy(col, mouseButton)
+    local sort = ns.db.settings.sort
+    if mouseButton == "RightButton" then
+        ns.db.settings.sort = nil
+    elseif sort and sort.key == col.sort then
+        sort.ascending = not sort.ascending
+    else
+        ns.db.settings.sort = { key = col.sort, ascending = not col.numeric }
     end
+    UpdateHeaderLabels()
+    RefreshList()
+end
+
+-- Shows/hides the sideways scroll bar and keeps hOffset in range.
+local function UpdateHScroll()
+    if not roster.scrollBox then return end
+    local view = roster.scrollBox:GetWidth() - COLUMNS[1].width
+    local content = ScrollingWidth()
+    local max = math.max(0, math.floor(content - view + 0.5))
+    local bar = roster.hbar
+    bar:SetShown(max > 0)
+    roster.scrollBox:SetPoint("BOTTOMRIGHT", -22, max > 0 and 18 or 4)
+    bar:SetMinMaxValues(0, max)
+    if hOffset > max then hOffset = max end
+    bar:SetValue(hOffset)
+    if content > 0 and view > 0 then
+        bar.thumb:SetWidth(math.max(30, bar:GetWidth() * math.min(1, view / content)))
+    end
+end
+
+local function ApplyHOffset(value)
+    hOffset = math.floor(value + 0.5)
+    layoutVersion = layoutVersion + 1
+    LayoutCells(roster.header.cells, roster.header.area)
+    roster.scrollBox:ForEachFrame(function(row)
+        if row.cells then
+            LayoutCells(row.cells, row.area)
+            row.layoutVersion = layoutVersion
+            if row.entry then
+                for i = 2, #COLUMNS do
+                    local key = COLUMNS[i].key
+                    if row.cells[key]:IsShown() then row.cells[key]:SetText(CellText(key, row.entry)) end
+                end
+            end
+        end
+    end)
+end
+
+function UI.ColumnsChanged()
+    layoutVersion = layoutVersion + 1
+    LayoutCells(roster.header.cells, roster.header.area)
+    UpdateHScroll()
+    ApplyHOffset(hOffset)
+    RefreshList()
+end
+
+local function OpenColumnsMenu(owner)
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle("Show columns")
+        for _, col in ipairs(COLUMNS) do
+            if not col.always and not (col.officer and not CanViewOfficerNote()) then
+                local label = col.shared and (col.label .. " (shared by GG users)") or col.label
+                root:CreateCheckbox(label, function() return ColumnShown(col) end, function()
+                    ns.db.settings.columns = ns.db.settings.columns or {}
+                    ns.db.settings.columns[col.key] = not ColumnShown(col)
+                    UI.ColumnsChanged()
+                end)
+            end
+        end
+    end)
 end
 
 -------------------------------------------------------------------------------
@@ -283,8 +433,34 @@ local function LinkPermissionText()
     return "Linking alts is limited to members who can promote, until the Guild Master picks a rank on the Ranks page."
 end
 
+-- Officer notes are only shown to players who can read them; hidden fields
+-- close up so there is no empty gap.
+local function LayoutDetailFields()
+    local prev = detail.sub
+    for _, f in ipairs(detail.fields) do
+        local shown = not (f.key == "officerNote" and not CanViewOfficerNote())
+        f.label:ClearAllPoints()
+        f.label:SetShown(shown)
+        f.value:SetShown(shown)
+        if shown then
+            f.label:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -10)
+            prev = f.value
+        end
+    end
+end
+
 local function RefreshDetail()
     if not frame then return end
+    LayoutDetailFields()
+    -- Only show actions the player can take (out of combat for the secure buttons).
+    local canRank = (CanGuildPromote and CanGuildPromote()) or (CanGuildDemote and CanGuildDemote()) or false
+    for _, w in ipairs(detail.rankWidgets) do w:SetShown(canRank) end
+    ns.Secure.SetShown(canRank)
+    local canLink = ns.Alts.CanLink()
+    detail.linkAlt:SetShown(canLink)
+    detail.setMain:SetShown(canLink)
+    detail.unlink:SetShown(canLink)
+
     local e = selectedGUID and ns.Roster.byGUID[selectedGUID]
     if not e then
         detail.name:SetText("Select a member")
@@ -309,13 +485,11 @@ local function RefreshDetail()
     v.professions:SetText(e.professions ~= "" and e.professions or "—")
     v.reported:SetText(ReportedText(e))
     v.alts:SetText(AltsText(e))
-    local canLink = ns.Alts.CanLink()
     detail.linkAlt:SetEnabled(canLink)
     detail.setMain:SetEnabled(canLink and e.mainGUID ~= nil)
     detail.unlink:SetEnabled(canLink and e.mainGUID ~= nil)
     v.note:SetText(e.note ~= "" and e.note or "—")
-    local canView = C_GuildInfo.CanViewOfficerNote and C_GuildInfo.CanViewOfficerNote()
-    v.officerNote:SetText(canView and (e.officerNote ~= "" and e.officerNote or "—") or "(hidden)")
+    v.officerNote:SetText(e.officerNote ~= "" and e.officerNote or "—")
     detail.whisper:SetEnabled(e.online and not e.isSelf)
 end
 
@@ -488,6 +662,12 @@ local settingsUI = {}
 function UI.RefreshSettings()
     if not settingsUI.share then return end
     settingsUI.share:SetChecked(ns.Comms.IsSharing())
+    local hasEUI = (EllesmereUI and EllesmereUI.RegisterSkin) and true or false
+    settingsUI.eui:SetChecked(hasEUI and ns.db.settings.useEllesmere ~= false)
+    settingsUI.eui:SetEnabled(hasEUI)
+    settingsUI.euiNote:SetText(hasEUI
+        and "Takes effect after a reload. Without it, Guild Guardian uses Blizzard's standard look."
+        or "EllesmereUI isn't installed, so Guild Guardian uses Blizzard's standard look.")
     local s = ns.Comms.stats
     local last = s.lastSelfSend and date("%Y-%m-%d %H:%M", s.lastSelfSend) or "not this session"
     settingsUI.status:SetText(("Last shared: %s\nGuild members sharing with you: %d"):format(
@@ -529,6 +709,33 @@ local function BuildSettingsPage(page)
     altsNote:SetPoint("TOPLEFT", settingsUI.status, "BOTTOMLEFT", 0, -18)
     altsNote:SetWidth(620)
     altsNote:SetWordWrap(true)
+
+    -- Appearance
+    local appearance = Label(page, "GameFontNormalLarge", "Appearance")
+    appearance:SetPoint("TOPLEFT", altsNote, "BOTTOMLEFT", 0, -28)
+    local eui = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+    eui:SetSize(24, 24)
+    eui:SetPoint("TOPLEFT", appearance, "BOTTOMLEFT", -4, -12)
+    eui.Text:ClearAllPoints()
+    eui.Text:SetPoint("LEFT", eui, "RIGHT", 4, 0)
+    eui.Text:SetFontObject("GameFontHighlight")
+    eui.Text:SetText("Use the EllesmereUI theme")
+    eui:SetScript("OnClick", function(self)
+        ns.db.settings.useEllesmere = self:GetChecked() and true or false
+        StaticPopupDialogs.GUILDGUARDIAN_RELOAD = StaticPopupDialogs.GUILDGUARDIAN_RELOAD or {
+            text = "Guild Guardian\n\nReload the interface now to apply the theme change?",
+            button1 = "Reload", button2 = "Later",
+            OnAccept = function() ReloadUI() end,
+            timeout = 0, whileDead = true, hideOnEscape = true,
+        }
+        StaticPopup_Show("GUILDGUARDIAN_RELOAD")
+    end)
+    Skin("Checkbox", eui)
+    settingsUI.eui = eui
+    settingsUI.euiNote = Label(page, "GameFontDisableSmall")
+    settingsUI.euiNote:SetPoint("TOPLEFT", eui, "BOTTOMLEFT", 4, -6)
+    settingsUI.euiNote:SetWidth(620)
+    settingsUI.euiNote:SetWordWrap(true)
 end
 
 -------------------------------------------------------------------------------
@@ -662,13 +869,24 @@ end
 -------------------------------------------------------------------------------
 -- Roster page
 -------------------------------------------------------------------------------
+-- Collapses or restores the detail panel. The secure buttons live in it, and
+-- protected frames can't move in combat, so this only runs out of combat.
+function UI.SetDetailShown(show)
+    if not roster.listInset or InCombatLockdown() then return end
+    ns.cdb.detailHidden = not show
+    detail.frame:SetShown(show)
+    roster.divider:SetShown(show)
+    roster.listInset:SetPoint("BOTTOMRIGHT", show and (-DETAIL_WIDTH - 16) or -10, 10)
+    roster.detailToggle:SetText(show and "Hide details" or "Show details")
+    UpdateHScroll()
+end
+
 local function BuildRosterPage(page)
-    -- Toolbar row: vertically centered in the band between the title bar
-    -- (25 px) and the list (top at -62), i.e. centered on y = -44.
+    -- Toolbar row, centered on y = -44 (between the title bar and the list).
     local search = CreateFrame("EditBox", nil, page, "SearchBoxTemplate")
-    search:SetSize(250, 20)
+    search:SetSize(190, 20)
     search:SetPoint("LEFT", page, "TOPLEFT", 18, -44)
-    search.Instructions:SetText("Search name, rank, zone, notes…")
+    search.Instructions:SetText("Search name, rank, zone…")
     search.Instructions:SetWordWrap(false)
     search:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -684,62 +902,95 @@ local function BuildRosterPage(page)
     roster.search = search
     Skin("EditBox", search)
 
-    local online = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
-    online:SetSize(24, 24)
-    online:SetPoint("LEFT", search, "RIGHT", 16, 0)
-    online.Text:ClearAllPoints()
-    online.Text:SetPoint("LEFT", online, "RIGHT", 4, 0)
-    online.Text:SetText("Online only")
-    online:SetChecked(ns.db.settings.onlineOnly)
-    online:SetScript("OnClick", function(self)
-        ns.db.settings.onlineOnly = self:GetChecked()
-        RefreshList()
-    end)
-    Skin("Checkbox", online)
+    local function Toggle(anchorTo, text, settingKey)
+        local cb = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+        cb:SetSize(24, 24)
+        cb:SetPoint("LEFT", anchorTo, "RIGHT", 14, 0)
+        cb.Text:ClearAllPoints()
+        cb.Text:SetPoint("LEFT", cb, "RIGHT", 4, 0)
+        cb.Text:SetText(text)
+        cb:SetChecked(ns.db.settings[settingKey])
+        cb:SetScript("OnClick", function(self)
+            ns.db.settings[settingKey] = self:GetChecked()
+            RefreshList()
+        end)
+        Skin("Checkbox", cb)
+        return cb
+    end
+    local online = Toggle(search, "Online only", "onlineOnly")
+    local mains = Toggle(online.Text, "Mains only", "mainsOnly")
 
-    local mains = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
-    mains:SetSize(24, 24)
-    mains:SetPoint("LEFT", online.Text, "RIGHT", 16, 0)
-    mains.Text:ClearAllPoints()
-    mains.Text:SetPoint("LEFT", mains, "RIGHT", 4, 0)
-    mains.Text:SetText("Mains only")
-    mains:SetChecked(ns.db.settings.mainsOnly)
-    mains:SetScript("OnClick", function(self)
-        ns.db.settings.mainsOnly = self:GetChecked()
-        RefreshList()
-    end)
-    Skin("Checkbox", mains)
+    local columns = Button(page, "Columns", 80, function(self) OpenColumnsMenu(self) end)
+    columns:SetPoint("LEFT", mains.Text, "RIGHT", 14, 0)
 
-    -- Refresh sits over the detail column, with a timestamp so a click is
-    -- visibly acknowledged even when the server has nothing new.
-    local refresh = Button(page, "Refresh", 90, function(self)
+    -- Right side: count · Refresh · details toggle.
+    roster.detailToggle = Button(page, "Hide details", 96, function()
+        UI.SetDetailShown(ns.cdb.detailHidden == true)
+    end)
+    roster.detailToggle:SetPoint("RIGHT", page, "TOPRIGHT", -12, -44)
+
+    local refresh = Button(page, "Refresh", 76, function(self)
         ns.Roster.RequestServerUpdate(true)
         ns.Roster.Scan()
         self:Disable()
         C_Timer.After(2, function() self:Enable() end)
     end)
-    refresh:SetPoint("RIGHT", page, "TOPRIGHT", -12, -44)
-    roster.updated = Label(page, "GameFontDisableSmall")
-    roster.updated:SetPoint("RIGHT", refresh, "LEFT", -10, 0)
-    roster.updated:SetJustifyH("RIGHT")
+    refresh:SetPoint("RIGHT", roster.detailToggle, "LEFT", -8, 0)
+    refresh:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        local at = ns.Roster.lastScanAt and date("%H:%M:%S", ns.Roster.lastScanAt) or "not yet"
+        GameTooltip:SetText("Last updated " .. at, 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    refresh:SetScript("OnLeave", GameTooltip_Hide)
 
     roster.count = Label(page, "GameFontNormalSmall")
     roster.count:SetJustifyH("RIGHT")
+    roster.count:SetPoint("RIGHT", refresh, "LEFT", -12, 0)
 
     -- List
     local listInset = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
     Skin("Inset", listInset)
     listInset:SetPoint("TOPLEFT", 10, -62)
     listInset:SetPoint("BOTTOMRIGHT", -DETAIL_WIDTH - 16, 10)
-    -- Member count right-aligned with the list's right edge, on the toolbar row.
-    roster.count:SetPoint("RIGHT", listInset, "TOPRIGHT", -6, 18)
+    roster.listInset = listInset
 
-    local x = 8
-    for _, col in ipairs(COLUMNS) do
-        local h = Label(listInset, "GameFontNormalSmall", col.label)
-        h:SetPoint("TOPLEFT", x, -6)
-        x = x + col.width
+    -- Header: Name fixed, other columns in a clipping area that scrolls sideways.
+    local header = CreateFrame("Frame", nil, listInset)
+    header:SetPoint("TOPLEFT", 4, -2)
+    header:SetPoint("TOPRIGHT", -22, -2)
+    header:SetHeight(18)
+    header.area = CreateFrame("Frame", nil, header)
+    header.area:SetPoint("TOPLEFT", COLUMNS[1].width, 0)
+    header.area:SetPoint("BOTTOMRIGHT")
+    header.area:SetClipsChildren(true)
+    header.cells = {}
+    for i, col in ipairs(COLUMNS) do
+        local b = CreateFrame("Button", nil, i == 1 and header or header.area)
+        b:SetHeight(18)
+        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        b.label = Label(b, "GameFontNormalSmall", col.label)
+        b.label:SetPoint("LEFT")
+        b.label:SetPoint("RIGHT")
+        b:SetScript("OnClick", function(_, mouseButton) UI.SortBy(col, mouseButton) end)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(col.label, 1, 1, 1)
+            GameTooltip:AddLine("Click to sort, click again to reverse. Right-click for the default order.", nil, nil, nil, true)
+            if col.shared then
+                GameTooltip:AddLine("Only filled in for members who run Guild Guardian and share their data.", 0.7, 0.7, 0.7, true)
+            end
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+        header.cells[col.key] = b
     end
+    header.cells.name:SetPoint("LEFT", 4, 0)
+    header.cells.name:SetWidth(COLUMNS[1].width - 8)
+    roster.header = header
+    LayoutCells(header.cells, header.area)
+    UpdateHeaderLabels()
+
     local underline = listInset:CreateTexture(nil, "ARTWORK")
     underline:SetColorTexture(1, 1, 1, 0.08)
     underline:SetHeight(1)
@@ -759,6 +1010,30 @@ local function BuildRosterPage(page)
     roster.scrollBox = scrollBox
     Skin("ScrollBar", scrollBar)
 
+    -- Sideways scroll bar under the scrolling columns; shown only when needed.
+    local hbar = CreateFrame("Slider", nil, listInset)
+    hbar:SetOrientation("HORIZONTAL")
+    hbar:SetHeight(10)
+    hbar:SetPoint("BOTTOMLEFT", 4 + COLUMNS[1].width, 4)
+    hbar:SetPoint("BOTTOMRIGHT", -22, 4)
+    local track = hbar:CreateTexture(nil, "BACKGROUND")
+    track:SetAllPoints()
+    track:SetColorTexture(1, 1, 1, 0.06)
+    local thumb = hbar:CreateTexture(nil, "OVERLAY")
+    thumb:SetColorTexture(0.75, 0.75, 0.75, 0.6)
+    thumb:SetSize(40, 8)
+    hbar:SetThumbTexture(thumb)
+    hbar.thumb = thumb
+    hbar:SetValueStep(1)
+    hbar:SetObeyStepOnDrag(true)
+    hbar:SetScript("OnValueChanged", function(_, value)
+        if math.abs(value - hOffset) >= 1 then ApplyHOffset(value) end
+    end)
+    hbar:EnableMouseWheel(true)
+    hbar:SetScript("OnMouseWheel", function(self, delta) self:SetValue(self:GetValue() - delta * 40) end)
+    hbar:Hide()
+    roster.hbar = hbar
+
     -- Detail
     local d = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
     Skin("Inset", d)
@@ -767,6 +1042,7 @@ local function BuildRosterPage(page)
     divider:SetWidth(1)
     divider:SetPoint("TOP", listInset, "TOPRIGHT", 3, 0)
     divider:SetPoint("BOTTOM", listInset, "BOTTOMRIGHT", 3, 0)
+    roster.divider = divider
     d:SetPoint("TOPLEFT", listInset, "TOPRIGHT", 6, 0)
     d:SetPoint("BOTTOMRIGHT", -10, 10)
     detail.frame = d
@@ -777,11 +1053,9 @@ local function BuildRosterPage(page)
     detail.sub = Label(d, "GameFontHighlightSmall")
     detail.sub:SetPoint("TOPLEFT", detail.name, "BOTTOMLEFT", 0, -4)
 
-    detail.values = {}
-    local prev = detail.sub
+    detail.values, detail.fields = {}, {}
     for _, f in ipairs(DETAIL_FIELDS) do
         local label = Label(d, "GameFontNormalSmall", f.label)
-        label:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -10)
         local value = Label(d, "GameFontHighlightSmall")
         value:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -2)
         value:SetPoint("RIGHT", d, "RIGHT", -12, 0)
@@ -790,8 +1064,9 @@ local function BuildRosterPage(page)
             value:SetMaxLines(f.lines)
         end
         detail.values[f.key] = value
-        prev = value
+        detail.fields[#detail.fields + 1] = { key = f.key, label = label, value = value }
     end
+    LayoutDetailFields()
 
     local function AltButton(text, width, tooltip, onClick)
         local b = Button(d, text, width, function()
@@ -810,7 +1085,7 @@ local function BuildRosterPage(page)
     end
     detail.linkAlt = AltButton("Link alt…", 86, "Pick a character to link as an alt of this member.",
         function(e) UI.OpenLinkDialog(e) end)
-    detail.linkAlt:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -6)
+    detail.linkAlt:SetPoint("TOPLEFT", detail.values.alts, "BOTTOMLEFT", 0, -6)
     detail.setMain = AltButton("Set as main", 92, "Make this alt the main of its group.",
         function(e) ns.Alts.SetMain(e.guid) end)
     detail.setMain:SetPoint("LEFT", detail.linkAlt, "RIGHT", 6, 0)
@@ -837,6 +1112,7 @@ local function BuildRosterPage(page)
 
     local hint = Label(d, "GameFontDisableSmall", "One click moves one rank.")
     hint:SetPoint("BOTTOMLEFT", 12, 44)
+    detail.rankWidgets = { rankHeader, detail.status, hint }
 
     detail.whisper = Button(d, WHISPER or "Whisper", 100, function()
         local e = selectedGUID and ns.Roster.byGUID[selectedGUID]
@@ -845,7 +1121,19 @@ local function BuildRosterPage(page)
         if tell then tell(e.name) end
     end)
     detail.whisper:SetPoint("BOTTOMLEFT", 12, 12)
+
+    if ns.cdb.detailHidden then UI.SetDetailShown(false) end
 end
+
+-- The details toggle and resize grip can't act in combat (they move the
+-- secure buttons); grey them out while it lasts.
+ns.On("PLAYER_REGEN_DISABLED", function()
+    if roster.detailToggle then roster.detailToggle:Disable() end
+end)
+ns.On("PLAYER_REGEN_ENABLED", function()
+    if roster.detailToggle then roster.detailToggle:Enable() end
+    if frame and frame:IsShown() then RefreshDetail() end
+end)
 
 -------------------------------------------------------------------------------
 -- Tabs and window
@@ -965,6 +1253,28 @@ local function Build()
     table.insert(UISpecialFrames, "GuildGuardianFrame")   -- Esc closes it
     frame:Hide()
 
+    -- Resizable from the bottom-right grip (not in combat: it moves the
+    -- secure buttons; not while docked in compact mode).
+    frame:SetResizable(true)
+    frame:SetResizeBounds(MIN_WIDTH, MIN_HEIGHT, 2400, 1400)
+    local grip = CreateFrame("Button", nil, frame)
+    grip:SetSize(16, 16)
+    grip:SetPoint("BOTTOMRIGHT", -4, 4)
+    grip:SetFrameLevel(frame:GetFrameLevel() + 20)
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    grip:SetScript("OnMouseDown", function()
+        if InCombatLockdown() or UI.compact then return end
+        frame:StartSizing("BOTTOMRIGHT")
+    end)
+    grip:SetScript("OnMouseUp", function()
+        frame:StopMovingOrSizing()
+        if not UI.compact then SavePosition() end
+    end)
+    UI.grip = grip
+    frame:HookScript("OnSizeChanged", function() UpdateHScroll() end)
+
     BuildSidebar()
     for _, sec in ipairs(SECTIONS) do
         local page = CreateFrame("Frame", nil, frame)
@@ -979,6 +1289,7 @@ local function Build()
 
     frame:SetScript("OnShow", function()
         ns.Roster.RequestServerUpdate()
+        UpdateHScroll()
         RefreshList()
         RefreshDetail()
         RefreshRanks()
@@ -1034,8 +1345,8 @@ ns.On("PLAYER_LOGIN", function()
     end
     Skin("Shell", frame)
     Skin("CloseButton", frame.CloseButton)
-    -- Optional EllesmereUI theme. The two secure buttons stay stock (spec §7).
-    if EllesmereUI and EllesmereUI.RegisterSkin then
+    -- Optional EllesmereUI theme, unless turned off in Settings (applies on reload).
+    if EllesmereUI and EllesmereUI.RegisterSkin and ns.db.settings.useEllesmere ~= false then
         EllesmereUI.RegisterSkin("GuildGuardian", function(S)
             skin = S
             ApplySkinQueue()

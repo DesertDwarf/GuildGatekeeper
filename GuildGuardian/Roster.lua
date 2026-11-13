@@ -233,7 +233,45 @@ function Roster.Reannotate()
     Notify()
 end
 
--- filters: { text = "", onlineOnly = bool, mainsOnly = bool }
+-------------------------------------------------------------------------------
+-- Sorting: one value getter per sortable column. nil/empty values always sort
+-- last (in both directions); ties fall back to the default order.
+-------------------------------------------------------------------------------
+local function Lower(s)
+    if type(s) ~= "string" or s == "" then return nil end
+    return s:lower()
+end
+
+Roster.SORT_VALUES = {
+    name        = function(e) return e.name:lower() end,
+    level       = function(e) return e.level end,
+    rank        = function(e) return e.rankOrder end,
+    zone        = function(e) return Lower(e.zone) end,
+    lastSeen    = function(e) return e.online and -1 or e.hoursOffline end,
+    professions = function(e) return Lower(e.professions) end,
+    spec        = function(e) return e.reported and Lower(e.reported.specName) end,
+    ilvl        = function(e) return e.reported and e.reported.ilvl end,
+    note        = function(e) return Lower(e.note) end,
+    officerNote = function(e) return Lower(e.officerNote) end,
+}
+
+local function MakeComparator(key, ascending)
+    local get = Roster.SORT_VALUES[key]
+    if not get then return SortEntries end
+    return function(a, b)
+        local va, vb = get(a), get(b)
+        if va == nil or vb == nil then
+            if va == vb then return SortEntries(a, b) end
+            return vb == nil
+        end
+        if va == vb then return SortEntries(a, b) end
+        if ascending then return va < vb end
+        return va > vb
+    end
+end
+
+-- filters: { text = "", onlineOnly = bool, mainsOnly = bool,
+--            sortKey = key of Roster.SORT_VALUES or nil (default order), sortAscending = bool }
 -- Alts are listed right after their main (entry.indent = true). An alt whose
 -- main is filtered out (or has left the guild) appears on its own, unindented.
 function Roster.Filter(filters)
@@ -244,8 +282,15 @@ function Roster.Filter(filters)
             and (text == "" or e.search:find(text, 1, true))
     end
 
+    local ordered = Roster.members
+    if filters.sortKey and Roster.SORT_VALUES[filters.sortKey] then
+        ordered = {}
+        for i, e in ipairs(Roster.members) do ordered[i] = e end
+        table.sort(ordered, MakeComparator(filters.sortKey, filters.sortAscending))
+    end
+
     local altsByMain = {}
-    for _, e in ipairs(Roster.members) do
+    for _, e in ipairs(ordered) do
         if e.mainGUID and byGUID[e.mainGUID] then
             local list = altsByMain[e.mainGUID] or {}
             list[#list + 1] = e
@@ -254,7 +299,7 @@ function Roster.Filter(filters)
     end
 
     local out = {}
-    for _, e in ipairs(Roster.members) do
+    for _, e in ipairs(ordered) do
         local groupedAlt = e.mainGUID and byGUID[e.mainGUID]
         if not groupedAlt then
             -- e is a main, an unlinked member, or an alt whose main left.

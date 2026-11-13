@@ -14,6 +14,7 @@ local MAX_NAME_BYTES = (Constants and Constants.ChatFrameConstants
     and Constants.ChatFrameConstants.MaxCharacterNameBytes) or 48
 
 local promote, demote, overlay
+local wantShown = true   -- hidden for players who can neither promote nor demote
 local selected          -- roster entry currently armed
 local pending           -- { guid, kind, from, expect, timer }
 local armAfterCombat = false
@@ -206,12 +207,25 @@ end)
 -------------------------------------------------------------------------------
 -- Combat: freeze with an insecure overlay; never touch the buttons in combat.
 -------------------------------------------------------------------------------
+-- Shows or hides the Promote/Demote buttons. Protected frames can't be shown
+-- or hidden in combat, so a change requested then is applied afterwards.
+function Secure.SetShown(show)
+    wantShown = show and true or false
+    if not promote or InCombatLockdown() then return end
+    promote:SetShown(wantShown)
+    demote:SetShown(wantShown)
+end
+
 ns.On("PLAYER_REGEN_DISABLED", function()
-    if overlay then overlay:Show() end
+    if overlay then overlay:SetShown(wantShown) end
 end)
 
 ns.On("PLAYER_REGEN_ENABLED", function()
     if overlay then overlay:Hide() end
+    if promote then
+        promote:SetShown(wantShown)
+        demote:SetShown(wantShown)
+    end
     if armAfterCombat then
         armAfterCombat = false
         Secure.Arm(selected and ns.Roster.byGUID[selected.guid] or selected)
