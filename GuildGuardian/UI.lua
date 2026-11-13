@@ -173,6 +173,23 @@ local function InitRow(row, entry)
         row.selectedTex:SetAllPoints()
         row.selectedTex:SetColorTexture(0.3, 0.6, 1, 0.25)
         row:SetScript("OnClick", function(self) UI.Select(self.entry) end)
+        -- If anything in the row is cut off (fonts differ between themes),
+        -- hovering shows it in full.
+        row:SetScript("OnEnter", function(self)
+            local truncated = false
+            for _, fs in pairs(self.cells) do
+                if fs:IsTruncated() then truncated = true end
+            end
+            local e = self.entry
+            if not (truncated and e) then return end
+            GameTooltip:SetOwner(self, "ANCHOR_CURSOR_RIGHT")
+            GameTooltip:SetText(ClassColored(e.name, e.classFile))
+            GameTooltip:AddLine(("Level %s · %s"):format(e.level or "?", e.rankName), 1, 1, 1)
+            if e.zone ~= "" then GameTooltip:AddLine(e.zone, 1, 1, 1) end
+            if e.professions ~= "" then GameTooltip:AddLine(e.professions, 1, 1, 1, true) end
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", GameTooltip_Hide)
     end
     row.entry = entry
     local c = row.cells
@@ -349,6 +366,11 @@ local function RefreshRanks()
             row.down:SetEnabled(editable and r.canDown == true)
             row.del:SetEnabled(editable and r.canDelete)
             row.del.reason = r.deleteReason
+            -- Red label on EUI's dark buttons; Blizzard's stock buttons are
+            -- already red, so keep their normal gold there.
+            local font = skin and UI.DangerFont() or GameFontNormal
+            row.del:SetNormalFontObject(font)
+            row.del:SetHighlightFontObject(skin and UI.DangerFont() or GameFontHighlight)
             row.rank = r
         end
     end
@@ -408,8 +430,7 @@ local function BuildRanksPage(page)
         row.del:SetPoint("LEFT", row.down, "RIGHT", 8, 0)
         row.del:SetMotionScriptsWhileDisabled(true)
         -- Red label: deleting a rank is the one destructive action here.
-        row.del:SetNormalFontObject(UI.DangerFont())
-        row.del:SetHighlightFontObject(UI.DangerFont())
+        -- (label color is set in RefreshRanks, depending on the theme)
         row.del:SetScript("OnEnter", function(b)
             if b.reason then
                 GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
@@ -647,7 +668,15 @@ local function BuildRosterPage(page)
     local search = CreateFrame("EditBox", nil, page, "SearchBoxTemplate")
     search:SetSize(250, 20)
     search:SetPoint("LEFT", page, "TOPLEFT", 18, -44)
-    search.Instructions:SetText("Search name, rank, zone, note, profession")
+    search.Instructions:SetText("Search name, rank, zone, notes…")
+    search.Instructions:SetWordWrap(false)
+    search:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Search", 1, 1, 1)
+        GameTooltip:AddLine("Matches name, rank, zone, notes, professions, class, and a main's name (to find its alts).", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    search:HookScript("OnLeave", GameTooltip_Hide)
     search:HookScript("OnTextChanged", function(self)
         filters.text = self:GetText() or ""
         RefreshList()
