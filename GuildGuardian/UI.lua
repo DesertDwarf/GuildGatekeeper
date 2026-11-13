@@ -69,11 +69,12 @@ local function ApplySkin(item)
     -- break Guild Guardian's own window.
     local ok, err = pcall(fn, item[2])
     if not ok and ns.debug then ns.Print("theme skipped a widget: " .. tostring(err)) end
+    if ok and item[4] then pcall(item[4], item[2]) end   -- per-widget touch-up after skinning
 end
 
-local function Skin(kind, widget, secure)
+local function Skin(kind, widget, secure, after)
     if not widget then return end
-    local item = { kind, widget, secure }
+    local item = { kind, widget, secure, after }
     skinQueue[#skinQueue + 1] = item
     ApplySkin(item)
 end
@@ -1120,7 +1121,20 @@ local function BuildRosterPage(page)
     end, roster)
     hbar:Hide()
     roster.hbar = hbar
-    Skin("ScrollBar", hbar)
+    -- EllesmereUI draws scroll-bar thumbs as a 4 px-wide vertical line (it
+    -- assumes vertical bars). On this horizontal bar, turn that line sideways.
+    Skin("ScrollBar", hbar, false, function(bar)
+        local thumb = bar:GetThumb()
+        for _, region in ipairs({ thumb:GetRegions() }) do
+            if region ~= thumb.Begin and region ~= thumb.Middle and region ~= thumb.End
+                and region:IsObjectType("Texture") then
+                region:ClearAllPoints()
+                region:SetPoint("LEFT", thumb, "LEFT", 0, 0)
+                region:SetPoint("RIGHT", thumb, "RIGHT", 0, 0)
+                region:SetHeight(4)
+            end
+        end
+    end)
 
     -- Detail
     local d = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
