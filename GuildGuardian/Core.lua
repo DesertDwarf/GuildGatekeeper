@@ -1,7 +1,8 @@
 -- Guild Guardian: core (namespace, events, saved variables, slash commands).
 local ADDON_NAME, ns = ...
 
-ns.version = "0.1.0-dev"
+-- Read from the TOC so the version only lives in one place.
+ns.version = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version")) or "dev"
 local SCHEMA = 1
 
 -------------------------------------------------------------------------------

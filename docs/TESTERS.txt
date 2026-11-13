@@ -1,0 +1,36 @@
+Guild Guardian - alpha test build
+=================================
+
+Thanks for helping test! This is an early build for WoW: Forever.
+
+INSTALL
+1. Close WoW completely.
+2. Unzip so the folder lands here (one folder named GuildGuardian):
+   World of Warcraft\_forever_\Interface\AddOns\GuildGuardian
+3. Start WoW and make sure "Guild Guardian" is enabled in the AddOns list
+   at character select.
+
+OPEN IT
+   /gg          opens or closes the window
+   /gg ranks    opens the Ranks section
+   /gg version  prints the version
+
+WHAT TO TRY
+- Roster: search, the "Online only" filter, click a member to see details.
+- Promote / Demote (needs guild permission to promote/demote):
+  one click moves a member one rank. The line under the buttons should
+  confirm the change. Please try it on someone who has agreed to help!
+- Ranks section: visible to everyone; only the Guild Master can edit.
+
+PLEASE TURN ON ERROR POPUPS WHILE TESTING
+   /console scriptErrors 1
+If a Lua error pops up, copy or screenshot the whole message and send it
+to Ric, along with what you clicked just before. You can turn popups off
+later with /console scriptErrors 0.
+
+KNOWN LIMITS IN THIS BUILD
+- Other members' profession skill levels are not shown (names only).
+- Alt linking, data sharing between addon users, and settings are coming
+  in the next builds.
+- Renaming ranks opens Blizzard's own rank panel (Blizzard only allows
+  renaming there).

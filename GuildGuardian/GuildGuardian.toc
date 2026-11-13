@@ -2,7 +2,7 @@
 ## Title: Guild Guardian
 ## Notes: Guild roster, alt linking, and rank management for WoW: Forever.
 ## Author: Ric Fischer
-## Version: 0.1.0-dev
+## Version: 0.1.0-alpha.1
 ## SavedVariables: GuildGuardianDB
 ## SavedVariablesPerCharacter: GuildGuardianCharDB
 ## OptionalDeps: EllesmereUI
