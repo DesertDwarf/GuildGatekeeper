@@ -13,4 +13,6 @@ Alts.lua
 Comms.lua
 Ranks.lua
 Secure.lua
+Widgets.lua
+Widgets.xml
 UI.lua

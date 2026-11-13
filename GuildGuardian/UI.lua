@@ -65,7 +65,10 @@ local function ApplySkin(item)
         skinAfterCombat[#skinAfterCombat + 1] = item
         return
     end
-    fn(item[2])
+    -- A theme's skinner may not recognize every widget; never let that
+    -- break Guild Guardian's own window.
+    local ok, err = pcall(fn, item[2])
+    if not ok and ns.debug then ns.Print("theme skipped a widget: " .. tostring(err)) end
 end
 
 local function Skin(kind, widget, secure)
@@ -359,7 +362,7 @@ local function UpdateHScroll()
     roster.hMax = max
     local bar = roster.hbar
     bar:SetShown(max > 0)
-    roster.scrollBox:SetPoint("BOTTOMRIGHT", -30, max > 0 and 30 or 4)
+    roster.scrollBox:SetPoint("BOTTOMRIGHT", -22, max > 0 and 24 or 4)
     if hOffset > max then ApplyHOffset(max) end
     if max > 0 then
         -- Visible share of the columns, and ~40 px per arrow click / wheel notch.
@@ -1038,7 +1041,7 @@ local function BuildRosterPage(page)
     -- Header: Name fixed, other columns in a clipping area that scrolls sideways.
     local header = CreateFrame("Frame", nil, listInset)
     header:SetPoint("TOPLEFT", 4, -2)
-    header:SetPoint("TOPRIGHT", -30, -2)
+    header:SetPoint("TOPRIGHT", -22, -2)
     header:SetHeight(18)
     header.area = CreateFrame("Frame", nil, header)
     header.area:SetPoint("TOPLEFT", COLUMNS[1].width, 0)
@@ -1095,10 +1098,10 @@ local function BuildRosterPage(page)
 
     local scrollBox = CreateFrame("Frame", nil, listInset, "WowScrollBoxList")
     scrollBox:SetPoint("TOPLEFT", 4, -22)
-    scrollBox:SetPoint("BOTTOMRIGHT", -30, 4)
-    local scrollBar = CreateFrame("EventFrame", nil, listInset, "WowTrimScrollBar")
-    scrollBar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 3, 0)
-    scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 3, 0)
+    scrollBox:SetPoint("BOTTOMRIGHT", -22, 4)
+    local scrollBar = CreateFrame("EventFrame", nil, listInset, "MinimalScrollBar")
+    scrollBar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 6, 0)
+    scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 6, 0)
     local view = CreateScrollBoxListLinearView()
     view:SetElementExtent(ROW_HEIGHT)
     view:SetElementInitializer("Button", InitRow)
@@ -1106,11 +1109,11 @@ local function BuildRosterPage(page)
     roster.scrollBox = scrollBox
     Skin("ScrollBar", scrollBar)
 
-    -- Sideways scroll bar (Blizzard's horizontal Trim bar, matching the
-    -- vertical one) under the scrolling columns; shown only when needed.
-    local hbar = CreateFrame("EventFrame", nil, listInset, "WowTrimHorizontalScrollBar")
-    hbar:SetPoint("BOTTOMLEFT", 4 + COLUMNS[1].width, 2)
-    hbar:SetPoint("BOTTOMRIGHT", -30, 2)
+    -- Sideways scroll bar: Blizzard's Minimal bar laid out horizontally
+    -- (Widgets.xml), matching the vertical one; shown only when needed.
+    local hbar = CreateFrame("EventFrame", nil, listInset, "GuildGuardianHorizontalScrollBar")
+    hbar:SetPoint("BOTTOMLEFT", 8 + COLUMNS[1].width, 9)
+    hbar:SetPoint("BOTTOMRIGHT", -26, 9)
     hbar:RegisterCallback(BaseScrollBoxEvents.OnScroll, function(_, percentage)
         local value = percentage * (roster.hMax or 0)
         if math.abs(value - hOffset) >= 1 then ApplyHOffset(value) end

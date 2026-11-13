@@ -1,0 +1,159 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<!-- Blizzard's MinimalScrollBar (Blizzard_SharedXML/Shared/Scroll/MinimalScrollBar.xml),
+	     laid out horizontally. Art is rotated in Widgets.lua. -->
+	<EventFrame name="GuildGuardianHorizontalScrollBar" inherits="HorizontalScrollBarTemplate" virtual="true">
+		<Size x="560" y="8"/>
+		<KeyValues>
+			<KeyValue key="thumbAnchor" value="LEFT" type="string"/>
+			<!-- Same as Minimal: actual minimum is 16 but is inflated for usability. -->
+			<KeyValue key="minThumbExtent" value="23" type="number"/>
+		</KeyValues>
+		<Frames>
+			<Frame parentKey="Track" enableMouse="true">
+				<Size y="8"/>
+				<Anchors>
+					<Anchor point="LEFT" x="19"/>
+					<Anchor point="RIGHT" x="-19"/>
+				</Anchors>
+				<Layers>
+					<Layer level="ARTWORK">
+						<Texture parentKey="Begin">
+							<Anchors>
+								<Anchor point="LEFT"/>
+							</Anchors>
+						</Texture>
+						<Texture parentKey="End">
+							<Anchors>
+								<Anchor point="RIGHT"/>
+							</Anchors>
+						</Texture>
+						<Texture parentKey="Middle">
+							<Anchors>
+								<Anchor point="TOPLEFT" relativeKey="$parent.Begin" relativePoint="TOPRIGHT"/>
+								<Anchor point="BOTTOMRIGHT" relativeKey="$parent.End" relativePoint="BOTTOMLEFT"/>
+							</Anchors>
+						</Texture>
+					</Layer>
+				</Layers>
+				<Frames>
+					<EventButton parentKey="Thumb" mixin="GuildGuardianHScrollThumbMixin" enableMouse="true">
+						<Size y="8"/>
+						<HitRectInsets>
+							<AbsInset left="-4" right="-4" top="-4" bottom="-4"/>
+						</HitRectInsets>
+						<KeyValues>
+							<KeyValue key="isHorizontal" value="true" type="boolean"/>
+							<KeyValue key="upBeginTexture" value="minimal-scrollbar-small-thumb-top" type="string"/>
+							<KeyValue key="upMiddleTexture" value="minimal-scrollbar-small-thumb-middle" type="string"/>
+							<KeyValue key="upEndTexture" value="minimal-scrollbar-small-thumb-bottom" type="string"/>
+							<KeyValue key="overBeginTexture" value="minimal-scrollbar-small-thumb-top-over" type="string"/>
+							<KeyValue key="overMiddleTexture" value="minimal-scrollbar-small-thumb-middle-over" type="string"/>
+							<KeyValue key="overEndTexture" value="minimal-scrollbar-small-thumb-bottom-over" type="string"/>
+							<KeyValue key="downBeginTexture" value="minimal-scrollbar-small-thumb-top-down" type="string"/>
+							<KeyValue key="downMiddleTexture" value="minimal-scrollbar-small-thumb-middle-down" type="string"/>
+							<KeyValue key="downEndTexture" value="minimal-scrollbar-small-thumb-bottom-down" type="string"/>
+							<KeyValue key="mouseDownSoundKitID" value="SOUNDKIT.U_CHAT_SCROLL_BUTTON" type="global"/>
+						</KeyValues>
+						<Layers>
+							<Layer level="ARTWORK">
+								<Texture parentKey="Begin">
+									<Anchors>
+										<Anchor point="LEFT"/>
+									</Anchors>
+								</Texture>
+								<Texture parentKey="End">
+									<Anchors>
+										<Anchor point="RIGHT"/>
+									</Anchors>
+								</Texture>
+								<Texture parentKey="Middle">
+									<Anchors>
+										<Anchor point="TOPLEFT" relativeKey="$parent.Begin" relativePoint="TOPRIGHT"/>
+										<Anchor point="BOTTOMRIGHT" relativeKey="$parent.End" relativePoint="BOTTOMLEFT"/>
+									</Anchors>
+								</Texture>
+							</Layer>
+						</Layers>
+						<Scripts>
+							<OnLoad method="OnLoad"/>
+							<OnSizeChanged method="OnSizeChanged"/>
+							<OnEnter method="OnEnter"/>
+							<OnLeave method="OnLeave"/>
+							<OnMouseDown method="OnMouseDown"/>
+							<OnMouseUp method="OnMouseUp"/>
+							<OnEnable method="OnEnable"/>
+							<OnDisable method="OnDisable"/>
+						</Scripts>
+					</EventButton>
+				</Frames>
+				<Scripts>
+					<OnLoad function="GuildGuardianHScrollTrack_OnLoad"/>
+				</Scripts>
+			</Frame>
+			<EventButton parentKey="Back" mixin="GuildGuardianHScrollStepperMixin">
+				<Size x="11" y="17"/>
+				<Anchors>
+					<Anchor point="LEFT"/>
+				</Anchors>
+				<KeyValues>
+					<KeyValue key="direction" value="ScrollControllerMixin.Directions.Decrease" type="global"/>
+					<KeyValue key="normalTexture" value="minimal-scrollbar-arrow-top" type="string"/>
+					<KeyValue key="overTexture" value="minimal-scrollbar-arrow-top-over" type="string"/>
+					<KeyValue key="downTexture" value="minimal-scrollbar-arrow-top-down" type="string"/>
+					<KeyValue key="disabledTexture" value="minimal-scrollbar-arrow-top" type="string"/>
+					<KeyValue key="mouseDownSoundKitID" value="SOUNDKIT.SCROLLBAR_STEP" type="global"/>
+				</KeyValues>
+				<Layers>
+					<Layer level="BACKGROUND">
+						<Texture parentKey="Texture">
+							<Anchors>
+								<Anchor point="CENTER"/>
+							</Anchors>
+						</Texture>
+					</Layer>
+				</Layers>
+				<Scripts>
+					<OnLoad method="OnLoad"/>
+					<OnEnter method="OnEnter"/>
+					<OnLeave method="OnLeave"/>
+					<OnMouseDown method="OnMouseDown"/>
+					<OnMouseUp method="OnMouseUp"/>
+					<OnEnable method="OnEnable"/>
+					<OnDisable method="OnDisable"/>
+				</Scripts>
+			</EventButton>
+			<EventButton parentKey="Forward" mixin="GuildGuardianHScrollStepperMixin">
+				<Size x="11" y="17"/>
+				<Anchors>
+					<Anchor point="RIGHT"/>
+				</Anchors>
+				<KeyValues>
+					<KeyValue key="direction" value="ScrollControllerMixin.Directions.Increase" type="global"/>
+					<KeyValue key="normalTexture" value="minimal-scrollbar-arrow-bottom" type="string"/>
+					<KeyValue key="overTexture" value="minimal-scrollbar-arrow-bottom-over" type="string"/>
+					<KeyValue key="downTexture" value="minimal-scrollbar-arrow-bottom-down" type="string"/>
+					<KeyValue key="disabledTexture" value="minimal-scrollbar-arrow-bottom" type="string"/>
+					<KeyValue key="mouseDownSoundKitID" value="SOUNDKIT.SCROLLBAR_STEP" type="global"/>
+				</KeyValues>
+				<Layers>
+					<Layer level="BACKGROUND">
+						<Texture parentKey="Texture">
+							<Anchors>
+								<Anchor point="CENTER"/>
+							</Anchors>
+						</Texture>
+					</Layer>
+				</Layers>
+				<Scripts>
+					<OnLoad method="OnLoad"/>
+					<OnEnter method="OnEnter"/>
+					<OnLeave method="OnLeave"/>
+					<OnMouseDown method="OnMouseDown"/>
+					<OnMouseUp method="OnMouseUp"/>
+					<OnEnable method="OnEnable"/>
+					<OnDisable method="OnDisable"/>
+				</Scripts>
+			</EventButton>
+		</Frames>
+	</EventFrame>
+</Ui>

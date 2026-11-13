@@ -15,7 +15,7 @@ $stage = Join-Path $release "stage-$stamp"          # fresh folder each run; no 
 $target = Join-Path $stage 'GuildGuardian'
 New-Item -ItemType Directory -Force -Path $target | Out-Null
 
-Copy-Item (Join-Path $addon '*.toc'), (Join-Path $addon '*.lua') -Destination $target
+Copy-Item (Join-Path $addon '*.toc'), (Join-Path $addon '*.lua'), (Join-Path $addon '*.xml') -Destination $target
 Copy-Item (Join-Path $repo 'docs\TESTERS.txt') -Destination $target
 
 $zip = Join-Path $release "GuildGuardian-$version.zip"
