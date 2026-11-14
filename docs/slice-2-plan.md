@@ -14,8 +14,8 @@ Read with [guild-guardian-spec.md](guild-guardian-spec.md), the design of record
 
 Ric asked to be reminded to check these before anything else:
 1. ✅ (Ric, 2026-11-12) **Status line clears when selecting another member.** Promote/demote someone, then click a different member: the "Promoted/Demoted X…" line under the buttons should disappear. Reselecting during an in-flight change keeps the status (by design). Fixed 2026-11-11 in `Secure.Arm`, not yet seen in-game.
-2. **T14:** hover and click Promote/Demote in combat (training dummy) with `/console taintLog 1`. These are now EUI-skinned.
-3. Open GG in combat, then close it with Esc and drag it.
+2. ✅ (Ric, Forever, 2026-11-13: no taint, no taint.log written; "Locked (combat)" overlay shown) **T14:** hover and click Promote/Demote in combat (training dummy) with `/console taintLog 1`. These are now EUI-skinned.
+3. ✅ (Ric, 2026-11-13: drag, Esc, greyed Hide details/resize all as expected) Open GG in combat, then close it with Esc and drag it.
 
 Seen working in Ric's 2026-11-11 screenshots: grey/white sidebar labels, offline zone in the list, red Delete label, skinned Promote/Demote.
 
