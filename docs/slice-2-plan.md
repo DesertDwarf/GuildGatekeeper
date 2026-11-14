@@ -106,6 +106,7 @@ Untested in-game: whisper targets with two-word names; behavior in instances (T1
 - Other candidate settings: auto-inspect group, purge-after days, group alts.
 
 ### 4. Audit log view
+**Built 2026-11-13, awaiting in-game test** (`AuditLog.lua`, Audit log section in `UI.lua`, `tools/test-audit.lua` 12 checks). Shows Blizzard's guild event log (invite/join/promote/demote/remove/quit by anyone; QueryGuildEventLog/GetNumGuildEvents/GetGuildEventInfo, the same calls as Blizzard's Guild Log), archived into `guilds[clubId].eventLog` at hour precision with ±1 h de-duplication, plus GG's own records (alt link/unlink/set main, rank add/delete/move, alt-linking rank). Search + category filter (All / Rank changes / Joins & leaves / Alt links). The older `audit` table (GG promote/demote clicks) is still written but no longer shown; the server log covers those.
 - New sidebar section listing `audit` entries (ISO date, 24-hour time, who, target, from → to), newest first. The data is already being recorded.
 
 ### 5. Inspect (F9, spec §4.2)

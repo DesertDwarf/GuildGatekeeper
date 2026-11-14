@@ -64,8 +64,9 @@ function Ranks.List()
     return out
 end
 
+-- Returns true if the action was sent (so callers can record it).
 local function Act(fn, ...)
-    if not Ranks.CanEdit() or Ranks.busy then return end
+    if not Ranks.CanEdit() or Ranks.busy then return false end
     Ranks.busy = true
     fn(...)
     Notify()
@@ -73,24 +74,37 @@ local function Act(fn, ...)
     C_Timer.After(3, function()
         if Ranks.busy then Ranks.busy = false; Notify() end
     end)
+    return true
+end
+
+local function Record(kind, fields)
+    if ns.Audit then ns.Audit.Add(kind, fields) end
 end
 
 function Ranks.Add()
     if (GuildControlGetNumRanks() or 0) >= Ranks.MaxRanks() then return end
-    Act(GuildControlAddRank, GUILD_NEW_RANK or "New Rank")
+    local name = GUILD_NEW_RANK or "New Rank"
+    if Act(GuildControlAddRank, name) then Record("rank-add", { rank = name }) end
 end
 
 function Ranks.Delete(index)
     for _, r in ipairs(Ranks.List()) do
         if r.index == index and r.canDelete then
-            Act(GuildControlDelRank, index)
+            if Act(GuildControlDelRank, index) then Record("rank-delete", { rank = r.name }) end
             return
         end
     end
 end
 
-function Ranks.ShiftUp(index) Act(GuildControlShiftRankUp, index) end
-function Ranks.ShiftDown(index) Act(GuildControlShiftRankDown, index) end
+function Ranks.ShiftUp(index)
+    local name = GuildControlGetRankName(index)
+    if Act(GuildControlShiftRankUp, index) then Record("rank-move", { rank = name, direction = "up" }) end
+end
+
+function Ranks.ShiftDown(index)
+    local name = GuildControlGetRankName(index)
+    if Act(GuildControlShiftRankDown, index) then Record("rank-move", { rank = name, direction = "down" }) end
+end
 
 ns.On("GUILD_RANKS_UPDATE", function()
     Ranks.busy = false

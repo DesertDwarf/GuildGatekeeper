@@ -744,6 +744,168 @@ local function BuildRanksPage(page)
 end
 
 -------------------------------------------------------------------------------
+-- Audit log page
+-------------------------------------------------------------------------------
+local auditUI = { category = "all", text = "" }
+
+local AUDIT_COLORS = {
+    promote = "ff40ff40", demote = "ffffa040", remove = "ffff5555", quit = "ffaaaaaa",
+    invite = "ff66bbff", join = "ff66bbff",
+    link = "ffd6a6ff", unlink = "ffd6a6ff", setmain = "ffd6a6ff",
+    ["rank-add"] = "ffffd100", ["rank-delete"] = "ffffd100", ["rank-move"] = "ffffd100", ["link-rank"] = "ffffd100",
+}
+local AUDIT_COLUMNS = { when = 140, event = 100, source = 110 }
+
+local function AuditWhen(e)
+    if not e.ts then return "" end
+    -- Blizzard's guild log is hour-precise ("N hours ago"); GG's records are exact.
+    if e.src == "server" then return date("%Y-%m-%d ~%H:00", e.ts) end
+    return date("%Y-%m-%d %H:%M", e.ts)
+end
+
+local function InitAuditRow(row, e)
+    if not row.cells then
+        row.cells = {}
+        local x = 6
+        for _, key in ipairs({ "when", "event" }) do
+            local fs = Label(row)
+            fs:SetPoint("LEFT", x, 0)
+            fs:SetWidth(AUDIT_COLUMNS[key] - 8)
+            row.cells[key] = fs
+            x = x + AUDIT_COLUMNS[key]
+        end
+        local source = Label(row, "GameFontDisableSmall")
+        source:SetPoint("RIGHT", -6, 0)
+        source:SetWidth(AUDIT_COLUMNS.source - 8)
+        row.cells.source = source
+        local details = Label(row)
+        details:SetPoint("LEFT", x, 0)
+        details:SetPoint("RIGHT", source, "LEFT", -8, 0)
+        row.cells.details = details
+        local hl = row:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.08)
+        row:SetScript("OnEnter", function(self)
+            local entry = self.entry
+            if not entry then return end
+            GameTooltip:SetOwner(self, "ANCHOR_CURSOR_RIGHT")
+            GameTooltip:SetText(ns.Audit.Describe(entry), 1, 1, 1, 1, true)
+            if entry.src == "server" then
+                GameTooltip:AddLine("From Blizzard's guild log (time to the nearest hour).", 0.7, 0.7, 0.7, true)
+            else
+                GameTooltip:AddLine("Done through Guild Guardian on this computer.", 0.7, 0.7, 0.7, true)
+            end
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", GameTooltip_Hide)
+    end
+    row.entry = e
+    local color = AUDIT_COLORS[e.kind] or "ffffffff"
+    row.cells.when:SetText(AuditWhen(e))
+    row.cells.event:SetText("|c" .. color .. ns.Audit.Label(e) .. "|r")
+    row.cells.details:SetText(ns.Audit.Describe(e))
+    row.cells.source:SetText(e.src == "server" and "Guild log" or "This computer")
+end
+
+function UI.RefreshAudit()
+    if not auditUI.scrollBox then return end
+    local list = ns.Audit.Entries(auditUI.category, auditUI.text)
+    auditUI.scrollBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
+    auditUI.count:SetFormattedText("%d events", #list)
+    auditUI.empty:SetShown(#list == 0)
+    auditUI.dropdown:GenerateMenu()
+end
+
+local function BuildAuditPage(page)
+    local search = CreateFrame("EditBox", nil, page, "SearchBoxTemplate")
+    search:SetSize(200, 20)
+    search:SetPoint("LEFT", page, "TOPLEFT", 18, -44)
+    search.Instructions:SetText("Search events…")
+    search.Instructions:SetWordWrap(false)
+    search:HookScript("OnTextChanged", function(self)
+        auditUI.text = self:GetText() or ""
+        UI.RefreshAudit()
+    end)
+    Skin("EditBox", search)
+
+    local dd = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    dd:SetWidth(160)
+    dd:SetPoint("LEFT", search, "RIGHT", 14, 0)
+    dd:SetupMenu(function(_, root)
+        for _, c in ipairs(ns.Audit.CATEGORIES) do
+            root:CreateRadio(c.label, function(key) return auditUI.category == key end,
+                function(key)
+                    auditUI.category = key
+                    UI.RefreshAudit()
+                end, c.key)
+        end
+    end)
+    Skin("Dropdown", dd)
+    auditUI.dropdown = dd
+
+    local refresh = Button(page, "Refresh", 76, function(self)
+        ns.Audit.Request()
+        self:Disable()
+        C_Timer.After(2, function() self:Enable() end)
+    end)
+    refresh:SetPoint("RIGHT", page, "TOPRIGHT", -12, -44)
+    refresh:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Refresh the guild log", 1, 1, 1)
+        GameTooltip:AddLine("Blizzard keeps only recent guild history; Guild Guardian saves a copy each time it reads the log, so older events stay here.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    refresh:SetScript("OnLeave", GameTooltip_Hide)
+
+    auditUI.count = Label(page, "GameFontNormalSmall")
+    auditUI.count:SetPoint("RIGHT", refresh, "LEFT", -12, 0)
+    auditUI.count:SetJustifyH("RIGHT")
+
+    local inset = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
+    Skin("Inset", inset)
+    inset:SetPoint("TOPLEFT", 10, -62)
+    inset:SetPoint("BOTTOMRIGHT", -10, 10)
+
+    -- Header
+    local x = 10
+    for _, col in ipairs({ { "when", "When" }, { "event", "Event" } }) do
+        local h = Label(inset, "GameFontNormalSmall", col[2])
+        h:SetPoint("TOPLEFT", x, -6)
+        x = x + AUDIT_COLUMNS[col[1]]
+    end
+    local hDetails = Label(inset, "GameFontNormalSmall", "Details")
+    hDetails:SetPoint("TOPLEFT", x, -6)
+    local hSource = Label(inset, "GameFontNormalSmall", "Source")
+    hSource:SetPoint("TOPRIGHT", -30, -6)
+    hSource:SetWidth(AUDIT_COLUMNS.source - 8)
+    local underline = inset:CreateTexture(nil, "ARTWORK")
+    underline:SetColorTexture(1, 1, 1, 0.08)
+    underline:SetHeight(1)
+    underline:SetPoint("TOPLEFT", 6, -20)
+    underline:SetPoint("TOPRIGHT", -6, -20)
+
+    local scrollBox = CreateFrame("Frame", nil, inset, "WowScrollBoxList")
+    scrollBox:SetPoint("TOPLEFT", 4, -22)
+    scrollBox:SetPoint("BOTTOMRIGHT", -22, 4)
+    local scrollBar = CreateFrame("EventFrame", nil, inset, "MinimalScrollBar")
+    scrollBar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 6, 0)
+    scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 6, 0)
+    local view = CreateScrollBoxListLinearView()
+    view:SetElementExtent(ROW_HEIGHT)
+    view:SetElementInitializer("Button", InitAuditRow)
+    ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
+    Skin("ScrollBar", scrollBar)
+    auditUI.scrollBox = scrollBox
+
+    auditUI.empty = Label(inset, "GameFontDisable",
+        "No events yet. Blizzard's guild log usually arrives a few seconds after opening this page.")
+    auditUI.empty:SetPoint("CENTER")
+    auditUI.empty:SetWidth(460)
+    auditUI.empty:SetJustifyH("CENTER")
+    auditUI.empty:SetWordWrap(true)
+end
+
+-------------------------------------------------------------------------------
 -- Settings page
 -------------------------------------------------------------------------------
 local settingsUI = {}
@@ -1278,6 +1440,7 @@ end)
 local SECTIONS = {
     { key = "roster", label = "Roster" },
     { key = "ranks",  label = "Ranks" },
+    { key = "audit",  label = "Audit log" },
     { key = "settings", label = "Settings" },
 }
 local NAV_ROW_HEIGHT = 28
@@ -1407,6 +1570,9 @@ local function SelectSection(key)
     ns.cdb.section = key
     if key == "ranks" then RefreshRanks()
     elseif key == "settings" then UI.RefreshSettings()
+    elseif key == "audit" then
+        ns.Audit.Request()
+        UI.RefreshAudit()
     else RefreshList(); RefreshDetail() end
 end
 
@@ -1549,6 +1715,7 @@ local function Build()
 
     BuildRosterPage(pages.roster)
     BuildSettingsPage(pages.settings)
+    BuildAuditPage(pages.audit)
     BuildRanksPage(pages.ranks)
 
     frame:SetScript("OnShow", function()
@@ -1626,6 +1793,10 @@ ns.Roster.OnChange(function()
         RefreshList()
         RefreshDetail()
     end
+end)
+
+ns.Audit.OnChange(function()
+    if frame and frame:IsShown() and pages.audit and pages.audit:IsShown() then UI.RefreshAudit() end
 end)
 
 ns.Ranks.OnChange(function()

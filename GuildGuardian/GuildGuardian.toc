@@ -8,6 +8,7 @@
 ## OptionalDeps: EllesmereUI
 
 Core.lua
+AuditLog.lua
 Roster.lua
 Alts.lua
 Comms.lua

@@ -27,6 +27,15 @@ local function GuildTable()
     return g
 end
 
+-- Audit log entry for a change made through GG on this computer.
+local function NameOf(guid)
+    local e = guid and ns.Roster.byGUID[guid]
+    return e and e.name or nil
+end
+local function Record(kind, fields)
+    if ns.Audit then ns.Audit.Add(kind, fields) end
+end
+
 -- Hooks set by Comms.lua: called for every local change so it can be shared.
 Alts.onRecord = nil      -- function(kind "L"|"U", alt, main, ts)
 Alts.onThreshold = nil   -- function(order, name, ts)
@@ -90,6 +99,7 @@ function Alts.SetThreshold(order)
     local t = { order = order, name = GuildControlGetRankName(order), ts = GetServerTime(), src = "gm" }
     g.linkMinRank = t
     if Alts.onThreshold then Alts.onThreshold(t.order, t.name, t.ts) end
+    Record("link-rank", { rank = t.name })
     Notify()
 end
 
@@ -186,6 +196,7 @@ function Alts.Link(altGUID, targetGUID)
     end
     for _, alt in ipairs(moved) do SetLink(g, alt, main) end
     SetLink(g, altGUID, main)
+    Record("link", { target = NameOf(altGUID), main = NameOf(main) })
     Notify()
     return true
 end
@@ -194,6 +205,7 @@ function Alts.Unlink(altGUID)
     local g = GuildTable()
     if not (g and Alts.CanLink() and g.links[altGUID]) then return end
     SetUnlinked(g, altGUID)
+    Record("unlink", { target = NameOf(altGUID) })
     Notify()
 end
 
@@ -210,6 +222,7 @@ function Alts.SetMain(altGUID)
     end
     for _, alt in ipairs(group) do SetLink(g, alt, altGUID) end
     SetLink(g, oldMain, altGUID)
+    Record("setmain", { target = NameOf(altGUID) })
     Notify()
 end
 
