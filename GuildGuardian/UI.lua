@@ -331,8 +331,7 @@ local function RefreshList()
     if not frame then return end
     filters.onlineOnly = ns.db.settings.onlineOnly
     filters.mainsOnly = ns.db.settings.mainsOnly
-    filters.ranks, filters.classes = UI.ActiveFilterSets()
-    filters.ggOnly = FilterStore().ggOnly == true
+    filters.ranks, filters.classes, filters.ggOnly = UI.ActiveFilterSets()
     local sort = ns.db.settings.sort
     filters.sortKey = sort and sort.key or nil
     filters.sortAscending = sort and sort.ascending or false
@@ -418,7 +417,7 @@ end
 
 function UI.ActiveFilterSets()
     local f = FilterStore()
-    return next(f.ranks) and f.ranks or nil, next(f.classes) and f.classes or nil
+    return next(f.ranks) and f.ranks or nil, next(f.classes) and f.classes or nil, f.ggOnly == true
 end
 
 local function FilterCount()

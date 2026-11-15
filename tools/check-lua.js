@@ -15,6 +15,7 @@ const addonDir = path.join(__dirname, '..', 'GuildGuardian');
 const files = fs.readdirSync(addonDir).filter((f) => f.endsWith('.lua')).sort();
 let failed = 0;
 const badEscapes = [];
+const earlyUses = [];
 
 for (const file of files) {
   const src = fs.readFileSync(path.join(addonDir, file), 'utf8');
@@ -40,8 +41,17 @@ for (const file of files) {
     }
     for (const k of Object.keys(n)) walk(n[k]);
   })(ast);
+  // A global with the same name as a file-level local is a local used above
+  // its declaration (it reads nil at run time; 2026-11-15 FilterStore).
+  const fileLocals = new Set();
+  for (const st of ast.body) {
+    if (st.type === 'LocalStatement') st.variables.forEach((v) => fileLocals.add(v.name));
+    if (st.type === 'FunctionDeclaration' && st.isLocal && st.identifier) fileLocals.add(st.identifier.name);
+  }
+  for (const name of globals) if (fileLocals.has(name)) earlyUses.push(`${file}: ${name}`);
   console.log(`OK   ${file}\n     globals: ${[...globals].sort().join(' ')}`);
 }
 
 for (const b of badEscapes) console.log(`ESCAPE ${b}`);
-process.exit(failed || badEscapes.length ? 1 : 0);
+for (const u of earlyUses) console.log(`EARLY  ${u} (local used above its declaration)`);
+process.exit(failed || badEscapes.length || earlyUses.length ? 1 : 0);
