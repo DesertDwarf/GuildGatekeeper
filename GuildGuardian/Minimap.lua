@@ -129,6 +129,16 @@ local function Create()
         GameTooltip:Hide()
         self:SetScript("OnUpdate", DragUpdate)
     end)
+    -- EllesmereUI ignores (and undoes) Hide() while its button panel is open,
+    -- which is where "Hide minimap button" gets clicked. When the panel closes
+    -- (this button is hidden along with it), hide it again for real.
+    button:SetScript("OnHide", function(self)
+        if not Minimap_.IsShown() then
+            C_Timer.After(0, function()
+                if not Minimap_.IsShown() and self:IsShown() then self:Hide() end
+            end)
+        end
+    end)
     button:SetScript("OnDragStop", function(self)
         self:SetScript("OnUpdate", nil)
         icon:SetTexCoord(0.05, 0.95, 0.05, 0.95)
@@ -136,10 +146,17 @@ local function Create()
     Place()
 end
 
+-- Show()/Hide(), never SetShown(): button collectors such as EllesmereUI's
+-- minimap watch those two methods to know which buttons the addon wants shown.
+local function Apply()
+    if not button then return end
+    if Minimap_.IsShown() then button:Show() else button:Hide() end
+end
+
 function Minimap_.SetShown(on)
     Settings().hide = not on or nil
     if on then Create() end
-    if button then button:SetShown(on) end
+    Apply()
     if not on then
         ns.Print("minimap button hidden. Show it again under Settings.")
     end
@@ -149,7 +166,7 @@ end
 ns.On("PLAYER_LOGIN", function()
     if not Minimap then return end
     Create()
-    button:SetShown(Minimap_.IsShown())
+    Apply()
 end)
 
 -------------------------------------------------------------------------------
