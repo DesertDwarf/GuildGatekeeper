@@ -276,6 +276,21 @@ local function RefreshSoon()
     end)
 end
 
+-- Anyone whose GG messages reach us runs GG: remember it, with the version
+-- (from S1/H1) and when we last heard from them.
+local function NoteUser(entry, version)
+    local g = ns.GuildData()
+    if not (g and entry.guid) then return end
+    local m = g.members[entry.guid] or {}
+    m.name = entry.name
+    m.gg = m.gg or {}
+    if version and version ~= "" then m.gg.ver = version end
+    local isNew = m.gg.ts == nil
+    m.gg.ts = GetServerTime()
+    g.members[entry.guid] = m
+    if isNew then RefreshSoon() end
+end
+
 local handlers = {}
 
 handlers.S1 = function(parts, entry, sender, channel)
@@ -348,6 +363,7 @@ ns.On("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
     local handler = handlers[parts[1]]
     if not handler then return end
     Comms.stats.received = Comms.stats.received + 1
+    NoteUser(entry, (parts[1] == "S1" or parts[1] == "H1") and parts[2] or nil)
     handler(parts, entry, sender, channel)
 end)
 
@@ -362,11 +378,25 @@ function Comms.Annotate(members)
         if e.isSelf and m then m.reported = nil end
         local r = m and m.reported
         e.reported = r
+        if e.isSelf then
+            e.ggVersion, e.ggSeen = ns.version, nil
+        else
+            e.ggVersion = m and m.gg and (m.gg.ver or "?") or nil
+            e.ggSeen = m and m.gg and m.gg.ts or nil
+        end
         if r and not e.isSelf and r.profs and r.profs ~= "" then
             e.professions = r.profs
             ns.Roster.UpdateSearchText(e)
         end
     end
+end
+
+function Comms.CountUsers()
+    local n = 0
+    for _, e in ipairs(ns.Roster.members) do
+        if e.ggVersion and not e.isSelf then n = n + 1 end
+    end
+    return n
 end
 
 function Comms.CountReporters()
@@ -426,7 +456,7 @@ end
 -- /gg comms: quick status for testers.
 function Comms.PrintStatus()
     local s = Comms.stats
-    ns.Print(("sharing %s · sent %d · received %d · dropped %d · last result %s · GG users seen %d"):format(
+    ns.Print(("sharing %s · sent %d · received %d · dropped %d · last result %s · GG users seen %d · sharing with you %d"):format(
         Comms.IsSharing() and "ON" or "off", s.sent, s.received, s.dropped,
-        tostring(s.lastResult), Comms.CountReporters()))
+        tostring(s.lastResult), Comms.CountUsers(), Comms.CountReporters()))
 end

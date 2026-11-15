@@ -22,8 +22,9 @@ local COLUMNS = {
     { key = "zone",        label = "Zone",         width = 130, sort = "zone", default = true },
     { key = "lastOnline",  label = "Last seen",    width = 70,  sort = "lastSeen", default = true },
     { key = "professions", label = "Professions",  width = 210, sort = "professions", default = true },
-    { key = "spec",        label = "Spec",         width = 100, sort = "spec", shared = true },
-    { key = "ilvl",        label = "iLvl",         width = 40,  sort = "ilvl", numeric = true, shared = true },
+    { key = "spec",        label = "Spec",         width = 100, sort = "spec", source = "shared or inspected" },
+    { key = "ilvl",        label = "iLvl",         width = 40,  sort = "ilvl", numeric = true, source = "shared or inspected" },
+    { key = "gg",          label = "GG",           width = 90,  sort = "gg", source = "Guild Guardian version they run" },
     { key = "note",        label = "Public note",  width = 170, sort = "note" },
     { key = "officerNote", label = "Officer note", width = 170, sort = "officerNote", officer = true },
 }
@@ -224,6 +225,7 @@ local function CellText(key, e)
     if key == "lastOnline" then return e.online and "|cff40ff40online|r" or (e.lastOnline or "") end
     if key == "spec" then return e.specName or "" end
     if key == "ilvl" then return e.ilvl or "" end
+    if key == "gg" then return e.ggVersion or "" end
     return e[key] or ""
 end
 
@@ -330,6 +332,7 @@ local function RefreshList()
     filters.onlineOnly = ns.db.settings.onlineOnly
     filters.mainsOnly = ns.db.settings.mainsOnly
     filters.ranks, filters.classes = UI.ActiveFilterSets()
+    filters.ggOnly = FilterStore().ggOnly == true
     local sort = ns.db.settings.sort
     filters.sortKey = sort and sort.key or nil
     filters.sortAscending = sort and sort.ascending or false
@@ -422,6 +425,7 @@ local function FilterCount()
     local f, n = FilterStore(), 0
     for _ in pairs(f.ranks) do n = n + 1 end
     for _ in pairs(f.classes) do n = n + 1 end
+    if f.ggOnly then n = n + 1 end
     return n
 end
 
@@ -443,8 +447,9 @@ local function OpenFilterMenu(owner)
         end
     end
     -- Counts per rank and class over the whole roster.
-    local rankCount, classCount, classNames = {}, {}, {}
+    local rankCount, classCount, classNames, ggCount = {}, {}, {}, 0
     for _, e in ipairs(ns.Roster.members) do
+        if e.ggVersion then ggCount = ggCount + 1 end
         if e.rankOrder then rankCount[e.rankOrder] = (rankCount[e.rankOrder] or 0) + 1 end
         if e.classFile then
             classCount[e.classFile] = (classCount[e.classFile] or 0) + 1
@@ -452,6 +457,13 @@ local function OpenFilterMenu(owner)
         end
     end
     MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateCheckbox(("Runs Guild Guardian (%d)"):format(ggCount),
+            function() return f.ggOnly == true end, function()
+                f.ggOnly = not f.ggOnly or nil
+                UpdateFilterButton()
+                RefreshList()
+                return keepOpen
+            end)
         local ranks = root:CreateButton("Rank")
         for order = 1, ns.Roster.numRanks or 0 do
             local name = GuildControlGetRankName(order)
@@ -472,6 +484,7 @@ local function OpenFilterMenu(owner)
         root:CreateButton("Clear filters", function()
             wipe(f.ranks)
             wipe(f.classes)
+            f.ggOnly = nil
             UpdateFilterButton()
             RefreshList()
         end)
@@ -483,7 +496,7 @@ local function OpenColumnsMenu(owner)
         root:CreateTitle("Show columns")
         for _, col in ipairs(MovableColumns()) do
             if not (col.officer and not CanViewOfficerNote()) then
-                local label = col.shared and (col.label .. " (shared by GG users)") or col.label
+                local label = col.source and (col.label .. " (" .. col.source .. ")") or col.label
                 root:CreateCheckbox(label, function() return ColumnShown(col) end, function()
                     ns.db.settings.columns = ns.db.settings.columns or {}
                     ns.db.settings.columns[col.key] = not ColumnShown(col)
@@ -584,7 +597,8 @@ local function ReportedText(e)
         parts[#parts + 1] = "|cffaaaaaa" .. date("%Y-%m-%d %H:%M", d.ts) .. "|r"
         return prefix .. table.concat(parts, " · ")
     end
-    return Line("Shared: ", r, "nothing") .. "\n" .. Line("Inspected: ", e.inspected, "not yet")
+    local notShared = e.ggVersion and ("nothing (runs Guild Guardian " .. e.ggVersion .. ", not sharing)") or "nothing"
+    return Line("Shared: ", r, notShared) .. "\n" .. Line("Inspected: ", e.inspected, "not yet")
 end
 
 local function LinkPermissionText()
@@ -1307,8 +1321,8 @@ local function BuildRosterPage(page)
     roster.filterButton:SetPoint("LEFT", columns, "RIGHT", 6, 0)
     roster.filterButton:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:SetText("Filter by rank and class", 1, 1, 1)
-        GameTooltip:AddLine("Pick any number of ranks and classes. Nothing picked shows everyone.", nil, nil, nil, true)
+        GameTooltip:SetText("Filter", 1, 1, 1)
+        GameTooltip:AddLine("Members running Guild Guardian, and any number of ranks and classes. Nothing picked shows everyone.", nil, nil, nil, true)
         GameTooltip:Show()
     end)
     roster.filterButton:HookScript("OnLeave", GameTooltip_Hide)

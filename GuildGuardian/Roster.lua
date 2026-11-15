@@ -253,6 +253,7 @@ Roster.SORT_VALUES = {
     professions = function(e) return Lower(e.professions) end,
     spec        = function(e) return Lower(e.specName) end,
     ilvl        = function(e) return e.ilvl end,
+    gg          = function(e) return Lower(e.ggVersion) end,
     note        = function(e) return Lower(e.note) end,
     officerNote = function(e) return Lower(e.officerNote) end,
 }
@@ -283,6 +284,7 @@ function Roster.Filter(filters)
         return (not filters.onlineOnly or e.online)
             and (not filters.ranks or filters.ranks[e.rankOrder or -1])
             and (not filters.classes or filters.classes[e.classFile or ""])
+            and (not filters.ggOnly or e.ggVersion ~= nil)
             and (text == "" or e.search:find(text, 1, true))
     end
 
