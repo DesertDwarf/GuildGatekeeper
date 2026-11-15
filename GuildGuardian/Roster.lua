@@ -172,6 +172,7 @@ function Roster.Scan()
     if ns.Alts then ns.Alts.Annotate(members, byGUID) end
     if ns.Comms then ns.Comms.Annotate(members) end
     if ns.Inspect then ns.Inspect.Annotate(members) end
+    if ns.Declared then ns.Declared.Annotate(members) end
     table.sort(members, SortEntries)
     Roster.members, Roster.byGUID = members, byGUID
     Roster.numRanks = GuildControlGetNumRanks() or 0
@@ -232,6 +233,7 @@ function Roster.Reannotate()
     if ns.Alts then ns.Alts.Annotate(Roster.members, Roster.byGUID) end
     if ns.Comms then ns.Comms.Annotate(Roster.members) end
     if ns.Inspect then ns.Inspect.Annotate(Roster.members) end
+    if ns.Declared then ns.Declared.Annotate(Roster.members) end
     Notify()
 end
 

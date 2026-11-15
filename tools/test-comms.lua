@@ -69,7 +69,7 @@ local ns = {
     version = "0.2.0-dev",
     db = { settings = { shareData = true } },
 }
-for _, f in ipairs({ "Roster", "Alts", "Comms", "Inspect" }) do
+for _, f in ipairs({ "Roster", "Alts", "Declared", "Comms", "Inspect" }) do
     assert(loadfile("../GuildGuardian/" .. f .. ".lua"))("GuildGuardian", ns)
 end
 local Roster, Alts, Comms = ns.Roster, ns.Alts, ns.Comms
@@ -217,5 +217,31 @@ check("cross-realm report goes to Bob-Farshore", g.members[farBob.guid] and g.me
 check("not to local Bob", not (g.members[localBob.guid] and g.members[localBob.guid].reported))
 receive("S1;v;0;;-;Mining:5:75;-", "Bob-Homerealm")   -- our own realm: roster shows plain "Bob"
 check("same-realm sender maps to plain name", g.members[localBob.guid] and g.members[localBob.guid].reported)
+
+-- Declared mains (M1): each character speaks only for itself.
+local Declared = ns.Declared
+local M, A = MEM.guid, ALT.guid
+receive("M1;" .. M .. ";5000", "Alty Alt")
+Roster.Reannotate()
+check("declared alt", ALT.declaredMain == M and MEM.declaredAlts and MEM.declaredAlts[1] == A)
+check("main isn't its own alt", MEM.declaredMain == nil)
+receive("M1;" .. A .. ";4000", "Alty Alt")
+check("older statement ignored", g.declared[A].main == M)
+receive("M1;-;6000", "Alty Alt")
+check("cleared", g.declared[A].main == nil)
+receive("M1;" .. GM.guid .. ";7000", "Manny Member")
+check("only the sender's own record is set", g.declared[GM.guid] == nil and g.declared[M].main == GM.guid)
+receive("M1;bogus;8000", "Manny Member")
+check("bad GUID ignored", g.declared[M].ts == 7000)
+
+-- Our own declaration: picker list, message, broadcast, own record.
+g.myChars = { [ME.guid] = "Me Self", [OFF.guid] = "Olive Officer" }
+check("own characters", #Declared.MyCharacters() == 2)
+check("no message before declaring", Declared.Message() == nil)
+drain()
+Declared.SetMyMain(OFF.guid)
+check("message", Declared.Message():find("M1;" .. OFF.guid .. ";", 1, true) == 1)
+check("broadcast on change", anySent(drain(), "^M1;", nil))
+check("own record", ME.declaredMain == OFF.guid)
 
 print(("all %d checks passed"):format(pass))

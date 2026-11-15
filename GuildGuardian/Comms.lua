@@ -8,6 +8,7 @@
 --   D1;count;newestTs                         alt-link digest (whisper)
 --   Q1                                        "send me all alt links" (whisper)
 --   L1;altGUID;mainGUID;ts / U1;altGUID;ts    one alt link / unlink record
+--   M1;mainGUID|-;ts                          the sender's declared main (Declared.lua)
 --
 -- Flow: on login each player broadcasts S1 (or H1) to GUILD. Everyone who
 -- hears a GUILD hello for the first time this session whispers back their own
@@ -176,6 +177,8 @@ local function SayHello()
     else
         Send("H1;" .. Clean(ns.version), "GUILD")
     end
+    local declared = ns.Declared.Message()
+    if declared then Send(declared, "GUILD") end
 end
 
 -- Re-share after changes, at most once per 10 s.
@@ -263,6 +266,8 @@ local function AnswerHello(sender)
     Later(3, 12, function()
         SendThreshold("WHISPER", sender)
         SendDigest(sender)
+        local declared = ns.Declared.Message()
+        if declared then Send(declared, "WHISPER", sender) end
     end)
 end
 
@@ -345,6 +350,13 @@ handlers.L1 = function(parts, entry)
     if ns.Alts.ApplyRemote("L", alt, main, ts) then RefreshSoon() end
 end
 
+handlers.M1 = function(parts, entry)
+    local main, ts = parts[2], tonumber(parts[3])
+    if not ts then return end
+    if main == "-" then main = nil elseif not IsGUID(main) then return end
+    if ns.Declared.Apply(entry.guid, main, ts) then RefreshSoon() end
+end
+
 handlers.U1 = function(parts, entry)
     if not CanSendLinks(entry) then return end
     local alt, ts = parts[2], tonumber(parts[3])
@@ -419,6 +431,10 @@ ns.Alts.onRecord = function(kind, alt, main, ts)
         Send(("U1;%s;%d"):format(alt, ts), "GUILD")
     end
 end
+ns.Declared.OnChange(function()
+    local declared = IsInGuild() and ns.Declared.Message()
+    if declared then Send(declared, "GUILD") end
+end)
 ns.Alts.onThreshold = function()
     SendThreshold("GUILD")
 end

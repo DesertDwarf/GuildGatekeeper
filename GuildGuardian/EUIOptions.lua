@@ -38,6 +38,18 @@ local function BuildPage(_, parent, yOffset)
         "Fills in spec (retail only), item level, and gear for members who don't share, out of combat. "
         .. "Each member is inspected at most every 30 minutes."); y = y - h
 
+    -- Declared main: the player's characters GG has seen log in.
+    local values, order = { none = "Not set" }, { "none" }
+    for _, c in ipairs(ns.Declared.MyCharacters()) do
+        values[c.guid] = c.name
+        order[#order + 1] = c.guid
+    end
+    _, h = W:Dropdown(parent, "My main character", y, values,
+        function() return ns.Declared.MyMain() or "none" end,
+        function(v) ns.Declared.SetMyMain(v ~= "none" and v or nil) end, order,
+        "Shown to guildmates who run Guild Guardian, as a hint for officers; it doesn't change their alt links. "
+        .. "Log in once on each of your characters so Guild Guardian knows they're yours."); y = y - h
+
     _, h = W:SectionHeader(parent, "APPEARANCE", y); y = y - h
     if hasSkinAPI then
         _, h = W:Toggle(parent, "Use the EllesmereUI theme", y,
@@ -91,7 +103,8 @@ if EllesmereUI and EllesmereUI.RegisterPlugin then
                 description = "Guild Guardian's options. The same options are on the Settings page of the Guild Guardian window.",
                 pages = { "General" },
                 buildPage = BuildPage,
-                onPageCacheRestore = function() EllesmereUI:RefreshPage() end,
+                -- Rebuilt (not just re-read): the character list can change.
+                onPageCacheRestore = function() EllesmereUI:RefreshPage(true) end,
             },
         },
     })

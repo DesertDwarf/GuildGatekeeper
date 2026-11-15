@@ -553,7 +553,7 @@ local DETAIL_FIELDS = {
     { key = "reported",     label = "Spec & item level", lines = 2 },
     { key = "note",         label = "Public note",  lines = 2 },
     { key = "officerNote",  label = "Officer note", lines = 2 },
-    { key = "alts",         label = "Main & alts",  lines = 3 },
+    { key = "alts",         label = "Main & alts",  lines = 4 },
 }
 
 local function MemberName(guid)
@@ -562,7 +562,25 @@ local function MemberName(guid)
     return ClassColored(e.name, e.classFile) .. " |cffaaaaaa(" .. (e.level or "?") .. ")|r"
 end
 
-local function AltsText(e)
+-- What the player says about their own characters (Declared.lua): a hint,
+-- separate from the links officers make.
+local function DeclaredText(e)
+    local who = e.isSelf and "You say" or "Says"
+    if e.declaredMain then
+        return ("|cffaaaaaa%s: alt of|r %s"):format(who, MemberName(e.declaredMain) or "?")
+    end
+    if e.declaredAlts then
+        local names = {}
+        for _, guid in ipairs(e.declaredAlts) do names[#names + 1] = MemberName(guid) end
+        if #names > 0 then
+            table.sort(names)
+            return "|cffaaaaaaNamed as main by|r " .. table.concat(names, ", ")
+        end
+    end
+    return nil
+end
+
+local function LinkedText(e)
     if e.mainGUID then
         local mainText = MemberName(e.mainGUID)
             or ((e.mainName or "unknown") .. " |cffaaaaaa(not in guild)|r")
@@ -579,6 +597,12 @@ local function AltsText(e)
     if #alts == 0 then return "|cff8a8a8aNo linked characters|r" end
     table.sort(alts)
     return "Alts: " .. table.concat(alts, ", ")
+end
+
+local function AltsText(e)
+    local text = LinkedText(e)
+    local declared = DeclaredText(e)
+    return declared and (text .. "\n" .. declared) or text
 end
 
 local function ReportedText(e)
@@ -1017,6 +1041,7 @@ function UI.RefreshSettings()
     if not settingsUI.share then return end
     settingsUI.share:SetChecked(ns.Comms.IsSharing())
     settingsUI.inspect:SetChecked(ns.Inspect.IsEnabled())
+    settingsUI.mainDD:GenerateMenu()
     if ns.Minimap then settingsUI.minimap:SetChecked(ns.Minimap.IsShown()) end
     local hasEUI = (EllesmereUI and EllesmereUI.RegisterSkin) and true or false
     settingsUI.eui:SetChecked(hasEUI and ns.db.settings.useEllesmere ~= false)
@@ -1091,9 +1116,33 @@ local function BuildSettingsPage(page)
     inspectNote:SetWidth(620)
     inspectNote:SetWordWrap(true)
 
+    -- Declared main: the player's own hint for officers.
+    local mainLabel = Label(page, "GameFontHighlight", "My main character:")
+    mainLabel:SetPoint("TOPLEFT", inspectNote, "BOTTOMLEFT", 0, -16)
+    local mainDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    mainDD:SetWidth(200)
+    mainDD:SetPoint("LEFT", mainLabel, "RIGHT", 10, 0)
+    mainDD:SetDefaultText("Not set")
+    mainDD:SetupMenu(function(_, root)
+        root:CreateRadio("Not set", function() return ns.Declared.MyMain() == nil end,
+            function() ns.Declared.SetMyMain(nil) end)
+        for _, c in ipairs(ns.Declared.MyCharacters()) do
+            root:CreateRadio(c.name, function(guid) return ns.Declared.MyMain() == guid end,
+                function(guid) ns.Declared.SetMyMain(guid) end, c.guid)
+        end
+    end)
+    Skin("Dropdown", mainDD)
+    settingsUI.mainDD = mainDD
+    local mainNote = Label(page, "GameFontDisableSmall",
+        "Shown to guildmates who run Guild Guardian, as a hint for officers; it doesn't change their alt links. "
+        .. "Log in once on each of your characters so Guild Guardian knows they're yours.")
+    mainNote:SetPoint("TOPLEFT", mainLabel, "BOTTOMLEFT", 0, -12)
+    mainNote:SetWidth(620)
+    mainNote:SetWordWrap(true)
+
     -- Appearance
     local appearance = Label(page, "GameFontNormalLarge", "Appearance")
-    appearance:SetPoint("TOPLEFT", inspectNote, "BOTTOMLEFT", 0, -28)
+    appearance:SetPoint("TOPLEFT", mainNote, "BOTTOMLEFT", 0, -28)
     local eui = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
     eui:SetSize(24, 24)
     eui:SetPoint("TOPLEFT", appearance, "BOTTOMLEFT", -4, -12)
@@ -1988,3 +2037,5 @@ end
 function GuildGuardian_Binding(action)
     if action == "toggle" then UI.Toggle() else UI.ToggleSection(action) end
 end
+
+ns.Declared.OnChange(function() UI.RefreshSettings() end)

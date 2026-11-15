@@ -16,6 +16,7 @@ Core.lua
 AuditLog.lua
 Roster.lua
 Alts.lua
+Declared.lua
 Comms.lua
 Inspect.lua
 Ranks.lua

@@ -116,6 +116,11 @@ Untested in-game: whisper targets with two-word names; behavior in instances (T1
 - **In-game 2026-11-15:** targeted inspect, own spec/item level (Forever talent-tree spec), and key bindings (Bindings.xml, own "Guild Guardian" category) verified by Ric on both clients. **Still to test: retail party auto-inspect** (no guildmate available to group with on 2026-11-15; remind Ric later).
 - **Built 2026-11-14** (`Inspect.lua`, `tools/test-inspect.lua` 19 checks). Inspects guild members the player targets, or party/raid members, out of combat, never while Blizzard's Inspect window is open; one request every 2.5 s, each member at most every 30 min, a 60 s back-off when a request goes unanswered, and a 30 s re-check while grouped (for members who were out of range). Stores `members[guid].inspected` = spec (retail), item level, item IDs by slot, time. Also uses INSPECT_READY from other inspects (Blizzard's window, other addons) for target/mouseover/focus. Spec and iLvl columns show the newest of shared and inspected values; the detail field "Spec & item level" shows both lines with dates. Setting "Inspect guildmates I target or group with" (default on) on both settings pages.
 
+### 6. Smaller items (2026-11-15)
+- **Rank/class filters** (Filter button, per character) and **"runs Guild Guardian"** (GG column with version, filter, detail line): verified by Ric on Forever. Fixed an empty-roster regression (local used above its declaration); `check-lua.js` now fails on that (EARLY).
+- **Minimap button + retail addon compartment** (`Minimap.lua`): verified on retail with and without EUI; hides via Hide()/Show() so EUI's button panel collapses. **Still to check on Forever:** minimap button, and the grayed-out "Use the EllesmereUI theme" option when EUI is disabled.
+- **Declared main** (`Declared.lua`, M1 message): built, awaiting in-game check. Each character speaks only for itself (M1 sets only the sender's record), so nobody can make claims about others' characters. The picker lists the account's characters GG has seen log in (`guilds[clubId].myChars`). Detail panel shows "Says: alt of X" / "Named as main by A, B" under the officer links.
+
 ### Later
 - Bank section (Ric mentioned a Guild Bank tab).
 - Minimap/addon-compartment button.
