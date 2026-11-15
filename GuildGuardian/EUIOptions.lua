@@ -1,0 +1,86 @@
+-- Guild Guardian: a section in EllesmereUI's options window (EUI plugin API,
+-- see PLUGINS_API.md in the EllesmereUI repo). Optional: without EUI this
+-- file does nothing and GG's own Settings page is the only place for these
+-- options. Both places read and write the same saved settings.
+local ADDON_NAME, ns = ...
+
+local EUIOptions = {}
+ns.EUIOptions = EUIOptions
+
+local PLUGIN_ID = ADDON_NAME   -- EUI asks for the folder name
+local MODULE_KEY = "Settings"
+
+local function Settings() return ns.db and ns.db.settings or {} end
+
+-- Re-read the values shown on GG's EUI page, if it is the page on screen.
+function EUIOptions.Refresh()
+    if not (EllesmereUI and EllesmereUI.GetPluginModuleKey and EllesmereUI.GetActiveModule) then return end
+    local key = EllesmereUI.GetPluginModuleKey(PLUGIN_ID, MODULE_KEY)
+    if key and EllesmereUI:GetActiveModule() == key then EllesmereUI:RefreshPage() end
+end
+
+local function BuildPage(_, parent, yOffset)
+    local W = EllesmereUI.Widgets
+    local y = yOffset
+    local _, h
+    local hasSkinAPI = EllesmereUI.RegisterSkin and true or false
+
+    _, h = W:SectionHeader(parent, "DATA SHARING", y); y = y - h
+    _, h = W:Toggle(parent, "Share my spec, item level, and profession levels", y,
+        function() return ns.Comms.IsSharing() end,
+        function(v) ns.Comms.SetSharing(v) end,
+        "Only guildmates who also run Guild Guardian receive it. Turning this off stops new updates; "
+        .. "what you already shared stays with them, marked with the date it was shared."); y = y - h
+
+    _, h = W:SectionHeader(parent, "APPEARANCE", y); y = y - h
+    if hasSkinAPI then
+        _, h = W:Toggle(parent, "Use the EllesmereUI theme", y,
+            function() return Settings().useEllesmere ~= false end,
+            function(v)
+                ns.db.settings.useEllesmere = v and true or false
+                -- EUI's own popup: Blizzard's would open behind EUI's window.
+                if EllesmereUI.ShowConfirmPopup then
+                    EllesmereUI:ShowConfirmPopup({
+                        title = "Guild Guardian",
+                        message = "Reload the interface now to apply the theme change?",
+                        confirmText = "Reload Now", cancelText = "Later",
+                        reload = true,
+                    })
+                else
+                    ns.UI.PromptReload()
+                end
+                ns.UI.RefreshSettings()
+            end,
+            "Takes effect after a reload. Without it, Guild Guardian uses Blizzard's standard look."); y = y - h
+    end
+    _, h = W:Toggle(parent, "Show the guild crest in the sidebar", y,
+        function() return Settings().showCrest ~= false end,
+        function(v)
+            ns.db.settings.showCrest = v and true or false
+            ns.UI.RefreshGuildHeader()
+            ns.UI.RefreshSettings()
+        end,
+        "Guilds that haven't designed a crest never show one."); y = y - h
+
+    _, h = W:SectionHeader(parent, "WINDOW", y); y = y - h
+    _, h = W:WideButton(parent, "Reset window size and position", y, function() ns.UI.ResetWindow() end, 320); y = y - h
+    _, h = W:WideButton(parent, "Open Guild Guardian", y, function() ns.UI.Show() end, 320); y = y - h
+
+    return math.abs(y)
+end
+
+if EllesmereUI and EllesmereUI.RegisterPlugin then
+    EllesmereUI.RegisterPlugin(PLUGIN_ID, {
+        label = "Guild Guardian",
+        modules = {
+            {
+                key = MODULE_KEY,
+                title = "Settings",
+                description = "Guild Guardian's options. The same options are on the Settings page of the Guild Guardian window.",
+                pages = { "General" },
+                buildPage = BuildPage,
+                onPageCacheRestore = function() EllesmereUI:RefreshPage() end,
+            },
+        },
+    })
+end

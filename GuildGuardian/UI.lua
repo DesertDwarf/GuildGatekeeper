@@ -910,7 +910,19 @@ end
 -------------------------------------------------------------------------------
 local settingsUI = {}
 
+function UI.PromptReload()
+    StaticPopupDialogs.GUILDGUARDIAN_RELOAD = StaticPopupDialogs.GUILDGUARDIAN_RELOAD or {
+        text = "Guild Guardian\n\nReload the interface now to apply the theme change?",
+        button1 = "Reload", button2 = "Later",
+        OnAccept = function() ReloadUI() end,
+        timeout = 0, whileDead = true, hideOnEscape = true,
+    }
+    StaticPopup_Show("GUILDGUARDIAN_RELOAD")
+end
+
+-- Called whenever a setting changes, from either GG's page or EUI's.
 function UI.RefreshSettings()
+    if ns.EUIOptions then ns.EUIOptions.Refresh() end
     if not settingsUI.share then return end
     settingsUI.share:SetChecked(ns.Comms.IsSharing())
     local hasEUI = (EllesmereUI and EllesmereUI.RegisterSkin) and true or false
@@ -974,13 +986,8 @@ local function BuildSettingsPage(page)
     eui.Text:SetText("Use the EllesmereUI theme")
     eui:SetScript("OnClick", function(self)
         ns.db.settings.useEllesmere = self:GetChecked() and true or false
-        StaticPopupDialogs.GUILDGUARDIAN_RELOAD = StaticPopupDialogs.GUILDGUARDIAN_RELOAD or {
-            text = "Guild Guardian\n\nReload the interface now to apply the theme change?",
-            button1 = "Reload", button2 = "Later",
-            OnAccept = function() ReloadUI() end,
-            timeout = 0, whileDead = true, hideOnEscape = true,
-        }
-        StaticPopup_Show("GUILDGUARDIAN_RELOAD")
+        UI.PromptReload()
+        if ns.EUIOptions then ns.EUIOptions.Refresh() end
     end)
     Skin("Checkbox", eui)
     settingsUI.eui = eui
@@ -999,6 +1006,7 @@ local function BuildSettingsPage(page)
     crest:SetScript("OnClick", function(self)
         ns.db.settings.showCrest = self:GetChecked() and true or false
         UI.RefreshGuildHeader()
+        if ns.EUIOptions then ns.EUIOptions.Refresh() end
     end)
     Skin("Checkbox", crest)
     settingsUI.crest = crest
