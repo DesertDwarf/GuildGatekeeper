@@ -61,4 +61,47 @@ check("members filter", #Audit.Entries("members", "") == 1)
 check("search", #Audit.Entries("all", "zanie") == 1)
 check("describe", Audit.Describe(all[1]) == "Me linked Alty as an alt of Benaiah Savan")
 
+-- Names that arrive late (Ric's "someone" rows, 2026-11-14).
+g.eventLog = {}
+events = {
+    { "join", nil, nil, nil, 0, 0, 0, 3 },                         -- name not looked up yet
+    { "invite", "Stonemace", nil, nil, 0, 0, 0, 3 },
+    { "promote", "Ric", "A", "Inviter", 0, 0, 0, 1 },
+    { "promote", "Ric", nil, "Inviter", 0, 0, 0, 1 },              -- 2nd real promotion, name pending
+}
+Audit.ImportServerLog()
+check("early read archives 4", #g.eventLog == 4)
+events[1][2] = "Jeezus"
+events[2][3] = "Halligan"
+events[4][3] = "B"
+check("later read adds nothing", Audit.ImportServerLog() == 0)
+check("still 4 entries", #g.eventLog == 4)
+check("join name filled in", #Audit.Entries("all", "jeezus joined") == 1)
+check("invite target filled in", #Audit.Entries("all", "invited halligan") == 1)
+check("two distinct promotions kept", #Audit.Entries("ranks", "") == 2)
+check("no someone left", #Audit.Entries("all", "someone") == 0)
+
+-- Ric's archive already holding both copies: the stale unnamed one goes.
+g.eventLog = {}
+events = { { "join", "Jeezus", nil, nil, 0, 0, 0, 3 }, { "quit", "Older", nil, nil, 0, 0, 0, 6 } }
+local staleTs = (now - 3 * 3600) - (now - 3 * 3600) % 3600
+g.eventLog = {
+    { src = "server", kind = "join", who = nil, ts = staleTs },
+    { src = "server", kind = "join", who = "Jeezus", ts = staleTs },
+}
+Audit.ImportServerLog()
+check("duplicate 'someone joined' removed", #Audit.Entries("all", "someone") == 0 and #Audit.Entries("all", "jeezus") == 1)
+
+-- A deleted character whose name never resolves stays (server keeps listing it).
+events = { { "quit", nil, nil, nil, 0, 0, 0, 2 } }
+Audit.ImportServerLog()
+Audit.ImportServerLog()
+check("unresolvable event kept once", #Audit.Entries("members", "someone") == 1)
+
+-- Old unnamed entries outside the server's window are never touched.
+local oldTs = now - 30 * 24 * 3600
+table.insert(g.eventLog, { src = "server", kind = "join", who = nil, ts = oldTs })
+Audit.ImportServerLog()
+check("old unnamed history kept", #Audit.Entries("members", "someone") == 2)
+
 print(("all %d checks passed"):format(pass))

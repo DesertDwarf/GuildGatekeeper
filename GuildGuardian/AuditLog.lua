@@ -60,11 +60,34 @@ local function HoursAgo(y, mo, d, h)
     return (y or 0) * 8760 + (mo or 0) * 730 + (d or 0) * 24 + (h or 0)
 end
 
-local function Key(kind, who, target, rank)
-    return table.concat({ kind, who or "", target or "", rank or "" }, "|")
+-- Names can come back empty the first time the log is read (the client
+-- hasn't looked them up yet) and filled in on a later read. So matching is:
+--   * one-to-one: each server event claims at most one archived entry, so
+--     several real events in the same hour are never merged;
+--   * exact names first, then "missing name matches any name" for the same
+--     kind, rank, and hour, filling in names the archive was missing;
+--   * archived entries with a missing name that the server no longer
+--     reports, inside the time range the server still covers, were early
+--     reads of events now listed with names: they are removed. Entries with
+--     names are never removed.
+-- Kinds whose events name a second player (who did it, and to whom).
+local HAS_TARGET = { invite = true, promote = true, demote = true, remove = true }
+local function MissingName(e)
+    return e.who == nil or (HAS_TARGET[e.kind] and e.target == nil) or false
 end
 
--- Reads whatever the server last sent and archives new events.
+local function SameName(a, b, wildcard)
+    if a == b then return true end
+    return wildcard and (a == nil or b == nil)
+end
+
+local function Matches(e, ev, wildcard)
+    return e.kind == ev.kind and e.rank == ev.rank and math.abs(e.ts - ev.ts) <= HOUR
+        and SameName(e.who, ev.who, wildcard) and SameName(e.target, ev.target, wildcard)
+end
+
+-- Reads whatever the server last sent and archives new events. Returns the
+-- number of entries added.
 function Audit.ImportServerLog()
     if not (GetNumGuildEvents and GetGuildEventInfo) then return end
     local log = Store()
@@ -72,42 +95,62 @@ function Audit.ImportServerLog()
     local okN, n = pcall(GetNumGuildEvents)
     if not okN or type(n) ~= "number" or ns.IsSecret(n) then return end
 
-    -- Index the archive: key -> list of timestamps.
-    local seen = {}
-    for _, e in ipairs(log) do
-        if e.src == "server" then
-            local k = Key(e.kind, e.who, e.target, e.rank)
-            seen[k] = seen[k] or {}
-            table.insert(seen[k], e.ts)
+    local now = GetServerTime()
+    local incoming, oldest = {}, nil
+    for i = 1, n do
+        local ok, kind, who, target, rank, y, mo, d, h = pcall(GetGuildEventInfo, i)
+        if ok and type(kind) == "string" and not ns.IsSecret(kind) and SERVER_KINDS[kind] then
+            local ago = HoursAgo(ns.Safe(y), ns.Safe(mo), ns.Safe(d), ns.Safe(h))
+            local ts = now - ago * HOUR
+            ts = ts - ts % HOUR
+            incoming[#incoming + 1] = { kind = kind, who = ns.Safe(who), target = ns.Safe(target),
+                rank = ns.Safe(rank), ts = ts }
+            if not oldest or ts < oldest then oldest = ts end
         end
     end
-    local function Known(k, ts)
-        for _, t in ipairs(seen[k] or {}) do
-            if math.abs(t - ts) <= HOUR then return true end
+    if #incoming == 0 then return 0 end
+
+    local claimed = {}   -- archived entry -> true once matched in this read
+    local function Claim(ev, wildcard)
+        for _, e in ipairs(log) do
+            if e.src == "server" and not claimed[e] and Matches(e, ev, wildcard) then
+                claimed[e] = true
+                e.who = e.who or ev.who          -- fill in names that were missing
+                e.target = e.target or ev.target
+                return true
+            end
         end
         return false
     end
 
-    local now = GetServerTime()
-    local added = 0
-    for i = 1, n do
-        local ok, kind, who, target, rank, y, mo, d, h = pcall(GetGuildEventInfo, i)
-        if ok and type(kind) == "string" and not ns.IsSecret(kind) and SERVER_KINDS[kind] then
-            who, target, rank = ns.Safe(who), ns.Safe(target), ns.Safe(rank)
-            local ago = HoursAgo(ns.Safe(y), ns.Safe(mo), ns.Safe(d), ns.Safe(h))
-            local ts = now - ago * HOUR
-            ts = ts - ts % HOUR
-            local k = Key(kind, who, target, rank)
-            if not Known(k, ts) then
-                log[#log + 1] = { src = "server", kind = kind, who = who, target = target, rank = rank, ts = ts }
-                seen[k] = seen[k] or {}
-                table.insert(seen[k], ts)
-                added = added + 1
-            end
+    local pending, changed, added = {}, false, 0
+    for _, ev in ipairs(incoming) do
+        if not Claim(ev, false) then pending[#pending + 1] = ev end
+    end
+    for _, ev in ipairs(pending) do
+        if Claim(ev, true) then
+            changed = true
+        else
+            ev.src = "server"
+            log[#log + 1] = ev
+            claimed[ev] = true
+            added = added + 1
         end
     end
+
+    -- Drop stale early reads: missing a name, inside the server's window, unclaimed.
+    for i = #log, 1, -1 do
+        local e = log[i]
+        -- Strictly newer than the oldest reported event: at the window edge an
+        -- unnamed entry might be a real event the server has just dropped.
+        if e.src == "server" and not claimed[e] and e.ts > oldest and MissingName(e) then
+            table.remove(log, i)
+            changed = true
+        end
+    end
+
     Audit.lastImport = now
-    if added > 0 then
+    if added > 0 or changed then
         Trim(log)
         Notify()
     end
@@ -118,7 +161,18 @@ function Audit.Request()
     if QueryGuildEventLog and IsInGuild() then pcall(QueryGuildEventLog) end
 end
 
-ns.On("GUILD_EVENT_LOG_UPDATE", function() Audit.ImportServerLog() end)
+-- Read now, and once more a few seconds later for names that arrive late.
+local recheckPending = false
+ns.On("GUILD_EVENT_LOG_UPDATE", function()
+    Audit.ImportServerLog()
+    if not recheckPending then
+        recheckPending = true
+        C_Timer.After(5, function()
+            recheckPending = false
+            Audit.ImportServerLog()
+        end)
+    end
+end)
 -- Archive even if the Audit log section is never opened.
 ns.On("PLAYER_LOGIN", function() C_Timer.After(20, Audit.Request) end)
 
