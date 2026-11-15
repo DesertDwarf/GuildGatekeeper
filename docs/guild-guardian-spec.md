@@ -364,7 +364,7 @@ GuildGuardianCharDB = { schema = 1, window = { point = "CENTER", x = 0, y = 0, w
 
 | File | Role |
 |---|---|
-| `GuildGuardian.toc` | `## Interface: 16001`, SavedVariables, OptionalDeps |
+| `GuildGuardian.toc` | `## Interface: 16001, 120105` (one TOC for Forever and retail), SavedVariables, OptionalDeps. AddOns list: `## Category: Guild` (exactly as GuildTome, so they share the header on Forever) and `## IconTexture: Interface\Icons\INV_Shirt_GuildTabard_01` (Ric, 2026-11-14). No `## Group`: GG has no sub-modules. TOC changes need a client restart, not `/reload` |
 | `Core.lua` | Events, DB init and migration, slash commands |
 | `Roster.lua` | C_Club scan, model, search/filter |
 | `Ranks.lua` | Rank editor calls (§2.2) |
