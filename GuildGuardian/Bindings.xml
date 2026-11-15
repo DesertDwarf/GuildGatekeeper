@@ -1,0 +1,7 @@
+<Bindings>
+	<Binding name="GUILDGUARDIAN_TOGGLE" header="GUILDGUARDIAN" category="Guild Guardian">GuildGuardian_Binding("toggle")</Binding>
+	<Binding name="GUILDGUARDIAN_ROSTER" category="Guild Guardian">GuildGuardian_Binding("roster")</Binding>
+	<Binding name="GUILDGUARDIAN_RANKS" category="Guild Guardian">GuildGuardian_Binding("ranks")</Binding>
+	<Binding name="GUILDGUARDIAN_AUDIT" category="Guild Guardian">GuildGuardian_Binding("audit")</Binding>
+	<Binding name="GUILDGUARDIAN_SETTINGS" category="Guild Guardian">GuildGuardian_Binding("settings")</Binding>
+</Bindings>

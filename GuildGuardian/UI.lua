@@ -1853,3 +1853,26 @@ end
 ns.On("PLAYER_GUILD_UPDATE", function()
     if frame and frame:IsShown() then UI.RefreshGuildHeader() end
 end)
+
+-------------------------------------------------------------------------------
+-- Key bindings (Bindings.xml; Options > Keybindings > Guild Guardian)
+-------------------------------------------------------------------------------
+_G.BINDING_HEADER_GUILDGUARDIAN = "Guild Guardian"
+_G.BINDING_NAME_GUILDGUARDIAN_TOGGLE = "Open / close Guild Guardian"
+_G.BINDING_NAME_GUILDGUARDIAN_ROSTER = "Open / close the roster"
+_G.BINDING_NAME_GUILDGUARDIAN_RANKS = "Open / close ranks"
+_G.BINDING_NAME_GUILDGUARDIAN_AUDIT = "Open / close the audit log"
+_G.BINDING_NAME_GUILDGUARDIAN_SETTINGS = "Open / close settings"
+
+-- Opens the window on a section, or closes it if that section is already showing.
+function UI.ToggleSection(key)
+    if frame and frame:IsShown() and ns.cdb.section == key then
+        frame:Hide()
+    else
+        UI.Show(key)
+    end
+end
+
+function GuildGuardian_Binding(action)
+    if action == "toggle" then UI.Toggle() else UI.ToggleSection(action) end
+end
