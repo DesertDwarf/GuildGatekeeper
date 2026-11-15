@@ -605,10 +605,74 @@ local function AltsText(e)
     return declared and (text .. "\n" .. declared) or text
 end
 
+-------------------------------------------------------------------------------
+-- Gear: equipped items by slot, from inspect (others) or the character itself.
+-- Shown as a tooltip when hovering the "Spec & item level" field.
+-------------------------------------------------------------------------------
+local GEAR_SLOTS = {
+    { 1, "HEADSLOT" }, { 2, "NECKSLOT" }, { 3, "SHOULDERSLOT" }, { 15, "BACKSLOT" },
+    { 5, "CHESTSLOT" }, { 4, "SHIRTSLOT" }, { 19, "TABARDSLOT" }, { 9, "WRISTSLOT" },
+    { 10, "HANDSSLOT" }, { 6, "WAISTSLOT" }, { 7, "LEGSSLOT" }, { 8, "FEETSLOT" },
+    { 11, "FINGER0SLOT" }, { 12, "FINGER1SLOT" }, { 13, "TRINKET0SLOT" }, { 14, "TRINKET1SLOT" },
+    { 16, "MAINHANDSLOT" }, { 17, "SECONDARYHANDSLOT" }, { 18, "RANGEDSLOT" },
+}
+
+local function GearOf(e)
+    if not e then return nil end
+    if e.isSelf then
+        local items = {}
+        for _, s in ipairs(GEAR_SLOTS) do
+            local ok, id = pcall(GetInventoryItemID, "player", s[1])
+            id = ok and ns.Safe(id)
+            if type(id) == "number" and id > 0 then items[s[1]] = id end
+        end
+        return next(items) and items or nil, nil
+    end
+    local i = e.inspected
+    return i and i.items, i and i.ts
+end
+
+local gearPending = false
+local function ShowGearTooltip(owner, e)
+    local items, ts = GearOf(e)
+    if not items then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:SetText(e.isSelf and "Your gear" or (e.name .. "'s gear"), 1, 1, 1)
+    if ts then GameTooltip:AddLine("Inspected " .. date("%Y-%m-%d %H:%M", ts), 0.6, 0.6, 0.6) end
+    local loading = false
+    for _, s in ipairs(GEAR_SLOTS) do
+        local id = items[s[1]]
+        if id then
+            local name, _, quality, _, _, _, _, _, _, icon = C_Item.GetItemInfo(id)
+            local slotName = _G[s[2]] or ("Slot " .. s[1])
+            if name then
+                local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality or 1]
+                local text = (icon and ("|T" .. icon .. ":14:14:0:0:64:64:5:59:5:59|t ") or "") .. name
+                GameTooltip:AddDoubleLine(slotName, text, 0.8, 0.8, 0.8,
+                    c and c.r or 1, c and c.g or 1, c and c.b or 1)
+            else
+                loading = true
+                GameTooltip:AddDoubleLine(slotName, "loading…", 0.8, 0.8, 0.8, 0.5, 0.5, 0.5)
+                if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+            end
+        end
+    end
+    GameTooltip:Show()
+    -- Item names arrive from the server: redraw once they have.
+    if loading and not gearPending then
+        gearPending = true
+        C_Timer.After(0.5, function()
+            gearPending = false
+            if GameTooltip:IsOwned(owner) and owner.entry == e then ShowGearTooltip(owner, e) end
+        end)
+    end
+end
+
 local function ReportedText(e)
     local r = e.reported
     if e.isSelf then
-        return ns.Comms.IsSharing() and "You are sharing your data" or "|cff8a8a8aYou are not sharing (see Settings)|r"
+        local text = ns.Comms.IsSharing() and "You are sharing your data" or "|cff8a8a8aYou are not sharing (see Settings)|r"
+        return text .. "\n|cff8a8a8aHover here to see your gear|r"
     end
     -- One line per source: shared by GG, and seen by inspecting.
     local function Line(prefix, d, missing)
@@ -618,6 +682,7 @@ local function ReportedText(e)
         if d.ilvl then parts[#parts + 1] = "item level " .. d.ilvl end
         if #parts == 0 then parts[1] = "gear only" end
         parts[#parts + 1] = "|cffaaaaaa" .. date("%Y-%m-%d %H:%M", d.ts) .. "|r"
+        if d.items then parts[#parts + 1] = "|cff8a8a8ahover for gear|r" end
         return prefix .. table.concat(parts, " · ")
     end
     local notShared = e.ggVersion and ("nothing (runs Guild Guardian " .. e.ggVersion .. ", not sharing)") or "nothing"
@@ -1555,6 +1620,19 @@ local function BuildRosterPage(page)
         detail.fields[#detail.fields + 1] = { key = f.key, label = label, value = value }
     end
     LayoutDetailFields()
+
+    -- Hovering "Spec & item level" lists the gear.
+    local gearHover = CreateFrame("Frame", nil, d)
+    gearHover:SetPoint("TOPLEFT", detail.values.reported, "TOPLEFT", -2, 2)
+    gearHover:SetPoint("BOTTOMRIGHT", detail.values.reported, "BOTTOMRIGHT", 2, -2)
+    gearHover:SetScript("OnEnter", function(self)
+        self.entry = selectedGUID and ns.Roster.byGUID[selectedGUID]
+        ShowGearTooltip(self, self.entry)
+    end)
+    gearHover:SetScript("OnLeave", function(self)
+        self.entry = nil
+        GameTooltip_Hide()
+    end)
 
     local function AltButton(text, width, tooltip, onClick)
         local b = Button(d, text, width, function()

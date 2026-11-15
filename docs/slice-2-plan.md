@@ -119,7 +119,8 @@ Untested in-game: whisper targets with two-word names; behavior in instances (T1
 ### 6. Smaller items (2026-11-15)
 - **Rank/class filters** (Filter button, per character) and **"runs Guild Guardian"** (GG column with version, filter, detail line): verified by Ric on Forever. Fixed an empty-roster regression (local used above its declaration); `check-lua.js` now fails on that (EARLY).
 - **Minimap button + retail addon compartment** (`Minimap.lua`): verified on retail with and without EUI; hides via Hide()/Show() so EUI's button panel collapses. **Still to check on Forever:** minimap button, and the grayed-out "Use the EllesmereUI theme" option when EUI is disabled.
-- **Declared main** (`Declared.lua`, M1 message): built, awaiting in-game check. Each character speaks only for itself (M1 sets only the sender's record), so nobody can make claims about others' characters. The picker lists the account's characters GG has seen log in (`guilds[clubId].myChars`). Detail panel shows "Says: alt of X" / "Named as main by A, B" under the officer links.
+- **Declared main** (`Declared.lua`, M1 message): built, awaiting in-game check.
+- **Gear view**: hovering "Spec & item level" in the detail panel lists equipped items by slot (inspected items for others, live for yourself), quality-colored with icons; names load on demand. Built, awaiting in-game check. Each character speaks only for itself (M1 sets only the sender's record), so nobody can make claims about others' characters. The picker lists the account's characters GG has seen log in (`guilds[clubId].myChars`). Detail panel shows "Says: alt of X" / "Named as main by A, B" under the officer links.
 
 ### Later
 - Bank section (Ric mentioned a Guild Bank tab).
