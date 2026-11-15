@@ -1021,6 +1021,10 @@ function UI.RefreshSettings()
     local hasEUI = (EllesmereUI and EllesmereUI.RegisterSkin) and true or false
     settingsUI.eui:SetChecked(hasEUI and ns.db.settings.useEllesmere ~= false)
     settingsUI.eui:SetEnabled(hasEUI)
+    -- Gray the label too (Blizzard's own disabled options look like this);
+    -- the unchecked box alone looks clickable.
+    settingsUI.eui.Text:SetFontObject(hasEUI and "GameFontHighlight" or "GameFontDisable")
+    settingsUI.eui:SetAlpha(hasEUI and 1 or 0.6)
     settingsUI.crest:SetChecked(ns.db.settings.showCrest ~= false)
     settingsUI.euiNote:SetText(hasEUI
         and "Takes effect after a reload. Without it, Guild Guardian uses Blizzard's standard look."
