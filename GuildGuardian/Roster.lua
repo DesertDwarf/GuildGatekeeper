@@ -171,6 +171,7 @@ function Roster.Scan()
     ApplyOverrides(byGUID)
     if ns.Alts then ns.Alts.Annotate(members, byGUID) end
     if ns.Comms then ns.Comms.Annotate(members) end
+    if ns.Inspect then ns.Inspect.Annotate(members) end
     table.sort(members, SortEntries)
     Roster.members, Roster.byGUID = members, byGUID
     Roster.numRanks = GuildControlGetNumRanks() or 0
@@ -230,6 +231,7 @@ end
 function Roster.Reannotate()
     if ns.Alts then ns.Alts.Annotate(Roster.members, Roster.byGUID) end
     if ns.Comms then ns.Comms.Annotate(Roster.members) end
+    if ns.Inspect then ns.Inspect.Annotate(Roster.members) end
     Notify()
 end
 
@@ -249,8 +251,8 @@ Roster.SORT_VALUES = {
     zone        = function(e) return Lower(e.zone) end,
     lastSeen    = function(e) return e.online and -1 or e.hoursOffline end,
     professions = function(e) return Lower(e.professions) end,
-    spec        = function(e) return e.reported and Lower(e.reported.specName) end,
-    ilvl        = function(e) return e.reported and e.reported.ilvl end,
+    spec        = function(e) return Lower(e.specName) end,
+    ilvl        = function(e) return e.ilvl end,
     note        = function(e) return Lower(e.note) end,
     officerNote = function(e) return Lower(e.officerNote) end,
 }

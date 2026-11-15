@@ -1,0 +1,130 @@
+-- Offline test for Inspect.lua: which units get inspected, Forever's
+-- placeholder spec, and merging inspected with shared data.
+--   cd tools && node run-lua.js test-inspect.lua
+local clock, server = 100, 1000000
+local handlers = {}
+local units = {}       -- unit -> { guid, connected, near }
+local notified = {}
+local combat, inRaid, inGroup = false, false, false
+local specByGUID, ilvlByGUID = {}, {}
+local function stub(name, value) _G[name] = value end
+stub("GetTime", function() return clock end)
+stub("GetServerTime", function() return server end)
+stub("C_Timer", { After = function() end, NewTicker = function() end })
+stub("IsInGuild", function() return true end)
+stub("IsInRaid", function() return inRaid end)
+stub("IsInGroup", function() return inGroup end)
+stub("InCombatLockdown", function() return combat end)
+stub("UnitExists", function(u) return units[u] ~= nil end)
+stub("UnitIsPlayer", function(u) return units[u] ~= nil end)
+stub("UnitIsUnit", function(u) return false end)
+stub("UnitGUID", function(u) return units[u] and units[u].guid end)
+stub("UnitIsConnected", function(u) return units[u] and units[u].connected ~= false end)
+stub("CanInspect", function(u) return units[u] ~= nil end)
+stub("CheckInteractDistance", function(u) return units[u] and units[u].near ~= false end)
+stub("NotifyInspect", function(u) notified[#notified + 1] = u end)
+stub("C_SpecializationInfo", { GetInspectSpecialization = function(u) return specByGUID[units[u].guid] or 0 end })
+stub("GetSpecializationInfoByID", function(id)
+    if id == 66 then return 66, "Protection", "", 0, "TANK", "PALADIN", "Paladin" end
+    if id == 1486 then return 1486, "Paladin", "", 0, "DAMAGER", "PALADIN", "Paladin" end
+end)
+stub("C_PaperDollInfo", { GetInspectItemLevel = function(u) return ilvlByGUID[units[u].guid] end })
+stub("GetInventoryItemID", function(u, slot) return slot == 5 and 2870 or nil end)
+
+local g = { members = {} }
+local byGUID = {
+    A = { guid = "A", name = "Durin" },
+    B = { guid = "B", name = "Tank" },
+    C = { guid = "C", name = "Sharer" },
+    ME = { guid = "ME", name = "Me", isSelf = true },
+}
+local reannotated = 0
+local ns = {
+    db = { settings = {} },
+    On = function(ev, fn) handlers[ev] = fn end,
+    Safe = function(v) return v end,
+    IsSecret = function() return false end,
+    GuildData = function() return g end,
+    Roster = { byGUID = byGUID, Reannotate = function() reannotated = reannotated + 1 end },
+}
+assert(loadfile("../GuildGuardian/Inspect.lua"))("GuildGuardian", ns)
+local Inspect = ns.Inspect
+local pass = 0
+local function check(label, cond)
+    if not cond then error("FAIL " .. label, 2) end
+    pass = pass + 1
+end
+
+-- Forever: Durin targeted; item level and gear, spec placeholder ignored.
+units.target = { guid = "A" }
+specByGUID.A, ilvlByGUID.A = 1486, 20.4
+Inspect.Pump()
+check("target inspected", notified[1] == "target")
+handlers.INSPECT_READY("INSPECT_READY", "A")
+local a = g.members.A.inspected
+check("ilvl rounded", a.ilvl == 20)
+check("placeholder spec dropped", a.specName == nil and a.specID == nil)
+check("gear stored", a.items[5] == 2870)
+check("reannotated", reannotated == 1)
+
+-- Same member again soon: skipped (fresh).
+clock = clock + 10
+Inspect.Pump()
+check("fresh member not re-inspected", #notified == 1)
+
+-- Retail tank in the party: real spec.
+units.target = nil
+inGroup = true
+units.party1 = { guid = "B" }
+specByGUID.B, ilvlByGUID.B = 66, 329
+Inspect.Pump()
+check("party member inspected", notified[2] == "party1")
+handlers.INSPECT_READY("INSPECT_READY", "B")
+check("real spec kept", g.members.B.inspected.specName == "Protection")
+
+-- Throttle: a new member right away waits for the gap.
+units.party2 = { guid = "C" }
+Inspect.Pump()
+check("throttled", #notified == 2)
+clock = clock + 3
+-- Combat blocks.
+combat = true
+Inspect.Pump()
+check("no inspect in combat", #notified == 2)
+combat = false
+
+-- Out of range is skipped; no answer times out and backs off.
+units.party2.near = false
+Inspect.Pump()
+check("out of range skipped", #notified == 2)
+units.party2.near = true
+Inspect.Pump()
+check("in range inspected", notified[3] == "party2")
+clock = clock + 6
+Inspect.Pump()                       -- times out the pending request
+check("unanswered member backs off", #notified == 3)
+
+-- Turned off: nothing.
+clock = clock + 120
+Inspect.SetEnabled(false)
+Inspect.Pump()
+check("disabled", #notified == 3)
+Inspect.SetEnabled(true)
+check("re-enabled pumps", notified[4] == "party2")
+
+-- Merge: newest per field wins; self never uses inspect data.
+local list = {
+    { guid = "A", reported = nil },
+    { guid = "B", reported = { specName = "Holy", ilvl = 300, ts = server - 3600 } },
+    { guid = "C", reported = { specName = "Fury", ilvl = 310, ts = server + 10 } },
+    { guid = "ME", isSelf = true },
+}
+g.members.C = { inspected = { ilvl = 305, ts = server } }
+g.members.ME = { inspected = { ilvl = 1, ts = server } }
+Inspect.Annotate(list)
+check("inspect-only member", list[1].ilvl == 20 and list[1].specName == nil)
+check("newer inspect beats older share", list[2].specName == "Protection" and list[2].ilvl == 329)
+check("newer share beats older inspect", list[3].ilvl == 310 and list[3].specName == "Fury")
+check("self ignores inspect", list[4].ilvl == nil and list[4].inspected == nil)
+
+print(("all %d checks passed"):format(pass))

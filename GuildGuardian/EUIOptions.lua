@@ -25,12 +25,18 @@ local function BuildPage(_, parent, yOffset)
     local _, h
     local hasSkinAPI = EllesmereUI.RegisterSkin and true or false
 
-    _, h = W:SectionHeader(parent, "DATA SHARING", y); y = y - h
+    _, h = W:SectionHeader(parent, "GUILD DATA", y); y = y - h
     _, h = W:Toggle(parent, "Share my spec, item level, and profession levels", y,
         function() return ns.Comms.IsSharing() end,
         function(v) ns.Comms.SetSharing(v) end,
         "Only guildmates who also run Guild Guardian receive it. Turning this off stops new updates; "
         .. "what you already shared stays with them, marked with the date it was shared."); y = y - h
+
+    _, h = W:Toggle(parent, "Inspect guildmates I target or group with", y,
+        function() return ns.Inspect.IsEnabled() end,
+        function(v) ns.Inspect.SetEnabled(v); ns.UI.RefreshSettings() end,
+        "Fills in spec (retail only), item level, and gear for members who don't share, out of combat. "
+        .. "Each member is inspected at most every 30 minutes."); y = y - h
 
     _, h = W:SectionHeader(parent, "APPEARANCE", y); y = y - h
     if hasSkinAPI then

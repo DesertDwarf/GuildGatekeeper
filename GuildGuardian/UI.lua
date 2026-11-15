@@ -222,8 +222,8 @@ end
 local function CellText(key, e)
     if key == "level" then return e.level or "" end
     if key == "lastOnline" then return e.online and "|cff40ff40online|r" or (e.lastOnline or "") end
-    if key == "spec" then return e.reported and e.reported.specName or "" end
-    if key == "ilvl" then return e.reported and e.reported.ilvl or "" end
+    if key == "spec" then return e.specName or "" end
+    if key == "ilvl" then return e.ilvl or "" end
     return e[key] or ""
 end
 
@@ -465,7 +465,7 @@ end
 local DETAIL_FIELDS = {
     { key = "status",       label = "Status" },
     { key = "professions",  label = "Professions" },
-    { key = "reported",     label = "Shared by Guild Guardian" },
+    { key = "reported",     label = "Spec & item level", lines = 2 },
     { key = "note",         label = "Public note",  lines = 2 },
     { key = "officerNote",  label = "Officer note", lines = 2 },
     { key = "alts",         label = "Main & alts",  lines = 3 },
@@ -501,12 +501,17 @@ local function ReportedText(e)
     if e.isSelf then
         return ns.Comms.IsSharing() and "You are sharing your data" or "|cff8a8a8aYou are not sharing (see Settings)|r"
     end
-    if not r then return "|cff8a8a8aNothing shared|r" end
-    local parts = {}
-    if r.specName then parts[#parts + 1] = r.specName end
-    if r.ilvl then parts[#parts + 1] = "item level " .. r.ilvl end
-    parts[#parts + 1] = "|cffaaaaaa" .. date("%Y-%m-%d %H:%M", r.ts) .. "|r"
-    return table.concat(parts, " · ")
+    -- One line per source: shared by GG, and seen by inspecting.
+    local function Line(prefix, d, missing)
+        if not d then return "|cff8a8a8a" .. prefix .. missing .. "|r" end
+        local parts = {}
+        if d.specName then parts[#parts + 1] = d.specName end
+        if d.ilvl then parts[#parts + 1] = "item level " .. d.ilvl end
+        if #parts == 0 then parts[1] = "gear only" end
+        parts[#parts + 1] = "|cffaaaaaa" .. date("%Y-%m-%d %H:%M", d.ts) .. "|r"
+        return prefix .. table.concat(parts, " · ")
+    end
+    return Line("Shared: ", r, "nothing") .. "\n" .. Line("Inspected: ", e.inspected, "not yet")
 end
 
 local function LinkPermissionText()
@@ -925,6 +930,7 @@ function UI.RefreshSettings()
     if ns.EUIOptions then ns.EUIOptions.Refresh() end
     if not settingsUI.share then return end
     settingsUI.share:SetChecked(ns.Comms.IsSharing())
+    settingsUI.inspect:SetChecked(ns.Inspect.IsEnabled())
     local hasEUI = (EllesmereUI and EllesmereUI.RegisterSkin) and true or false
     settingsUI.eui:SetChecked(hasEUI and ns.db.settings.useEllesmere ~= false)
     settingsUI.eui:SetEnabled(hasEUI)
@@ -939,7 +945,7 @@ function UI.RefreshSettings()
 end
 
 local function BuildSettingsPage(page)
-    local header = Label(page, "GameFontNormalLarge", "Data sharing")
+    local header = Label(page, "GameFontNormalLarge", "Guild data")
     header:SetPoint("TOPLEFT", 20, -44)
 
     local share = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
@@ -974,9 +980,29 @@ local function BuildSettingsPage(page)
     altsNote:SetWidth(620)
     altsNote:SetWordWrap(true)
 
+    local inspect = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+    inspect:SetSize(24, 24)
+    inspect:SetPoint("TOPLEFT", altsNote, "BOTTOMLEFT", -4, -12)
+    inspect.Text:ClearAllPoints()
+    inspect.Text:SetPoint("LEFT", inspect, "RIGHT", 4, 0)
+    inspect.Text:SetFontObject("GameFontHighlight")
+    inspect.Text:SetText("Inspect guildmates I target or group with")
+    inspect:SetScript("OnClick", function(self)
+        ns.Inspect.SetEnabled(self:GetChecked())
+        UI.RefreshSettings()
+    end)
+    Skin("Checkbox", inspect)
+    settingsUI.inspect = inspect
+    local inspectNote = Label(page, "GameFontDisableSmall",
+        "Fills in spec (retail only), item level, and gear for members who don't share, out of combat. "
+        .. "Each member is inspected at most every 30 minutes.")
+    inspectNote:SetPoint("TOPLEFT", inspect, "BOTTOMLEFT", 4, -6)
+    inspectNote:SetWidth(620)
+    inspectNote:SetWordWrap(true)
+
     -- Appearance
     local appearance = Label(page, "GameFontNormalLarge", "Appearance")
-    appearance:SetPoint("TOPLEFT", altsNote, "BOTTOMLEFT", 0, -28)
+    appearance:SetPoint("TOPLEFT", inspectNote, "BOTTOMLEFT", 0, -28)
     local eui = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
     eui:SetSize(24, 24)
     eui:SetPoint("TOPLEFT", appearance, "BOTTOMLEFT", -4, -12)

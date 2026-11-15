@@ -14,6 +14,7 @@ AuditLog.lua
 Roster.lua
 Alts.lua
 Comms.lua
+Inspect.lua
 Ranks.lua
 Secure.lua
 Widgets.lua
