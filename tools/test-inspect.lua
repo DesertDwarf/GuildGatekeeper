@@ -23,13 +23,34 @@ stub("UnitIsConnected", function(u) return units[u] and units[u].connected ~= fa
 stub("CanInspect", function(u) return units[u] ~= nil end)
 stub("CheckInteractDistance", function(u) return units[u] and units[u].near ~= false end)
 stub("NotifyInspect", function(u) notified[#notified + 1] = u end)
-stub("C_SpecializationInfo", { GetInspectSpecialization = function(u) return specByGUID[units[u].guid] or 0 end })
+stub("C_SpecializationInfo", {
+    GetInspectSpecialization = function(u) return specByGUID[units[u].guid] or 0 end,
+    GetSpecialization = function() return 1 end,
+    GetSpecializationInfo = function() return 1486, "Paladin" end,   -- placeholder, as on Forever
+})
 stub("GetSpecializationInfoByID", function(id)
     if id == 66 then return 66, "Protection", "", 0, "TANK", "PALADIN", "Paladin" end
     if id == 1486 then return 1486, "Paladin", "", 0, "DAMAGER", "PALADIN", "Paladin" end
 end)
 stub("C_PaperDollInfo", { GetInspectItemLevel = function(u) return ilvlByGUID[units[u].guid] end })
 stub("GetInventoryItemID", function(u, slot) return slot == 5 and 2870 or nil end)
+stub("CreateFrame", function() return { RegisterEvent = function() end, SetScript = function() end } end)
+-- Forever self: placeholder spec, talents in three trees (Ric: Beast Mastery).
+local treeSpent = { [11] = 21, [12] = 5, [13] = 0 }
+stub("C_ClassTalents", { GetActiveConfigID = function() return 900 end })
+stub("C_Traits", {
+    GetConfigInfo = function(id) return { treeIDs = { 50 } } end,
+    GetGroupDisplayInfoByTreeID = function() return {
+        { groupID = 11, displayName = "Beast Mastery" },
+        { groupID = 12, displayName = "Marksmanship" },
+        { groupID = 13, displayName = "Survival" } } end,
+    GetGroupCurrencyInfo = function(_, ids)
+        local out = {}
+        for _, id in ipairs(ids) do out[#out + 1] = { traitNodeGroupID = id, currencyInfos = { { spent = treeSpent[id] } } } end
+        return out
+    end,
+})
+stub("GetAverageItemLevel", function() return 18.2, 17.8 end)
 
 local g = { members = {} }
 local byGUID = {
@@ -125,6 +146,10 @@ Inspect.Annotate(list)
 check("inspect-only member", list[1].ilvl == 20 and list[1].specName == nil)
 check("newer inspect beats older share", list[2].specName == "Protection" and list[2].ilvl == 329)
 check("newer share beats older inspect", list[3].ilvl == 310 and list[3].specName == "Fury")
-check("self ignores inspect", list[4].ilvl == nil and list[4].inspected == nil)
+check("self ignores inspect", list[4].inspected == nil)
+check("self spec from talent trees", list[4].specName == "Beast Mastery")
+check("self ilvl like the character sheet", list[4].ilvl == 17)
+treeSpent[12] = 21
+check("tied trees: no spec", select(2, Inspect.SelfSpec()) == nil)
 
 print(("all %d checks passed"):format(pass))

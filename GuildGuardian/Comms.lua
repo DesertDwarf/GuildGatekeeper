@@ -148,21 +148,12 @@ local function ProfessionField(index)
 end
 
 local function BuildSelfReport()
-    local specID, specName = 0, ""
-    local sf = C_SpecializationInfo and C_SpecializationInfo.GetSpecialization
-    if sf then
-        local okIdx, index = pcall(sf)
-        if okIdx and type(index) == "number" and index > 0 then
-            local okInfo, id, name = pcall(C_SpecializationInfo.GetSpecializationInfo, index)
-            if okInfo then specID, specName = tonumber(id) or 0, Clean(name) end
-        end
-    end
-    local ilvl = "-"
-    if GetAverageItemLevel then  -- not used by Forever's own UI; optional
-        local ok, overall, equipped = pcall(GetAverageItemLevel)
-        local v = ok and (equipped or overall)
-        if type(v) == "number" and v > 0 then ilvl = tostring(math.floor(v + 0.5)) end
-    end
+    -- Real spec on retail; on Forever the talent tree with the most points
+    -- (specID 0), never the one-per-class placeholder.
+    local specID, specName = ns.Inspect.SelfSpec()
+    specName = specName and Clean(specName) or ""
+    local level = ns.Inspect.SelfItemLevel()
+    local ilvl = level and tostring(level) or "-"
     local p1, p2
     if GetProfessions then
         local ok, a, b = pcall(GetProfessions)
@@ -198,6 +189,8 @@ local function SelfChanged()
     end)
 end
 
+Comms.SelfChanged = SelfChanged
+
 -------------------------------------------------------------------------------
 -- Receiving
 -------------------------------------------------------------------------------
@@ -215,9 +208,9 @@ local function StoreReport(entry, parts)
     if not g then return end
     local specID = tonumber(parts[3]) or 0
     local specName = parts[4] ~= "" and parts[4] or nil
-    if specID > 0 and GetSpecializationInfoByID then
-        local ok, _, localized = pcall(GetSpecializationInfoByID, specID)
-        if ok and type(localized) == "string" then specName = localized end
+    if specID > 0 then
+        -- Localized here; nil drops the class-named placeholder older versions sent.
+        specName = ns.Inspect.SpecName(specID)
     end
     local profs = {}
     for i = 6, 7 do

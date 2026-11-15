@@ -39,7 +39,12 @@ stub("C_SpecializationInfo", {
     GetSpecialization = function() return 1 end,
     GetSpecializationInfo = function() return 65, "Holy" end,
 })
-stub("GetSpecializationInfoByID", function(id) if id == 70 then return 70, "Retribution" end end)
+stub("GetSpecializationInfoByID", function(id)
+    if id == 65 then return 65, "Holy", "", 0, "HEALER", "PALADIN", "Paladin" end
+    if id == 70 then return 70, "Retribution", "", 0, "DAMAGER", "PALADIN", "Paladin" end
+    if id == 1486 then return 1486, "Paladin", "", 0, "DAMAGER", "PALADIN", "Paladin" end
+end)
+stub("CreateFrame", function() return { RegisterEvent = function() end, SetScript = function() end } end)
 local sent = {}
 stub("C_ChatInfo", {
     RegisterAddonMessagePrefix = function() return true end,
@@ -64,7 +69,7 @@ local ns = {
     version = "0.2.0-dev",
     db = { settings = { shareData = true } },
 }
-for _, f in ipairs({ "Roster", "Alts", "Comms" }) do
+for _, f in ipairs({ "Roster", "Alts", "Comms", "Inspect" }) do
     assert(loadfile("../GuildGuardian/" .. f .. ".lua"))("GuildGuardian", ns)
 end
 local Roster, Alts, Comms = ns.Roster, ns.Alts, ns.Comms
@@ -123,6 +128,10 @@ check("whispered our report back", anySent(out, "^S1;", "Manny Member"))
 receive("S1;0.2.0-dev;70;Retribution;58;-;-", "Manny Member")
 out = drain()
 check("no second reply", not anySent(out, "^S1;", "Manny Member"))
+receive("S1;0.2.0-dev;1486;Paladin;20;-;-", "Manny Member")
+check("Forever placeholder spec dropped", g.members[MEM.guid].reported.specName == nil and g.members[MEM.guid].reported.ilvl == 20)
+receive("S1;0.2.0-dev;0;Beast Mastery;20;-;-", "Manny Member")
+check("talent-tree spec kept", g.members[MEM.guid].reported.specName == "Beast Mastery")
 receive("S1;x;0;;-;-;-", "Stranger Danger")
 check("unknown sender ignored", g.members["Stranger"] == nil)
 

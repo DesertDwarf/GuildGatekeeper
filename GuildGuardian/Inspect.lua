@@ -137,16 +137,100 @@ end
 -------------------------------------------------------------------------------
 -- Reading the result
 -------------------------------------------------------------------------------
+-- The spec's name, or nil for Forever's one-per-class placeholder (named
+-- after the class) and for unknown IDs.
+function Inspect.SpecName(id)
+    if type(id) ~= "number" or id <= 0 or not GetSpecializationInfoByID then return nil end
+    local ok, _, name, _, _, _, _, className = pcall(GetSpecializationInfoByID, id)
+    if not ok or type(name) ~= "string" or ns.IsSecret(name) or name == "" then return nil end
+    if name == className then return nil end
+    return name
+end
+
+-- Forever has talent trees instead of specs: the "spec" is the tree with the
+-- most points spent (as Blizzard's talent frame headers show), nil on a tie.
+local function TreeSpec(configID)
+    local T = C_Traits
+    if not (configID and T and T.GetConfigInfo and T.GetGroupDisplayInfoByTreeID and T.GetGroupCurrencyInfo) then
+        return nil
+    end
+    local ok, info = pcall(T.GetConfigInfo, configID)
+    local treeID = ok and type(info) == "table" and type(info.treeIDs) == "table" and info.treeIDs[1]
+    if not treeID then return nil end
+    local okD, displays = pcall(T.GetGroupDisplayInfoByTreeID, treeID)
+    if not okD or type(displays) ~= "table" or #displays == 0 then return nil end
+    local ids = {}
+    for i, d in ipairs(displays) do ids[i] = d.groupID end
+    local okG, groups = pcall(T.GetGroupCurrencyInfo, configID, ids)
+    if not okG or type(groups) ~= "table" then return nil end
+    local spent = {}
+    for _, gi in ipairs(groups) do
+        local c = type(gi.currencyInfos) == "table" and gi.currencyInfos[1]
+        spent[gi.traitNodeGroupID] = c and tonumber(ns.Safe(c.spent)) or 0
+    end
+    local best, most, tie = nil, 0, false
+    for _, d in ipairs(displays) do
+        local s = spent[d.groupID] or 0
+        if s > most then
+            best, most, tie = ns.Safe(d.displayName), s, false
+        elseif s == most and s > 0 then
+            tie = true
+        end
+    end
+    if tie or type(best) ~= "string" or best == "" then return nil end
+    return best
+end
+
+-- The player's own spec: (specID, name). specID is 0 for a talent-tree name.
+function Inspect.SelfSpec()
+    local S = C_SpecializationInfo
+    if S and S.GetSpecialization and S.GetSpecializationInfo then
+        local okIdx, index = pcall(S.GetSpecialization)
+        index = okIdx and ns.Safe(index)
+        if type(index) == "number" and index > 0 then
+            local okInfo, id = pcall(S.GetSpecializationInfo, index)
+            id = okInfo and tonumber(ns.Safe(id))
+            local name = Inspect.SpecName(id)
+            if name then return id, name end
+        end
+    end
+    if C_ClassTalents and C_ClassTalents.GetActiveConfigID then
+        local ok, configID = pcall(C_ClassTalents.GetActiveConfigID)
+        local name = ok and TreeSpec(ns.Safe(configID))
+        if name then return 0, name end
+    end
+    return 0, nil
+end
+
+-- The player's own item level, as the character sheet shows it.
+function Inspect.SelfItemLevel()
+    if not GetAverageItemLevel then return nil end
+    local ok, _, equipped = pcall(GetAverageItemLevel)
+    equipped = ok and tonumber(ns.Safe(equipped))
+    if not equipped then return nil end
+    local minLevel = C_PaperDollInfo and C_PaperDollInfo.GetMinItemLevel
+    if minLevel then
+        local okM, m = pcall(minLevel)
+        m = okM and tonumber(ns.Safe(m))
+        if m and m > equipped then equipped = m end
+    end
+    equipped = math.floor(equipped)
+    return equipped > 0 and equipped or nil
+end
+
 local function ReadSpec(unit)
     local f = C_SpecializationInfo and C_SpecializationInfo.GetInspectSpecialization
-    if not (f and GetSpecializationInfoByID) then return nil end
-    local ok, id = pcall(f, unit)
-    id = ok and ns.Safe(id)
-    if type(id) ~= "number" or id <= 0 then return nil end
-    local okInfo, _, name, _, _, _, _, className = pcall(GetSpecializationInfoByID, id)
-    if not okInfo or type(name) ~= "string" or ns.IsSecret(name) or name == "" then return nil end
-    if name == className then return nil end   -- Forever's one-per-class placeholder
-    return id, name
+    if f then
+        local ok, id = pcall(f, unit)
+        id = ok and ns.Safe(id)
+        local name = Inspect.SpecName(id)
+        if name then return id, name end
+    end
+    -- Forever: the inspected player's talent trees, if the client provides them.
+    local inspectConfig = Constants and Constants.TraitConsts and Constants.TraitConsts.INSPECT_TRAIT_CONFIG_ID
+    local name = inspectConfig and TreeSpec(inspectConfig)
+    if name then return 0, name end
+    return nil
 end
 
 local function ReadItemLevel(unit)
@@ -228,9 +312,34 @@ end
 function Inspect.Annotate(members)
     local store = Store()
     for _, e in ipairs(members) do
-        local m = store and store[e.guid]
-        e.inspected = not e.isSelf and m and m.inspected or nil
-        e.specName = Newest(e.reported, e.inspected, "specName")
-        e.ilvl = Newest(e.reported, e.inspected, "ilvl")
+        if e.isSelf then
+            e.inspected = nil
+            e.specName = select(2, Inspect.SelfSpec())
+            e.ilvl = Inspect.SelfItemLevel()
+        else
+            local m = store and store[e.guid]
+            e.inspected = m and m.inspected or nil
+            e.specName = Newest(e.reported, e.inspected, "specName")
+            e.ilvl = Newest(e.reported, e.inspected, "ilvl")
+        end
     end
 end
+
+-- Own spec or gear changed: refresh the player's row (and shared report).
+-- Registered on a frame of its own, guarded: not every event exists in both clients.
+local selfPending = false
+local function SelfChanged()
+    if ns.Comms and ns.Comms.SelfChanged then ns.Comms.SelfChanged() end
+    if selfPending then return end
+    selfPending = true
+    C_Timer.After(1, function()
+        selfPending = false
+        if ns.Roster.members then ns.Roster.Reannotate() end
+    end)
+end
+local selfWatch = CreateFrame("Frame")
+for _, event in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED",
+    "PLAYER_SPECIALIZATION_CHANGED", "TRAIT_CONFIG_UPDATED" }) do
+    pcall(selfWatch.RegisterEvent, selfWatch, event)
+end
+selfWatch:SetScript("OnEvent", SelfChanged)
