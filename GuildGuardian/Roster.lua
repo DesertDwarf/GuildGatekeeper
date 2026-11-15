@@ -281,6 +281,8 @@ function Roster.Filter(filters)
     local byGUID = Roster.byGUID
     local function matches(e)
         return (not filters.onlineOnly or e.online)
+            and (not filters.ranks or filters.ranks[e.rankOrder or -1])
+            and (not filters.classes or filters.classes[e.classFile or ""])
             and (text == "" or e.search:find(text, 1, true))
     end
 

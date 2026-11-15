@@ -7,7 +7,7 @@ ns.UI = UI
 
 local NAV_WIDTH = 150        -- left sidebar
 local WIDTH, HEIGHT = NAV_WIDTH + 1000, 540         -- default size
-local MIN_WIDTH, MIN_HEIGHT = NAV_WIDTH + 860, 540  -- the detail panel needs 540 px of height
+local MIN_WIDTH, MIN_HEIGHT = NAV_WIDTH + 930, 540  -- toolbar fits at 930; the detail panel needs 540 px of height  -- the detail panel needs 540 px of height
 local COMPACT_WIDTH = 580   -- just the rank list, used while docked to Blizzard's rank panel
 local ROW_HEIGHT = 18
 local DETAIL_WIDTH = 300
@@ -329,6 +329,7 @@ local function RefreshList()
     if not frame then return end
     filters.onlineOnly = ns.db.settings.onlineOnly
     filters.mainsOnly = ns.db.settings.mainsOnly
+    filters.ranks, filters.classes = UI.ActiveFilterSets()
     local sort = ns.db.settings.sort
     filters.sortKey = sort and sort.key or nil
     filters.sortAscending = sort and sort.ascending or false
@@ -403,6 +404,78 @@ function UI.ColumnsChanged()
     UpdateHScroll()
     ApplyHOffset(hOffset)
     RefreshList()
+end
+
+-- Rank and class filters, per character (rank orders differ between guilds).
+-- Empty selection = everyone.
+local function FilterStore()
+    ns.cdb.filters = ns.cdb.filters or { ranks = {}, classes = {} }
+    return ns.cdb.filters
+end
+
+function UI.ActiveFilterSets()
+    local f = FilterStore()
+    return next(f.ranks) and f.ranks or nil, next(f.classes) and f.classes or nil
+end
+
+local function FilterCount()
+    local f, n = FilterStore(), 0
+    for _ in pairs(f.ranks) do n = n + 1 end
+    for _ in pairs(f.classes) do n = n + 1 end
+    return n
+end
+
+local function UpdateFilterButton()
+    if not roster.filterButton then return end
+    local n = FilterCount()
+    roster.filterButton:SetText(n > 0 and ("Filter (" .. n .. ")") or "Filter")
+end
+
+local function OpenFilterMenu(owner)
+    local f = FilterStore()
+    local keepOpen = MenuResponse and MenuResponse.Refresh
+    local function Toggle(set, key)
+        return function()
+            set[key] = not set[key] or nil
+            UpdateFilterButton()
+            RefreshList()
+            return keepOpen
+        end
+    end
+    -- Counts per rank and class over the whole roster.
+    local rankCount, classCount, classNames = {}, {}, {}
+    for _, e in ipairs(ns.Roster.members) do
+        if e.rankOrder then rankCount[e.rankOrder] = (rankCount[e.rankOrder] or 0) + 1 end
+        if e.classFile then
+            classCount[e.classFile] = (classCount[e.classFile] or 0) + 1
+            classNames[e.classFile] = e.className or e.classFile
+        end
+    end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        local ranks = root:CreateButton("Rank")
+        for order = 1, ns.Roster.numRanks or 0 do
+            local name = GuildControlGetRankName(order)
+            if name and not ns.IsSecret(name) then
+                ranks:CreateCheckbox(("%s (%d)"):format(name, rankCount[order] or 0),
+                    function() return f.ranks[order] == true end, Toggle(f.ranks, order))
+            end
+        end
+        local classes = root:CreateButton("Class")
+        local list = {}
+        for file in pairs(classCount) do list[#list + 1] = file end
+        table.sort(list, function(a, b) return classNames[a] < classNames[b] end)
+        for _, file in ipairs(list) do
+            classes:CreateCheckbox(("%s (%d)"):format(ClassColored(classNames[file], file), classCount[file]),
+                function() return f.classes[file] == true end, Toggle(f.classes, file))
+        end
+        root:CreateDivider()
+        root:CreateButton("Clear filters", function()
+            wipe(f.ranks)
+            wipe(f.classes)
+            UpdateFilterButton()
+            RefreshList()
+        end)
+    end)
 end
 
 local function OpenColumnsMenu(owner)
@@ -1230,6 +1303,16 @@ local function BuildRosterPage(page)
 
     local columns = Button(page, "Columns", 80, function(self) OpenColumnsMenu(self) end)
     columns:SetPoint("LEFT", mains.Text, "RIGHT", 14, 0)
+    roster.filterButton = Button(page, "Filter", 80, function(self) OpenFilterMenu(self) end)
+    roster.filterButton:SetPoint("LEFT", columns, "RIGHT", 6, 0)
+    roster.filterButton:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Filter by rank and class", 1, 1, 1)
+        GameTooltip:AddLine("Pick any number of ranks and classes. Nothing picked shows everyone.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    roster.filterButton:HookScript("OnLeave", GameTooltip_Hide)
+    UpdateFilterButton()
 
     -- Right side: count · Refresh · details toggle.
     roster.detailToggle = Button(page, "Hide details", 96, function()

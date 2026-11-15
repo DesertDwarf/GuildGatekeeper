@@ -61,6 +61,16 @@ check("search finds alt via main name", names(Roster.Filter({ text = "alpha" }))
 check("online only drops offline alt", names(Roster.Filter({ text = "", onlineOnly = true })), "Alpha,>Bravo,Delta,Echo")
 check("alt shown alone when main filtered", names(Roster.Filter({ text = "bravo" })), "Bravo")
 
+-- Rank and class filters (sets; nil = everyone).
+A.rankOrder, B.rankOrder, C.rankOrder, D.rankOrder, E.rankOrder = 1, 5, 5, 3, 5
+A.classFile, B.classFile, C.classFile, D.classFile, E.classFile = "HUNTER", "MAGE", "HUNTER", "MAGE", "PALADIN"
+check("rank filter", names(Roster.Filter({ text = "", ranks = { [5] = true } })), "Bravo,Charlie,Echo")
+check("rank filter keeps alts under a shown main", names(Roster.Filter({ text = "", ranks = { [1] = true, [5] = true } })),
+    "Alpha,>Bravo,>Charlie,Echo")
+check("class filter", names(Roster.Filter({ text = "", classes = { MAGE = true } })), "Bravo,Delta")
+check("rank and class together", names(Roster.Filter({ text = "", ranks = { [5] = true }, classes = { HUNTER = true, PALADIN = true } })),
+    "Charlie,Echo")
+
 -- Sorting: by level high-to-low; alts stay under their main; missing values last.
 A.level, B.level, C.level, D.level, E.level = 10, 60, 30, nil, 50
 check("sort level desc", names(Roster.Filter({ text = "", sortKey = "level", sortAscending = false })),
