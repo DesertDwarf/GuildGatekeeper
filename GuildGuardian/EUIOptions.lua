@@ -68,6 +68,12 @@ local function BuildPage(_, parent, yOffset)
         end,
         "Guilds that haven't designed a crest never show one."); y = y - h
 
+    _, h = W:Toggle(parent, "Show the minimap button", y,
+        function() return ns.Minimap.IsShown() end,
+        function(v) ns.Minimap.SetShown(v) end,
+        "Left-click opens or closes Guild Guardian; right-click goes to a section. "
+        .. "On retail, Guild Guardian is also in the addons menu by the minimap."); y = y - h
+
     _, h = W:SectionHeader(parent, "WINDOW", y); y = y - h
     _, h = W:WideButton(parent, "Reset window size and position", y, function() ns.UI.ResetWindow() end, 320); y = y - h
     _, h = W:WideButton(parent, "Open Guild Guardian", y, function() ns.UI.Show() end, 320); y = y - h

@@ -1017,6 +1017,7 @@ function UI.RefreshSettings()
     if not settingsUI.share then return end
     settingsUI.share:SetChecked(ns.Comms.IsSharing())
     settingsUI.inspect:SetChecked(ns.Inspect.IsEnabled())
+    if ns.Minimap then settingsUI.minimap:SetChecked(ns.Minimap.IsShown()) end
     local hasEUI = (EllesmereUI and EllesmereUI.RegisterSkin) and true or false
     settingsUI.eui:SetChecked(hasEUI and ns.db.settings.useEllesmere ~= false)
     settingsUI.eui:SetEnabled(hasEUI)
@@ -1126,8 +1127,19 @@ local function BuildSettingsPage(page)
         "Guilds that haven't designed a crest never show one.")
     crestNote:SetPoint("TOPLEFT", crest, "BOTTOMLEFT", 4, -6)
 
+    local mini = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+    mini:SetSize(24, 24)
+    mini:SetPoint("TOPLEFT", crestNote, "BOTTOMLEFT", -4, -12)
+    mini.Text:ClearAllPoints()
+    mini.Text:SetPoint("LEFT", mini, "RIGHT", 4, 0)
+    mini.Text:SetFontObject("GameFontHighlight")
+    mini.Text:SetText("Show the minimap button")
+    mini:SetScript("OnClick", function(self) ns.Minimap.SetShown(self:GetChecked()) end)
+    Skin("Checkbox", mini)
+    settingsUI.minimap = mini
+
     local reset = Button(page, "Reset window size and position", 230, function() UI.ResetWindow() end)
-    reset:SetPoint("TOPLEFT", crestNote, "BOTTOMLEFT", -2, -16)
+    reset:SetPoint("TOPLEFT", mini, "BOTTOMLEFT", 2, -16)
     local resetNote = Label(page, "GameFontDisableSmall", "Centers the window at its default size. Also: /gg reset")
     resetNote:SetPoint("LEFT", reset, "RIGHT", 10, 0)
 end

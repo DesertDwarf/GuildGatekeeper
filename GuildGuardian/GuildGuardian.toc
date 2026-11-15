@@ -8,6 +8,9 @@
 ## SavedVariables: GuildGuardianDB
 ## SavedVariablesPerCharacter: GuildGuardianCharDB
 ## OptionalDeps: EllesmereUI
+## AddonCompartmentFunc: GuildGuardian_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: GuildGuardian_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: GuildGuardian_OnAddonCompartmentLeave
 
 Core.lua
 AuditLog.lua
@@ -20,4 +23,5 @@ Secure.lua
 Widgets.lua
 Widgets.xml
 UI.lua
+Minimap.lua
 EUIOptions.lua
