@@ -277,15 +277,27 @@ local function AskEverything()
     Next()
 end
 
-ns.On("GUILDBANKFRAME_OPENED", function()
+-- Today's clients open the guild bank through the player interaction manager
+-- (Blizzard_GuildBankUI_Bootstrap.lua registers Enum.PlayerInteractionType.GuildBanker);
+-- the older GUILDBANKFRAME_* events are kept in case a client still sends them.
+local function Opened()
+    if atBank then return end
     atBank = true
     C_Timer.After(0.5, AskEverything)
-end)
-ns.On("GUILDBANKFRAME_CLOSED", function()
+end
+local function Closed()
     atBank = false
     wipe(queue)
     current = nil
-end)
+end
+local function IsGuildBanker(kind)
+    local E = Enum and Enum.PlayerInteractionType
+    return E and E.GuildBanker ~= nil and kind == E.GuildBanker
+end
+ns.On("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", function(_, kind) if IsGuildBanker(kind) then Opened() end end)
+ns.On("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", function(_, kind) if IsGuildBanker(kind) then Closed() end end)
+ns.On("GUILDBANKFRAME_OPENED", Opened)
+ns.On("GUILDBANKFRAME_CLOSED", Closed)
 ns.On("GUILDBANKBAGSLOTS_CHANGED", function() Answered("tab") end)
 ns.On("GUILDBANKLOG_UPDATE", function() Answered("log") end)
 ns.On("GUILDBANK_UPDATE_MONEY", function()
