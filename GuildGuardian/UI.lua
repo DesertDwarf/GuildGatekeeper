@@ -1086,6 +1086,262 @@ local function BuildAuditPage(page)
 end
 
 -------------------------------------------------------------------------------
+-- Bank page: the copy GG saved at the last guild bank visit, and the log
+-------------------------------------------------------------------------------
+local bankUI = { view = "contents", categoryKey = "all", text = "", tab = nil }
+local BANK_COLUMNS = { when = 140, event = 100, tab = 130, count = 60 }
+
+local function MakeListInset(page)
+    local inset = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
+    Skin("Inset", inset)
+    inset:SetPoint("TOPLEFT", 10, -62)
+    inset:SetPoint("BOTTOMRIGHT", -10, 10)
+    local underline = inset:CreateTexture(nil, "ARTWORK")
+    underline:SetColorTexture(1, 1, 1, 0.08)
+    underline:SetHeight(1)
+    underline:SetPoint("TOPLEFT", 6, -20)
+    underline:SetPoint("TOPRIGHT", -6, -20)
+    return inset
+end
+
+local function MakeScrollList(inset, initializer)
+    local scrollBox = CreateFrame("Frame", nil, inset, "WowScrollBoxList")
+    scrollBox:SetPoint("TOPLEFT", 4, -22)
+    scrollBox:SetPoint("BOTTOMRIGHT", -22, 4)
+    local scrollBar = CreateFrame("EventFrame", nil, inset, "MinimalScrollBar")
+    scrollBar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 6, 0)
+    scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 6, 0)
+    local view = CreateScrollBoxListLinearView()
+    view:SetElementExtent(ROW_HEIGHT)
+    view:SetElementInitializer("Button", initializer)
+    ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
+    Skin("ScrollBar", scrollBar)
+    return scrollBox
+end
+
+local function RowHighlight(row)
+    local hl = row:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.08)
+end
+
+-- Hover: the item's own tooltip. Shift-click: link it in chat.
+local function ItemRowScripts(row)
+    row:SetScript("OnEnter", function(self)
+        local link = self.link
+        if not link then return end
+        GameTooltip:SetOwner(self, "ANCHOR_CURSOR_RIGHT")
+        if not pcall(GameTooltip.SetHyperlink, GameTooltip, link) then GameTooltip:SetText(link) end
+        GameTooltip:Show()
+    end)
+    row:SetScript("OnLeave", GameTooltip_Hide)
+    row:SetScript("OnClick", function(self)
+        if self.link and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then ChatEdit_InsertLink(self.link) end
+    end)
+end
+
+local function InitBankItemRow(row, it)
+    if not row.cells then
+        row.cells = {}
+        local icon = row:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(ROW_HEIGHT - 2, ROW_HEIGHT - 2)
+        icon:SetPoint("LEFT", 6, 0)
+        row.cells.icon = icon
+        local tabName = Label(row, "GameFontDisableSmall")
+        tabName:SetPoint("RIGHT", -6, 0)
+        tabName:SetWidth(BANK_COLUMNS.tab - 8)
+        row.cells.tab = tabName
+        local count = Label(row)
+        count:SetPoint("RIGHT", tabName, "LEFT", -8, 0)
+        count:SetWidth(BANK_COLUMNS.count)
+        count:SetJustifyH("RIGHT")
+        row.cells.count = count
+        local name = Label(row)
+        name:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+        name:SetPoint("RIGHT", count, "LEFT", -8, 0)
+        row.cells.name = name
+        RowHighlight(row)
+        ItemRowScripts(row)
+    end
+    row.link = it.link
+    row.cells.icon:SetTexture(it.icon or 134400)   -- 134400: the question-mark icon
+    row.cells.name:SetText(it.link or it.name)
+    row.cells.count:SetText(it.count)
+    row.cells.tab:SetText(it.tabName)
+end
+
+local function InitBankLogRow(row, e)
+    if not row.cells then
+        row.cells = {}
+        local x = 6
+        for _, key in ipairs({ "when", "event" }) do
+            local fs = Label(row)
+            fs:SetPoint("LEFT", x, 0)
+            fs:SetWidth(BANK_COLUMNS[key] - 8)
+            row.cells[key] = fs
+            x = x + BANK_COLUMNS[key]
+        end
+        local tabName = Label(row, "GameFontDisableSmall")
+        tabName:SetPoint("RIGHT", -6, 0)
+        tabName:SetWidth(BANK_COLUMNS.tab - 8)
+        row.cells.tab = tabName
+        local details = Label(row)
+        details:SetPoint("LEFT", x, 0)
+        details:SetPoint("RIGHT", tabName, "LEFT", -8, 0)
+        row.cells.details = details
+        RowHighlight(row)
+        ItemRowScripts(row)
+    end
+    row.link = e.item
+    local color = (e.kind == "deposit" or e.kind == "depositSummary") and "ff40ff40"
+        or (e.kind == "move" and "ffaaaaaa") or "ffffa040"
+    row.cells.when:SetText(date("%Y-%m-%d ~%H:00", e.ts))
+    row.cells.event:SetText("|c" .. color .. ns.Bank.Label(e) .. "|r")
+    row.cells.details:SetText(ns.Bank.Describe(e))
+    row.cells.tab:SetText(e.money and "Gold" or ns.Bank.TabName(e.logTab))
+end
+
+function UI.RefreshBank()
+    if not bankUI.contents then return end
+    local bank = ns.Bank.Data()
+    local isLog = bankUI.view == "log"
+    bankUI.contents:SetShown(not isLog)
+    bankUI.log:SetShown(isLog)
+    bankUI.category:SetShown(isLog)
+    bankUI.viewDD:GenerateMenu()
+    bankUI.tabDD:GenerateMenu()
+    bankUI.category:GenerateMenu()
+
+    local list
+    if isLog then
+        list = ns.Bank.LogEntries(bankUI.categoryKey, bankUI.tab, bankUI.text)
+        bankUI.logBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
+        bankUI.count:SetFormattedText("%d transactions", #list)
+    else
+        list = ns.Bank.Items(bankUI.tab, bankUI.text)
+        bankUI.itemBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
+        bankUI.count:SetFormattedText("%d items", #list)
+    end
+
+    if bank and bank.money then
+        bankUI.money:SetText(ns.Bank.Money(bank.money) .. "  |cffaaaaaasaved "
+            .. date("%Y-%m-%d %H:%M", bank.moneyTs) .. "|r")
+    else
+        bankUI.money:SetText("")
+    end
+
+    local emptyText
+    if not ns.Bank.Enabled() then
+        emptyText = "The guild bank isn't available here."
+    elseif #list == 0 and not (bank and bank.moneyTs) then
+        emptyText = "Open the guild bank once and Guild Guardian saves a copy here, so you can look it up anywhere."
+    elseif #list == 0 and not isLog and not next(bank.tabs) then
+        emptyText = "No bank tabs you can view yet. The guild's gold is shown above."
+    elseif #list == 0 then
+        emptyText = (bankUI.text ~= "" or bankUI.tab) and "Nothing matches." or "Nothing here yet."
+    end
+    bankUI.empty:SetText(emptyText or "")
+    bankUI.empty:SetShown(emptyText ~= nil)
+end
+
+local function BuildBankPage(page)
+    local search = CreateFrame("EditBox", nil, page, "SearchBoxTemplate")
+    search:SetSize(180, 20)
+    search:SetPoint("LEFT", page, "TOPLEFT", 18, -44)
+    search.Instructions:SetText("Search…")
+    search:HookScript("OnTextChanged", function(self)
+        bankUI.text = self:GetText() or ""
+        UI.RefreshBank()
+    end)
+    Skin("EditBox", search)
+
+    local viewDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    viewDD:SetWidth(120)
+    viewDD:SetPoint("LEFT", search, "RIGHT", 14, 0)
+    viewDD:SetupMenu(function(_, root)
+        for _, v in ipairs({ { "contents", "Contents" }, { "log", "Log" } }) do
+            root:CreateRadio(v[2], function(key) return bankUI.view == key end,
+                function(key) bankUI.view = key UI.RefreshBank() end, v[1])
+        end
+    end)
+    Skin("Dropdown", viewDD)
+    bankUI.viewDD = viewDD
+
+    local tabDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    tabDD:SetWidth(150)
+    tabDD:SetPoint("LEFT", viewDD, "RIGHT", 8, 0)
+    tabDD:SetupMenu(function(_, root)
+        root:CreateRadio("All tabs", function() return bankUI.tab == nil end,
+            function() bankUI.tab = nil UI.RefreshBank() end)
+        local bank = ns.Bank.Data()
+        for tab = 1, (MAX_GUILDBANK_TABS or 8) do
+            local t = bank and bank.tabs[tab]
+            if t then
+                root:CreateRadio(t.name, function(key) return bankUI.tab == key end,
+                    function(key) bankUI.tab = key UI.RefreshBank() end, tab)
+            end
+        end
+    end)
+    Skin("Dropdown", tabDD)
+    bankUI.tabDD = tabDD
+
+    local category = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    category:SetWidth(150)
+    category:SetPoint("LEFT", tabDD, "RIGHT", 8, 0)
+    category:SetupMenu(function(_, root)
+        for _, c in ipairs(ns.Bank.LOG_CATEGORIES) do
+            root:CreateRadio(c.label, function(key) return bankUI.categoryKey == key end,
+                function(key) bankUI.categoryKey = key UI.RefreshBank() end, c.key)
+        end
+    end)
+    Skin("Dropdown", category)
+    bankUI.category = category
+
+    bankUI.money = Label(page, "GameFontHighlight")
+    bankUI.money:SetPoint("RIGHT", page, "TOPRIGHT", -14, -44)
+    bankUI.money:SetJustifyH("RIGHT")
+    bankUI.count = Label(page, "GameFontNormalSmall")
+    bankUI.count:SetPoint("RIGHT", bankUI.money, "LEFT", -16, 0)
+    bankUI.count:SetJustifyH("RIGHT")
+
+    -- Contents
+    local contents = MakeListInset(page)
+    local hItem = Label(contents, "GameFontNormalSmall", "Item")
+    hItem:SetPoint("TOPLEFT", 10, -6)
+    local hTab = Label(contents, "GameFontNormalSmall", "Tab")
+    hTab:SetPoint("TOPRIGHT", -30, -6)
+    hTab:SetWidth(BANK_COLUMNS.tab - 8)
+    local hCount = Label(contents, "GameFontNormalSmall", "Count")
+    hCount:SetPoint("RIGHT", hTab, "LEFT", -8, 0)
+    hCount:SetWidth(BANK_COLUMNS.count)
+    hCount:SetJustifyH("RIGHT")
+    bankUI.itemBox = MakeScrollList(contents, InitBankItemRow)
+    bankUI.contents = contents
+
+    -- Log
+    local log = MakeListInset(page)
+    local x = 10
+    for _, col in ipairs({ { "when", "When" }, { "event", "Event" } }) do
+        local h = Label(log, "GameFontNormalSmall", col[2])
+        h:SetPoint("TOPLEFT", x, -6)
+        x = x + BANK_COLUMNS[col[1]]
+    end
+    local hDetails = Label(log, "GameFontNormalSmall", "Details")
+    hDetails:SetPoint("TOPLEFT", x, -6)
+    local hLogTab = Label(log, "GameFontNormalSmall", "Tab")
+    hLogTab:SetPoint("TOPRIGHT", -30, -6)
+    hLogTab:SetWidth(BANK_COLUMNS.tab - 8)
+    bankUI.logBox = MakeScrollList(log, InitBankLogRow)
+    bankUI.log = log
+
+    bankUI.empty = page:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    bankUI.empty:SetPoint("CENTER", contents, "CENTER")
+    bankUI.empty:SetWidth(460)
+    bankUI.empty:SetJustifyH("CENTER")
+    bankUI.empty:SetWordWrap(true)
+end
+
+-------------------------------------------------------------------------------
 -- Settings page
 -------------------------------------------------------------------------------
 local settingsUI = {}
@@ -1714,6 +1970,7 @@ local SECTIONS = {
     { key = "roster", label = "Roster" },
     { key = "ranks",  label = "Ranks" },
     { key = "audit",  label = "Audit log" },
+    { key = "bank",   label = "Bank" },
     { key = "settings", label = "Settings" },
 }
 local NAV_ROW_HEIGHT = 28
@@ -1846,6 +2103,7 @@ local function SelectSection(key)
     elseif key == "audit" then
         ns.Audit.Request()
         UI.RefreshAudit()
+    elseif key == "bank" then UI.RefreshBank()
     else RefreshList(); RefreshDetail() end
 end
 
@@ -1989,6 +2247,7 @@ local function Build()
     BuildRosterPage(pages.roster)
     BuildSettingsPage(pages.settings)
     BuildAuditPage(pages.audit)
+    BuildBankPage(pages.bank)
     BuildRanksPage(pages.ranks)
 
     frame:SetScript("OnShow", function()
@@ -2070,6 +2329,10 @@ end)
 
 ns.Audit.OnChange(function()
     if frame and frame:IsShown() and pages.audit and pages.audit:IsShown() then UI.RefreshAudit() end
+end)
+
+ns.Bank.OnChange(function()
+    if frame and frame:IsShown() and pages.bank and pages.bank:IsShown() then UI.RefreshBank() end
 end)
 
 ns.Ranks.OnChange(function()
