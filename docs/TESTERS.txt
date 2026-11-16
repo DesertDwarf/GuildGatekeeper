@@ -1,54 +1,71 @@
-Guild Guardian - alpha test build
-=================================
+Guild Guardian - alpha test build 0.3.0-alpha.1
+=============================================
 
-Thanks for helping test! This is an early build for WoW: Forever.
+Thanks for helping test! This build works in WoW: Forever and in retail.
 
 INSTALL
 1. Close WoW completely.
 2. If you have an older Guild Guardian, delete its folder first.
 3. Unzip so the folder lands here (one folder named GuildGuardian):
-   World of Warcraft\_forever_\Interface\AddOns\GuildGuardian
+   Forever: World of Warcraft\_forever_\Interface\AddOns\GuildGuardian
+   Retail:  World of Warcraft\_retail_\Interface\AddOns\GuildGuardian
 4. Start WoW and make sure "Guild Guardian" is enabled in the AddOns list
-   at character select.
+   at character select (it's listed under "Guild").
 
 FIRST LOGIN
 About 10 seconds after you log in, Guild Guardian asks whether to share
 your character's spec, item level, and profession levels with guildmates
 who also run it. Yes or No are both fine. Pressing Esc counts as No.
-You can change your answer any time: /gg settings
+You can change your answer any time under Settings.
 
 OPEN IT
-   /gg           opens or closes the window
-   /gg ranks     opens the Ranks section
-   /gg settings  opens Settings (data sharing)
-   /gg comms     prints sharing status: messages sent/received, how many
-                 guildmates are sharing with you
-   /gg version   prints the version
+   Minimap button  left-click opens or closes; right-click picks a section
+   Key bindings    Options > Keybindings > Guild Guardian
+   /gg             opens or closes the window
+   /gg settings    opens Settings
+   /gg comms       prints sharing status (send this to Ric if sharing or
+                   alt links don't seem to arrive)
+   /gg version     prints the version
+   /gg reset       puts the window back at its default size and place
+With EllesmereUI installed, Guild Guardian's settings are also in
+EllesmereUI's options window, at the bottom of its sidebar.
 
 WHAT TO TRY
-- Roster: search, the "Online only" and "Mains only" filters, click a
-  member to see details.
-- Sharing: with two or more testers online and sharing, each of you
-  should see the others' real profession levels (like "Mining 120/150")
-  and a "Shared by Guild Guardian" line in their details. It can take up
-  to a minute after logging in.
+- Roster: search; "Online only" and "Mains only"; the Filter button
+  (rank, class, "Runs Guild Guardian"); Columns (choose, drag headers to
+  reorder, click a header to sort). Click a member for details.
+- Who runs it: Filter > "Runs Guild Guardian", or turn on the GG column.
+  Testers should see each other there within a minute of logging in.
+- Sharing: testers who share should see each other's spec, item level,
+  and real profession levels (like "Mining 120/150").
+- Inspect: target a guildmate (or group with them) and select them in
+  the roster. Their item level (and spec on retail) fills in, and
+  hovering "Spec & item level" lists their gear.
+- My main: Settings > "My main character". Log in once on each of your
+  characters first so they show up in the list. Other testers see
+  "Says: alt of ..." in your alts' details.
 - Alts: select a member, "Link alt...", pick a character. Other testers
-  who are allowed to link should see the same link within a few seconds.
-  The Guild Master picks which ranks may link on the Ranks page.
-- Promote / Demote (needs guild permission to promote/demote):
-  one click moves a member one rank. Please only try it on someone who
-  has agreed to help!
-- Ranks section: visible to everyone; only the Guild Master can edit.
+  who may link should see the same link within a few seconds. The Guild
+  Master picks which ranks may link on the Ranks page.
+- Promote / Demote (needs guild permission): one click moves a member one
+  rank. Please only try it on someone who has agreed to help!
+- Audit log: joins, leaves, promotions, demotions, and alt link changes,
+  kept even after Blizzard's own guild log forgets them.
+- Bank: visit the guild bank once, then open the Bank section anywhere:
+  contents, gold, and the bank log.
 
 PLEASE TURN ON ERROR POPUPS WHILE TESTING
    /console scriptErrors 1
 If a Lua error pops up, copy or screenshot the whole message and send it
-to Ric, along with what you clicked just before. Also send the output of
-/gg comms if sharing or alt links don't seem to arrive. You can turn
-popups off later with /console scriptErrors 0.
+to Ric, along with what you clicked just before. You can turn popups off
+later with /console scriptErrors 0.
 
 KNOWN LIMITS IN THIS BUILD
-- Item level may not appear (Forever may not provide it to addons).
-- Gear details aren't shared yet.
-- Renaming ranks opens Blizzard's own rank panel (Blizzard only allows
-  renaming there).
+- Forever has no specs (it uses talent trees): your own "spec" is the
+  tree with the most points, and other players' only appear if they
+  share it.
+- Notes can't be edited inside Guild Guardian (Blizzard blocks it);
+  "Edit notes..." opens Blizzard's guild window instead.
+- Renaming ranks opens Blizzard's own rank panel.
+- The bank copy is only as fresh as your last bank visit, and isn't
+  shared between testers yet.
