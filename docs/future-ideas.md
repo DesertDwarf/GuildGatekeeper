@@ -3,6 +3,28 @@
 Parked 2026-11-16 to come back to after tester sync results (Ric is recruiting
 testers for 0.3.0-alpha.1 first). Not prioritized beyond the note at the end.
 
+## Ric's priorities (added 2026-11-16, in this order)
+
+These come before the numbered ideas below.
+
+A. **Version number in the window**, at the bottom of the sidebar (`ns.version`
+   from the TOC). Small.
+B. **Guild Master picks which ranks get GG's higher-level permissions.**
+   Generalize the alt-linking rank (Ranks page dropdown, synced as T1, GM-only)
+   into a permissions setting: "this rank and higher" can do officer-level
+   things in GG. First decide which features sit behind it (alt linking
+   today; maybe audit log, bank, inactivity report, invite/remove buttons).
+C. **Invite button.** Opens an invite prompt (name box), then invites.
+   Inviting from addon code is likely blocked like promote was, so plan on
+   the proven secure path: a SecureActionButtonTemplate macro button running
+   `/ginvite <name>` (set out of combat), same as Promote/Demote
+   (`Secure.lua`). Test first whether Blizzard's own invite popup works
+   when GG opens it.
+D. **Remove button** for a selected member (secure `/gremove <name>`; `/gkick`
+   is the same command), with a confirmation that names the player, and an
+   audit entry. Also on the Inactivity report page (idea 8). Only shown to
+   players whose rank can remove members.
+
 ## From Guild Manager (Ric's favorite addon; `GuildManager-0.9.1.zip`)
 
 Ideas only; GG builds its own versions. Its raid log, attendance and soft
