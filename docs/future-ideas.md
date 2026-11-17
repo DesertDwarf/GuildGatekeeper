@@ -25,6 +25,24 @@ D. **Remove button** for a selected member (secure `/gremove <name>`; `/gkick`
    audit entry. Also on the Inactivity report page (idea 8). Only shown to
    players whose rank can remove members.
 
+E. **Guild history / founding page (optional section).** Some guilds won't
+   care; RP guilds would love it. Shows the guild's founding: date, founders
+   (charter signers), and a story. XP Fellowship's version: founded
+   **2026-11-04**, with Ric's charter screenshot
+   (`assets/history/xp-fellowship/charter-2026-11-04.png`, signers listed in
+   the README there).
+   To figure out when we get here: how a GM puts in their own guild's
+   history. Findings so far:
+   - Addons can only show images shipped inside the addon folder (BLP/TGA),
+     loaded at startup; they can't fetch or receive images. So a custom
+     picture per guild would ship with GG (fine for XP Fellowship) or come
+     from a small companion addon the GM installs.
+   - Text (date, founders, story) can be written by the GM in GG and synced
+     to GG users over comms, like the alt-linking rank.
+   - GG could record a charter automatically: while a GM views their filled
+     charter, the petition APIs list the guild name and every signer. Too
+     late for XP Fellowship, but useful for new guilds.
+
 ## From Guild Manager (Ric's favorite addon; `GuildManager-0.9.1.zip`)
 
 Ideas only; GG builds its own versions. Its raid log, attendance and soft
