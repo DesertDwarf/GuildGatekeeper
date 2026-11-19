@@ -1432,7 +1432,8 @@ local function BuildSettingsPage(page)
 
     local about = Label(page, "GameFontDisableSmall",
         "Only guildmates who also run Guild Guardian receive it. Turning this off stops new updates; "
-        .. "what you already shared stays with them, marked with the date it was shared.")
+        .. "what you already shared stays with them, marked with the date it was shared. "
+        .. "On or off, you still see what other guildmates share.")
     about:SetPoint("TOPLEFT", share, "BOTTOMLEFT", 4, -6)
     about:SetWidth(420)
     about:SetWordWrap(true)

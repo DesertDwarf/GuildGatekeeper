@@ -443,7 +443,9 @@ local function AskConsent()
     if not IsInGuild() or ns.db.settings.shareData ~= nil then return end
     StaticPopupDialogs.GUILDGUARDIAN_SHARE = StaticPopupDialogs.GUILDGUARDIAN_SHARE or {
         text = "Guild Guardian\n\nShare your character's spec, item level, and profession levels "
-            .. "with guildmates who also run Guild Guardian?\n\nYou can change this later under Settings.",
+            .. "with guildmates who also run Guild Guardian?\n\n"
+            .. "Either way, you'll still see what other guildmates share.\n\n"
+            .. "You can change this later under Settings.",
         button1 = YES, button2 = NO,
         OnAccept = function() Comms.SetSharing(true) end,
         OnCancel = function() Comms.SetSharing(false) end,

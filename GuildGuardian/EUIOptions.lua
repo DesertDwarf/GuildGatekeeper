@@ -30,7 +30,8 @@ local function BuildPage(_, parent, yOffset)
         function() return ns.Comms.IsSharing() end,
         function(v) ns.Comms.SetSharing(v) end,
         "Only guildmates who also run Guild Guardian receive it. Turning this off stops new updates; "
-        .. "what you already shared stays with them, marked with the date it was shared."); y = y - h
+        .. "what you already shared stays with them, marked with the date it was shared. "
+        .. "On or off, you still see what other guildmates share."); y = y - h
 
     _, h = W:Toggle(parent, "Inspect guildmates I target or group with", y,
         function() return ns.Inspect.IsEnabled() end,
