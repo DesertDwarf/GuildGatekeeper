@@ -152,4 +152,11 @@ check("self ilvl like the character sheet", list[4].ilvl == 17)
 treeSpent[12] = 21
 check("tied trees: no spec", select(2, Inspect.SelfSpec()) == nil)
 
+-- Retail can hand back secret GUIDs (kayDANGER's error, 2026-11-18): never compare them.
+ns.IsSecret = function(v) return v == "SECRET" end
+units.target, units.mouseover = { guid = "SECRET" }, nil
+check("secret target GUID doesn't error", pcall(handlers.INSPECT_READY, "INSPECT_READY", "A"))
+check("secret target isn't inspected", pcall(Inspect.Pump))
+ns.IsSecret = function() return false end
+
 print(("all %d checks passed"):format(pass))

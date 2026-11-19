@@ -4,7 +4,7 @@
 ## Author: Ric Fischer
 ## Category: Guild
 ## IconTexture: Interface\Icons\INV_Shirt_GuildTabard_01
-## Version: 0.3.0-alpha.1
+## Version: 0.3.0-alpha.2
 ## SavedVariables: GuildGuardianDB
 ## SavedVariablesPerCharacter: GuildGuardianCharDB
 ## OptionalDeps: EllesmereUI

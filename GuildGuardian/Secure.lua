@@ -110,7 +110,7 @@ local function AddAudit(entry, kind, from, to)
     if not g then return end
     local me = UnitGUID("player")
     table.insert(g.audit, {
-        ts = GetServerTime(), by = ns.Safe(me), byName = UnitName("player"),
+        ts = GetServerTime(), by = ns.Safe(me), byName = ns.Safe(UnitName("player")),
         target = entry.guid, targetName = entry.name, kind = kind, from = from, to = to,
     })
     while #g.audit > 500 do table.remove(g.audit, 1) end

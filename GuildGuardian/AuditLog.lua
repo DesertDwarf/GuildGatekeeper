@@ -44,7 +44,7 @@ end
 function Audit.Add(kind, fields)
     local log = Store()
     if not log then return end
-    local e = { src = "gg", kind = kind, ts = GetServerTime(), who = UnitName("player") }
+    local e = { src = "gg", kind = kind, ts = GetServerTime(), who = ns.Safe(UnitName("player")) }
     for k, v in pairs(fields or {}) do e[k] = v end
     log[#log + 1] = e
     Trim(log)

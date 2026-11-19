@@ -79,8 +79,8 @@ end
 -- entry (isSelf / GUID), not by name: the name check alone missed Ric's
 -- two-word character on Forever (2026-11-12) and GG answered itself.
 local function IsMe(sender, entry)
-    if entry and (entry.isSelf or entry.guid == UnitGUID("player")) then return true end
-    local me = UnitName("player")
+    if entry and (entry.isSelf or entry.guid == ns.Safe(UnitGUID("player"))) then return true end
+    local me = ns.Safe(UnitName("player"))
     return me ~= nil and (ShortName(sender) == me or sender == me)
 end
 

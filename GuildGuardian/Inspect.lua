@@ -40,6 +40,14 @@ local function Store()
     return g.members
 end
 
+-- A unit's GUID, or nil. Retail can return secret GUIDs (other units, or in
+-- restricted content); comparing one is an error, so they count as unknown.
+local function GUIDOf(unit)
+    local ok, guid = pcall(UnitGUID, unit)
+    if not ok or type(guid) ~= "string" or ns.IsSecret(guid) then return nil end
+    return guid
+end
+
 local function GuildEntry(unit)
     local okE, exists = pcall(UnitExists, unit)
     if not (okE and ns.Safe(exists)) then return nil end
@@ -47,8 +55,8 @@ local function GuildEntry(unit)
     if not (okP and ns.Safe(isPlayer)) then return nil end
     local okS, isMe = pcall(UnitIsUnit, unit, "player")
     if not okS or ns.Safe(isMe) ~= false then return nil end
-    local guid = UnitGUID(unit)
-    if not guid or ns.IsSecret(guid) then return nil end
+    local guid = GUIDOf(unit)
+    if not guid then return nil end
     local e = ns.Roster.byGUID[guid]
     if not e or e.isSelf then return nil end
     return e, guid
@@ -271,10 +279,10 @@ local function Read(unit, guid)
 end
 
 local function UnitForGUID(guid)
-    if pending and pending.guid == guid and UnitGUID(pending.unit) == guid then return pending.unit end
+    if pending and pending.guid == guid and GUIDOf(pending.unit) == guid then return pending.unit end
     -- Someone else's inspect (Blizzard's window, another addon): use it too.
     for _, unit in ipairs({ "target", "mouseover", "focus" }) do
-        if UnitGUID(unit) == guid then return unit end
+        if GUIDOf(unit) == guid then return unit end
     end
     return nil
 end

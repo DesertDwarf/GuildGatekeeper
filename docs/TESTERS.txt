@@ -1,4 +1,4 @@
-Guild Guardian - alpha test build 0.3.0-alpha.1
+Guild Guardian - alpha test build 0.3.0-alpha.2
 =============================================
 
 Thanks for helping test! This build works in WoW: Forever and in retail.
