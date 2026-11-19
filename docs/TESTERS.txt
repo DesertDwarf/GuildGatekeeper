@@ -8,6 +8,10 @@ FIRST, PLEASE TURN ON ERROR POPUPS (before you start testing)
 If a Lua error pops up, copy or screenshot the whole message and send it
 to Ric, along with what you clicked just before. You can turn popups off
 later with /console scriptErrors 0.
+Even better: install an error-catching addon, which collects every error
+in one list you can copy from, instead of popups:
+   Forever: BugTabs Forever
+   Retail:  BugTabs
 
 INSTALL
 1. Close WoW completely.
