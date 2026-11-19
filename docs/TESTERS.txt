@@ -3,6 +3,12 @@ Guild Guardian - alpha test build 0.3.0-alpha.2
 
 Thanks for helping test! This build works in WoW: Forever and in retail.
 
+FIRST, PLEASE TURN ON ERROR POPUPS (before you start testing)
+   /console scriptErrors 1
+If a Lua error pops up, copy or screenshot the whole message and send it
+to Ric, along with what you clicked just before. You can turn popups off
+later with /console scriptErrors 0.
+
 INSTALL
 1. Close WoW completely.
 2. If you have an older Guild Guardian, delete its folder first.
@@ -53,12 +59,6 @@ WHAT TO TRY
   kept even after Blizzard's own guild log forgets them.
 - Bank: visit the guild bank once, then open the Bank section anywhere:
   contents, gold, and the bank log.
-
-PLEASE TURN ON ERROR POPUPS WHILE TESTING
-   /console scriptErrors 1
-If a Lua error pops up, copy or screenshot the whole message and send it
-to Ric, along with what you clicked just before. You can turn popups off
-later with /console scriptErrors 0.
 
 KNOWN LIMITS IN THIS BUILD
 - Forever has no specs (it uses talent trees): your own "spec" is the
