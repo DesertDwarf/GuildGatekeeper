@@ -126,7 +126,7 @@ Untested in-game: whisper targets with two-word names; behavior in instances (T1
 **Verified in-game by Ric 2026-11-15** on Forever (gold only; no tabs) and retail (238 items, logs; bank window unaffected). Bank opening is detected via PLAYER_INTERACTION_MANAGER_FRAME_SHOW (GuildBanker); GUILDBANKFRAME_OPENED never fired. (`Bank.lua`, Bank page in `UI.lua`, `tools/test-bank.lua` 16 checks). Forever has a guild bank (`C_GuildBank.IsGuildBankEnabled()` = true; Ric's guild has gold but no tabs yet). The game only answers bank questions at the bank, so on GUILDBANKFRAME_OPENED GG asks for each viewable tab, its log, and the gold log one at a time (waits for GUILDBANKBAGSLOTS_CHANGED / GUILDBANKLOG_UPDATE, 3 s timeout) and saves `guilds[clubId].bank` (money, tabs with items aggregated by link, archived log with the audit log's one-to-one hour matching). Page: search, Contents/Log, tab filter, All/Items/Gold, gold with saved time; item tooltips on hover, shift-click links. Not yet: sharing bank copies between GG users.
 
 ### Next (2026-11-16)
-- Ric is recruiting testers for **0.3.0-alpha.1** (`.release/GuildGuardian-0.3.0-alpha.1.zip`) to verify GG-to-GG sync: GG column, shared spec/item level/professions, alt-link sync, declared mains, party auto-inspect. Work through their results first.
+- 2026-11-18: **0.3.0-alpha.2** (secret-GUID fix + kayDANGER's feedback, checked by Ric) going to testers (`.release/GuildGuardian-0.3.0-alpha.2.zip`) to verify GG-to-GG sync: GG column, shared spec/item level/professions, alt-link sync, declared mains, party auto-inspect. Work through their results first.
 - Then pick from **`docs/future-ideas.md`** (11 parked ideas).
 
 ### Later
