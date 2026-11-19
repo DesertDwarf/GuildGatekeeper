@@ -111,8 +111,24 @@ end
 -------------------------------------------------------------------------------
 -- Window position
 -------------------------------------------------------------------------------
+-- Window size (scale), account-wide. Text and everything else scale together.
+UI.SCALES = { 80, 90, 100, 110, 125, 150 }
+function UI.GetScale()
+    return ns.db and ns.db.settings.scale or 100
+end
+function UI.SetScale(pct)
+    if InCombatLockdown() then
+        ns.Print("the window size can't change during combat.")
+        return
+    end
+    ns.db.settings.scale = pct ~= 100 and pct or nil
+    UI.RestorePosition()
+    UI.RefreshSettings()
+end
+
 function UI.RestorePosition()
     if not frame or InCombatLockdown() then return end
+    frame:SetScale(UI.GetScale() / 100)
     local w = ns.cdb and ns.cdb.window or {}
     frame:SetSize(math.max(w.w or WIDTH, MIN_WIDTH), math.max(w.h or HEIGHT, MIN_HEIGHT))
     frame:ClearAllPoints()
@@ -327,6 +343,13 @@ local function UpdateHeaderLabels()
     end
 end
 
+function UI.AnyAlts()
+    for _, e in ipairs(ns.Roster.members) do
+        if e.mainGUID or e.declaredMain then return true end
+    end
+    return false
+end
+
 local function RefreshList()
     if not frame then return end
     filters.onlineOnly = ns.db.settings.onlineOnly
@@ -338,6 +361,10 @@ local function RefreshList()
     local list = ns.Roster.Filter(filters)
     roster.scrollBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
     roster.count:SetFormattedText("%d shown", #list)
+    -- "Mains only" changes nothing until someone links or declares alts: say why.
+    if filters.mainsOnly and not UI.AnyAlts() then
+        roster.count:SetText(#list .. " shown |cff8a8a8a(no alts linked yet)|r")
+    end
 end
 
 -- Click: sort by this column (click again to reverse). Right-click: back to
@@ -1151,14 +1178,17 @@ local function InitBankItemRow(row, it)
         tabName:SetPoint("RIGHT", -6, 0)
         tabName:SetWidth(BANK_COLUMNS.tab - 8)
         row.cells.tab = tabName
+        -- Count first (Kay's suggestion): the number sits right next to the item.
         local count = Label(row)
-        count:SetPoint("RIGHT", tabName, "LEFT", -8, 0)
-        count:SetWidth(BANK_COLUMNS.count)
+        count:SetPoint("LEFT", 6, 0)
+        count:SetWidth(BANK_COLUMNS.count - 14)
         count:SetJustifyH("RIGHT")
         row.cells.count = count
+        icon:ClearAllPoints()
+        icon:SetPoint("LEFT", count, "RIGHT", 8, 0)
         local name = Label(row)
         name:SetPoint("LEFT", icon, "RIGHT", 6, 0)
-        name:SetPoint("RIGHT", count, "LEFT", -8, 0)
+        name:SetPoint("RIGHT", tabName, "LEFT", -8, 0)
         row.cells.name = name
         RowHighlight(row)
         ItemRowScripts(row)
@@ -1306,15 +1336,15 @@ local function BuildBankPage(page)
 
     -- Contents
     local contents = MakeListInset(page)
+    local hCount = Label(contents, "GameFontNormalSmall", "Count")
+    hCount:SetPoint("TOPLEFT", 10, -6)
+    hCount:SetWidth(BANK_COLUMNS.count - 14)
+    hCount:SetJustifyH("RIGHT")
     local hItem = Label(contents, "GameFontNormalSmall", "Item")
-    hItem:SetPoint("TOPLEFT", 10, -6)
+    hItem:SetPoint("LEFT", hCount, "RIGHT", 8, 0)
     local hTab = Label(contents, "GameFontNormalSmall", "Tab")
     hTab:SetPoint("TOPRIGHT", -30, -6)
     hTab:SetWidth(BANK_COLUMNS.tab - 8)
-    local hCount = Label(contents, "GameFontNormalSmall", "Count")
-    hCount:SetPoint("RIGHT", hTab, "LEFT", -8, 0)
-    hCount:SetWidth(BANK_COLUMNS.count)
-    hCount:SetJustifyH("RIGHT")
     bankUI.itemBox = MakeScrollList(contents, InitBankItemRow)
     bankUI.contents = contents
 
@@ -1362,6 +1392,7 @@ function UI.RefreshSettings()
     if not settingsUI.share then return end
     settingsUI.share:SetChecked(ns.Comms.IsSharing())
     settingsUI.inspect:SetChecked(ns.Inspect.IsEnabled())
+    settingsUI.scaleDD:GenerateMenu()
     settingsUI.mainDD:GenerateMenu()
     if ns.Minimap then settingsUI.minimap:SetChecked(ns.Minimap.IsShown()) end
     local hasEUI = (EllesmereUI and EllesmereUI.RegisterSkin) and true or false
@@ -1403,7 +1434,7 @@ local function BuildSettingsPage(page)
         "Only guildmates who also run Guild Guardian receive it. Turning this off stops new updates; "
         .. "what you already shared stays with them, marked with the date it was shared.")
     about:SetPoint("TOPLEFT", share, "BOTTOMLEFT", 4, -6)
-    about:SetWidth(620)
+    about:SetWidth(420)
     about:SetWordWrap(true)
 
     settingsUI.status = Label(page, "GameFontHighlightSmall")
@@ -1414,7 +1445,7 @@ local function BuildSettingsPage(page)
         "Alt links and the Guild Master's alt-linking rank are always kept in sync between Guild Guardian "
         .. "users, because they are guild records rather than personal data.")
     altsNote:SetPoint("TOPLEFT", settingsUI.status, "BOTTOMLEFT", 0, -18)
-    altsNote:SetWidth(620)
+    altsNote:SetWidth(420)
     altsNote:SetWordWrap(true)
 
     local inspect = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
@@ -1434,7 +1465,7 @@ local function BuildSettingsPage(page)
         "Fills in spec (retail only), item level, and gear for members who don't share, out of combat. "
         .. "Each member is inspected at most every 30 minutes.")
     inspectNote:SetPoint("TOPLEFT", inspect, "BOTTOMLEFT", 4, -6)
-    inspectNote:SetWidth(620)
+    inspectNote:SetWidth(420)
     inspectNote:SetWordWrap(true)
 
     -- Declared main: the player's own hint for officers.
@@ -1458,12 +1489,13 @@ local function BuildSettingsPage(page)
         "Shown to guildmates who run Guild Guardian, as a hint for officers; it doesn't change their alt links. "
         .. "Log in once on each of your characters so Guild Guardian knows they're yours.")
     mainNote:SetPoint("TOPLEFT", mainLabel, "BOTTOMLEFT", 0, -12)
-    mainNote:SetWidth(620)
+    mainNote:SetWidth(420)
     mainNote:SetWordWrap(true)
 
     -- Appearance
+    -- Right column: Appearance and Window.
     local appearance = Label(page, "GameFontNormalLarge", "Appearance")
-    appearance:SetPoint("TOPLEFT", mainNote, "BOTTOMLEFT", 0, -28)
+    appearance:SetPoint("TOPLEFT", page, "TOPLEFT", 480, -44)
     local eui = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
     eui:SetSize(24, 24)
     eui:SetPoint("TOPLEFT", appearance, "BOTTOMLEFT", -4, -12)
@@ -1480,7 +1512,7 @@ local function BuildSettingsPage(page)
     settingsUI.eui = eui
     settingsUI.euiNote = Label(page, "GameFontDisableSmall")
     settingsUI.euiNote:SetPoint("TOPLEFT", eui, "BOTTOMLEFT", 4, -6)
-    settingsUI.euiNote:SetWidth(620)
+    settingsUI.euiNote:SetWidth(380)
     settingsUI.euiNote:SetWordWrap(true)
 
     local crest = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
@@ -1512,10 +1544,28 @@ local function BuildSettingsPage(page)
     Skin("Checkbox", mini)
     settingsUI.minimap = mini
 
+    local windowHeader = Label(page, "GameFontNormalLarge", "Window")
+    windowHeader:SetPoint("TOPLEFT", mini, "BOTTOMLEFT", 4, -28)
+    local scaleLabel = Label(page, "GameFontHighlight", "Window size:")
+    scaleLabel:SetPoint("TOPLEFT", windowHeader, "BOTTOMLEFT", 0, -16)
+    local scaleDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    scaleDD:SetWidth(110)
+    scaleDD:SetPoint("LEFT", scaleLabel, "RIGHT", 10, 0)
+    scaleDD:SetupMenu(function(_, root)
+        for _, pct in ipairs(UI.SCALES) do
+            root:CreateRadio(pct .. "%", function(v) return UI.GetScale() == v end,
+                function(v) UI.SetScale(v) end, pct)
+        end
+    end)
+    Skin("Dropdown", scaleDD)
+    settingsUI.scaleDD = scaleDD
+    local scaleNote = Label(page, "GameFontDisableSmall", "Makes the whole window, text included, larger or smaller.")
+    scaleNote:SetPoint("TOPLEFT", scaleLabel, "BOTTOMLEFT", 0, -12)
+
     local reset = Button(page, "Reset window size and position", 230, function() UI.ResetWindow() end)
-    reset:SetPoint("TOPLEFT", mini, "BOTTOMLEFT", 2, -16)
+    reset:SetPoint("TOPLEFT", scaleNote, "BOTTOMLEFT", -2, -16)
     local resetNote = Label(page, "GameFontDisableSmall", "Centers the window at its default size. Also: /gg reset")
-    resetNote:SetPoint("LEFT", reset, "RIGHT", 10, 0)
+    resetNote:SetPoint("TOPLEFT", reset, "BOTTOMLEFT", 2, -6)
 end
 
 -------------------------------------------------------------------------------
@@ -1699,6 +1749,20 @@ local function BuildRosterPage(page)
     end
     local online = Toggle(search, "Online only", "onlineOnly")
     local mains = Toggle(online.Text, "Mains only", "mainsOnly")
+    local function Explain(cb, title, text)
+        cb:HookScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:SetText(title, 1, 1, 1)
+            GameTooltip:AddLine(text, nil, nil, nil, true)
+            GameTooltip:Show()
+        end)
+        cb:HookScript("OnLeave", GameTooltip_Hide)
+    end
+    Explain(online, "Online only", "Shows only members who are online now.")
+    Explain(mains, "Mains only",
+        "Hides alts, so each player shows once. A character counts as an alt when an officer links it "
+        .. "to its main (select a member, then \"Link alt…\"), or when its player picks a main in "
+        .. "Settings > \"My main character\". Until then, everyone shows.")
 
     local columns = Button(page, "Columns", 80, function(self) OpenColumnsMenu(self) end)
     columns:SetPoint("LEFT", mains.Text, "RIGHT", 14, 0)

@@ -43,6 +43,16 @@ E. **Guild history / founding page (optional section).** Some guilds won't
      charter, the petition APIs list the guild name and every signer. Too
      late for XP Fellowship, but useful for new guilds.
 
+F. **Getting started / first-run guide** (Ric, 2026-11-18, from kayDANGER's
+   "Mains only did nothing"). Most installs will be a Guild Master trying GG
+   alone; features like Mains only, sharing, and the GG column mean nothing
+   until alts are linked or other members install it. A short first-run panel
+   (or a "Getting started" sidebar entry) explaining what fills in when, and
+   empty states that say why (the "(no alts linked yet)" hint is a start).
+G. **Text size separate from window size** (kayDANGER). 0.3.0-alpha.2 adds a
+   Window size setting that scales everything; a font-only option would need
+   GG's own font objects.
+
 ## From Guild Manager (Ric's favorite addon; `GuildManager-0.9.1.zip`)
 
 Ideas only; GG builds its own versions. Its raid log, attendance and soft

@@ -311,7 +311,8 @@ function Roster.Filter(filters)
         local groupedAlt = e.mainGUID and byGUID[e.mainGUID]
         if not groupedAlt then
             -- e is a main, an unlinked member, or an alt whose main left.
-            local shown = matches(e) and not (filters.mainsOnly and e.mainGUID)
+            -- Mains only also hides characters that say they are an alt (Declared.lua).
+            local shown = matches(e) and not (filters.mainsOnly and (e.mainGUID or e.declaredMain))
             if shown then
                 e.indent = false
                 out[#out + 1] = e
