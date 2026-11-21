@@ -2219,6 +2219,12 @@ local function BuildSidebar()
         btn:SetScript("OnClick", function(self) SelectSection(self.key) end)
         nav.buttons[i] = btn
     end
+
+    -- Version, quietly at the bottom (testers can quote it in reports).
+    local version = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    version:SetPoint("BOTTOM", f, "BOTTOM", 0, 8)
+    version:SetText("Guild Guardian " .. (ns.version or "?"))
+    nav.version = version
 end
 
 local function Build()

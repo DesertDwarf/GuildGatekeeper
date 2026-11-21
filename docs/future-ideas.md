@@ -7,7 +7,7 @@ testers for 0.3.0-alpha.1 first). Not prioritized beyond the note at the end.
 
 These come before the numbered ideas below.
 
-A. **Version number in the window**, at the bottom of the sidebar (`ns.version`
+A. **[Built 2026-11-21]** **Version number in the window**, at the bottom of the sidebar (`ns.version`
    from the TOC). Small.
 B. **Guild Master picks which ranks get GG's higher-level permissions.**
    Generalize the alt-linking rank (Ranks page dropdown, synced as T1, GM-only)
