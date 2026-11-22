@@ -14,13 +14,13 @@ B. **Guild Master picks which ranks get GG's higher-level permissions.**
    into a permissions setting: "this rank and higher" can do officer-level
    things in GG. First decide which features sit behind it (alt linking
    today; maybe audit log, bank, inactivity report, invite/remove buttons).
-C. **Invite button.** Opens an invite prompt (name box), then invites.
+C. **[Built 2026-11-21, needs in-game test]** **Invite button.** Opens an invite prompt (name box), then invites.
    Inviting from addon code is likely blocked like promote was, so plan on
    the proven secure path: a SecureActionButtonTemplate macro button running
    `/ginvite <name>` (set out of combat), same as Promote/Demote
    (`Secure.lua`). Test first whether Blizzard's own invite popup works
    when GG opens it.
-D. **Remove button** for a selected member (secure `/gremove <name>`; `/gkick`
+D. **[Built 2026-11-21, needs in-game test; Inactivity report part waits for idea 8]** **Remove button** for a selected member (secure `/gremove <name>`; `/gkick`
    is the same command), with a confirmation that names the player, and an
    audit entry. Also on the Inactivity report page (idea 8). Only shown to
    players whose rank can remove members.

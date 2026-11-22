@@ -259,7 +259,7 @@ function Secure.CreateGuildWindowButton(parent, x, y)
     if not GuildMicroButton then return nil end
     local b = CreateFrame("Button", "GuildGuardianGuildWindowButton", parent,
         "SecureActionButtonTemplate, UIPanelButtonTemplate")
-    b:SetSize(110, 22)
+    b:SetSize(100, 22)
     b:SetText("Edit notes…")
     b:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", x, y)
     b:RegisterForClicks("LeftButtonUp")
@@ -275,6 +275,52 @@ function Secure.CreateGuildWindowButton(parent, x, y)
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
     return b
+end
+
+-------------------------------------------------------------------------------
+-- Invite and remove. C_GuildInfo.Invite is blocked for addons ("ForceTaint"
+-- popup, Ric's test 2026-11-21), so, like promote, these run Blizzard's own
+-- /ginvite and /gremove from a secure macro button inside GG's dialogs.
+-------------------------------------------------------------------------------
+function Secure.CanInvite()
+    return (CanGuildInvite and CanGuildInvite()) and true or false
+end
+
+function Secure.CanRemove(entry)
+    if not (entry and entry.rankOrder and CanGuildRemove and CanGuildRemove()) then return false end
+    if entry.isSelf or entry.rankOrder == 1 then return false end
+    local myOrder = ns.Roster.myRankOrder
+    return not (myOrder and entry.rankOrder <= myOrder)
+end
+
+-- A secure button that runs a macro line set with Secure.SetMacro.
+-- `onClicked` runs after the click (insecure, out of combat in practice).
+function Secure.CreateMacroButton(name, parent, label, width, onClicked)
+    local b = CreateFrame("Button", name, parent, "SecureActionButtonTemplate, UIPanelButtonTemplate")
+    b:SetSize(width or 90, 22)
+    b:SetText(label)
+    b:SetAttribute("type", "macro")
+    b:RegisterForClicks("LeftButtonUp")
+    b:SetAttribute("useOnKeyDown", false)
+    b:SetScript("PostClick", function(self, _, down)
+        if not down and onClicked then onClicked(self) end
+    end)
+    b:Disable()
+    return b
+end
+
+-- Points `b` at "/command name", or disarms it when the name isn't safe.
+-- Returns whether it is armed. Out of combat only.
+function Secure.SetMacro(b, command, name)
+    if InCombatLockdown() then return false end
+    if name and Secure.IsSafeMacroName(name) then
+        b:SetAttribute("macrotext", command .. " " .. name)
+        b:Enable()
+        return true
+    end
+    b:SetAttribute("macrotext", nil)
+    b:Disable()
+    return false
 end
 
 -- Construction (called once from UI build at PLAYER_LOGIN, out of combat)
