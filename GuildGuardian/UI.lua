@@ -752,7 +752,7 @@ local function RefreshDetail()
     detail.setMain:SetShown(canLink)
     detail.unlink:SetShown(canLink)
     detail.remove:SetShown(CanGuildRemove and CanGuildRemove() or false)
-    if roster.invite then roster.invite:SetShown(ns.Secure.CanInvite()) end
+    ns.Secure.SetFrameShown(roster.invite, ns.Secure.CanInvite())
 
     local e = selectedGUID and ns.Roster.byGUID[selectedGUID]
     if not e then
@@ -1702,13 +1702,14 @@ function UI.OpenLinkDialog(target)
 end
 
 -------------------------------------------------------------------------------
--- Invite and remove dialogs. Each holds a secure button (Secure.CreateMacroButton)
--- that runs Blizzard's /ginvite or /gremove. Frames holding protected buttons
--- can't be shown, hidden, or moved in combat, so the dialogs close as combat
--- starts and can't open during it. Blizzard reports the result in chat, and
--- the guild event log (Audit log page) records it.
+-- Remove dialog. Holds a secure button (Secure.CreateMacroButton) that runs
+-- Blizzard's /gremove. Frames holding protected buttons can't be shown,
+-- hidden, or moved in combat, so the dialog closes as combat starts and
+-- can't open during it. Blizzard reports the result in chat, and the guild
+-- event log (Audit log page) records it. Inviting goes through Blizzard's own
+-- Invite Member button instead (Secure.CreateInviteButton).
 -------------------------------------------------------------------------------
-local inviteDialog, removeDialog
+local removeDialog
 
 local function BuildActionDialog(name, title, height)
     local d = CreateFrame("Frame", name, UIParent, "ButtonFrameTemplate")
@@ -1740,36 +1741,6 @@ local function BuildActionDialog(name, title, height)
     return d
 end
 
-local function BuildInviteDialog()
-    local d = BuildActionDialog("GuildGuardianInviteDialog", "Invite to the guild", 150)
-    d.prompt:SetText("Character name to invite:")
-    d.name = CreateFrame("EditBox", nil, d, "InputBoxTemplate")
-    d.name:SetSize(220, 20)
-    d.name:SetPoint("TOPLEFT", 24, -60)
-    d.name:SetAutoFocus(false)
-    d.name:SetMaxLetters(60)
-    local hint = Label(d, "GameFontDisableSmall", "From another realm: Name-Realm")
-    hint:SetPoint("TOPLEFT", d.name, "BOTTOMLEFT", -6, -6)
-
-    d.confirm = ns.Secure.CreateMacroButton("GuildGuardianInviteButton", d, "Invite", 90, function()
-        local who = strtrim(d.name:GetText() or "")
-        d:Hide()
-        ns.Print("inviting " .. who .. ". Blizzard's reply appears in chat.")
-        C_Timer.After(5, function() ns.Audit.Request() end)
-    end)
-    d.confirm:SetPoint("RIGHT", d.cancel, "LEFT", -8, 0)
-    d.name:SetScript("OnTextChanged", function(self)
-        ns.Secure.SetMacro(d.confirm, "/ginvite", strtrim(self:GetText() or ""))
-    end)
-    d.name:SetScript("OnEscapePressed", function() d:Hide() end)
-    -- Enter can't press a secure button for us; it just leaves the box.
-    d.name:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-
-    Skin("EditBox", d.name)
-    Skin("Button", d.confirm, true)
-    inviteDialog = d
-end
-
 local function BuildRemoveDialog()
     local d = BuildActionDialog("GuildGuardianRemoveDialog", "Remove from the guild", 150)
     d.confirm = ns.Secure.CreateMacroButton("GuildGuardianRemoveButton", d, "Remove", 90, function()
@@ -1784,18 +1755,8 @@ local function BuildRemoveDialog()
     removeDialog = d
 end
 
-function UI.OpenInviteDialog()
-    if InCombatLockdown() or not inviteDialog then return end
-    if removeDialog then removeDialog:Hide() end
-    inviteDialog.name:SetText("")
-    ns.Secure.SetMacro(inviteDialog.confirm, "/ginvite", nil)
-    inviteDialog:Show()
-    inviteDialog.name:SetFocus()
-end
-
 function UI.OpenRemoveDialog(e)
     if InCombatLockdown() or not removeDialog or not ns.Secure.CanRemove(e) then return end
-    if inviteDialog then inviteDialog:Hide() end
     local d = removeDialog
     if not ns.Secure.SetMacro(d.confirm, "/gremove", e.name) then
         ns.Print("can't remove " .. tostring(e.name) .. " from here; use Blizzard's guild window.")
@@ -1814,13 +1775,8 @@ end
 
 ns.On("PLAYER_REGEN_DISABLED", function()
     -- Last moment before lockdown: protected frames can still be hidden now.
-    if inviteDialog then inviteDialog:Hide() end
     if removeDialog then removeDialog:Hide() end
     if detail.remove then detail.remove:Disable() end
-    if roster.invite then roster.invite:Disable() end
-end)
-ns.On("PLAYER_REGEN_ENABLED", function()
-    if roster.invite then roster.invite:Enable() end
 end)
 
 -------------------------------------------------------------------------------
@@ -1925,17 +1881,11 @@ local function BuildRosterPage(page)
     end)
     refresh:SetScript("OnLeave", GameTooltip_Hide)
 
-    -- Only for ranks that can invite (shown/hidden in RefreshDetail).
-    roster.invite = Button(page, "Invite…", 80, function() UI.OpenInviteDialog() end)
+    -- Only for ranks that can invite (shown/hidden in RefreshDetail). Secure:
+    -- it presses Blizzard's own Invite Member button (see Secure.lua).
+    roster.invite = ns.Secure.CreateInviteButton(page)
     roster.invite:SetPoint("RIGHT", refresh, "LEFT", -8, 0)
-    roster.invite:SetMotionScriptsWhileDisabled(true)
-    roster.invite:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:SetText("Invite to the guild", 1, 1, 1)
-        if InCombatLockdown() then GameTooltip:AddLine("Not available in combat.", nil, nil, nil, true) end
-        GameTooltip:Show()
-    end)
-    roster.invite:SetScript("OnLeave", GameTooltip_Hide)
+    Skin("Button", roster.invite, true)
 
     roster.count = Label(page, "GameFontNormalSmall")
     roster.count:SetJustifyH("RIGHT")
@@ -2483,7 +2433,6 @@ local function Build()
     end
 
     BuildRosterPage(pages.roster)
-    BuildInviteDialog()
     BuildRemoveDialog()
     BuildSettingsPage(pages.settings)
     BuildAuditPage(pages.audit)

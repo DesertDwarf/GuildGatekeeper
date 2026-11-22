@@ -278,9 +278,14 @@ function Secure.CreateGuildWindowButton(parent, x, y)
 end
 
 -------------------------------------------------------------------------------
--- Invite and remove. C_GuildInfo.Invite is blocked for addons ("ForceTaint"
--- popup, Ric's test 2026-11-21), so, like promote, these run Blizzard's own
--- /ginvite and /gremove from a secure macro button inside GG's dialogs.
+-- Invite and remove (Ric's tests, 2026-11-21).
+-- Remove: /gremove from a secure macro button works, like promote.
+-- Invite: blocked everywhere except Blizzard's own UI. C_GuildInfo.Invite
+-- from addon code and /ginvite from a macro button both raise "blocked"
+-- popups; only /ginvite typed by hand or Blizzard's guild window works. So
+-- GG's Invite… button opens Blizzard's guild window and presses its Invite
+-- Member button, through secure clicks, and the player types the name in
+-- Blizzard's own box.
 -------------------------------------------------------------------------------
 function Secure.CanInvite()
     return (CanGuildInvite and CanGuildInvite()) and true or false
@@ -322,6 +327,62 @@ function Secure.SetMacro(b, command, name)
     b:Disable()
     return false
 end
+
+-- Invite… : a macro button that clicks GuildMicroButton (opens the guild
+-- window, loading Blizzard_Communities if needed) and then a hidden relay
+-- whose "clickbutton" is the window's Invite Member button. The relay is
+-- pointed at that button when Blizzard_Communities loads, which happens
+-- during the first macro line, so one click is normally enough. If the
+-- window is already open, the macro skips the first line (it would close it).
+local invite, inviteRelay, communitiesHooked
+local function InviteMacro()
+    local open = CommunitiesFrame and CommunitiesFrame:IsShown()
+    if open or not GuildMicroButton then return "/click GuildGuardianInviteRelay" end
+    return "/click GuildMicroButton\n/click GuildGuardianInviteRelay"
+end
+
+local function UpdateInvite()
+    if not invite or InCombatLockdown() then return end
+    local target = CommunitiesFrame and CommunitiesFrame.InviteButton
+    if target then inviteRelay:SetAttribute("clickbutton", target) end
+    invite:SetAttribute("macrotext", InviteMacro())
+    if CommunitiesFrame and not communitiesHooked then
+        communitiesHooked = true
+        CommunitiesFrame:HookScript("OnShow", UpdateInvite)
+        CommunitiesFrame:HookScript("OnHide", UpdateInvite)
+    end
+end
+
+function Secure.CreateInviteButton(parent)
+    inviteRelay = CreateFrame("Button", "GuildGuardianInviteRelay", UIParent, "SecureActionButtonTemplate")
+    inviteRelay:SetAttribute("type", "click")
+    inviteRelay:RegisterForClicks("AnyUp")
+    inviteRelay:SetAttribute("useOnKeyDown", false)
+    inviteRelay:Hide()
+
+    invite = CreateFrame("Button", "GuildGuardianInviteButton", parent,
+        "SecureActionButtonTemplate, UIPanelButtonTemplate")
+    invite:SetSize(80, 22)
+    invite:SetText("Invite…")
+    invite:SetAttribute("type", "macro")
+    invite:RegisterForClicks("LeftButtonUp")
+    invite:SetAttribute("useOnKeyDown", false)
+    invite:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Invite to the guild", 1, 1, 1)
+        GameTooltip:AddLine("Blizzard only allows guild invites from its own window. This opens it and "
+            .. "its Invite Member box; type the name there.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    invite:SetScript("OnLeave", GameTooltip_Hide)
+    UpdateInvite()
+    return invite
+end
+
+ns.On("ADDON_LOADED", function(_, name)
+    if name == "Blizzard_Communities" then UpdateInvite() end
+end)
+ns.On("PLAYER_REGEN_ENABLED", UpdateInvite)
 
 -- Construction (called once from UI build at PLAYER_LOGIN, out of combat)
 -------------------------------------------------------------------------------
