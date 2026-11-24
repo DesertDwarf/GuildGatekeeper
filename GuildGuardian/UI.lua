@@ -841,13 +841,26 @@ local function RefreshRanks()
     if not frame then return end
     local list = ns.Ranks.List()
     local editable = ns.Ranks.CanEdit() and not ns.Ranks.busy
+    -- Only the Guild Master can change ranks; everyone else just sees them.
+    local isGM = IsInGuild() and IsGuildLeader() or false
+    ranksUI.add:SetShown(isGM)
+    ranksUI.rename:SetShown(isGM)
+    ranksUI.hint:SetShown(isGM)
+    local online = {}
+    for _, e in ipairs(ns.Roster.members) do
+        if e.online and e.rankOrder then online[e.rankOrder] = (online[e.rankOrder] or 0) + 1 end
+    end
     for i, row in ipairs(ranksUI.rows) do
         local r = list[i]
         row:SetShown(r ~= nil)
         if r then
             row.index:SetText(r.index)
             row.name:SetText(r.name)
-            row.members:SetText(r.members == 1 and "1 member" or (r.members .. " members"))
+            row.members:SetText((r.members == 1 and "1 member" or (r.members .. " members"))
+                .. ("  ·  |cff40ff40%d online|r"):format(online[r.index] or 0))
+            row.up:SetShown(isGM)
+            row.down:SetShown(isGM)
+            row.del:SetShown(isGM)
             row.up:SetEnabled(editable and r.canUp == true)
             row.down:SetEnabled(editable and r.canDown == true)
             row.del:SetEnabled(editable and r.canDelete)
@@ -894,7 +907,7 @@ local function BuildRanksPage(page)
     ranksUI.rows = {}
     for i = 1, ns.Ranks.MaxRanks() do
         local row = CreateFrame("Frame", nil, inset)
-        row:SetSize(520, 30)
+        row:SetSize(590, 30)
         row:SetPoint("TOPLEFT", 12, -8 - (i - 1) * 34)
         row.index = Label(row, "GameFontNormal")
         row.index:SetPoint("LEFT", 0, 0)
@@ -904,9 +917,9 @@ local function BuildRanksPage(page)
         row.name:SetWidth(200)
         row.members = Label(row, "GameFontDisableSmall")
         row.members:SetPoint("LEFT", 232, 0)
-        row.members:SetWidth(90)
+        row.members:SetWidth(160)
         row.up = Button(row, "Up", 50, function(b) ns.Ranks.ShiftUp(b:GetParent().rank.index) end)
-        row.up:SetPoint("LEFT", 326, 0)
+        row.up:SetPoint("LEFT", 396, 0)
         row.down = Button(row, "Down", 54, function(b) ns.Ranks.ShiftDown(b:GetParent().rank.index) end)
         row.down:SetPoint("LEFT", row.up, "RIGHT", 4, 0)
         row.del = Button(row, DELETE or "Delete", 70, function(b)
@@ -964,6 +977,7 @@ local function BuildRanksPage(page)
     hint:SetPoint("RIGHT", -14, 0)
     hint:SetWordWrap(true)
     hint:SetJustifyV("TOP")
+    ranksUI.hint = hint
 end
 
 -------------------------------------------------------------------------------
@@ -2763,6 +2777,7 @@ ns.Roster.OnChange(function()
         RefreshList()
         RefreshDetail()
         if pages.charts and pages.charts:IsShown() then UI.RefreshCharts() end
+        if pages.ranks and pages.ranks:IsShown() then RefreshRanks() end
     end
 end)
 
