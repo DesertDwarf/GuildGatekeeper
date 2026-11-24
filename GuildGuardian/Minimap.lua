@@ -26,8 +26,10 @@ end
 -------------------------------------------------------------------------------
 local SECTIONS = {
     { key = "roster",   label = "Roster" },
+    { key = "classes",  label = "Classes" },
     { key = "ranks",    label = "Ranks" },
     { key = "audit",    label = "Audit log" },
+    { key = "bank",     label = "Bank" },
     { key = "settings", label = "Settings" },
 }
 

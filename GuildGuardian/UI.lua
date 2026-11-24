@@ -955,6 +955,146 @@ local function BuildRanksPage(page)
 end
 
 -------------------------------------------------------------------------------
+-- Classes page: one bar per class, longest = most members (Stats.lua counts).
+-- Its toggles are its own, separate from the roster's.
+-------------------------------------------------------------------------------
+local classesUI = { rows = {} }
+local CLASS_ROW_HEIGHT = 26
+local CLASS_LABEL_WIDTH = 130
+local CLASS_COUNT_WIDTH = 90
+
+local function SetClassIcon(tex, classFile)
+    local atlas = "classicon-" .. classFile:lower()
+    if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) then
+        tex:SetAtlas(atlas)
+        tex:SetTexCoord(0, 1, 0, 1)
+        tex:Show()
+        return
+    end
+    local c = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[classFile]
+    if c then
+        tex:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES")
+        tex:SetTexCoord(c[1], c[2], c[3], c[4])
+        tex:Show()
+    else
+        tex:Hide()
+    end
+end
+
+local function ClassRow(i)
+    local row = classesUI.rows[i]
+    if row then return row end
+    row = CreateFrame("Frame", nil, classesUI.inset)
+    row:SetHeight(CLASS_ROW_HEIGHT)
+    row:SetPoint("TOPLEFT", 12, -12 - (i - 1) * (CLASS_ROW_HEIGHT + 4))
+    row:SetPoint("RIGHT", -12, 0)
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(20, 20)
+    row.icon:SetPoint("LEFT")
+    row.name = Label(row, "GameFontNormal")
+    row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+    row.name:SetWidth(CLASS_LABEL_WIDTH - 28)
+    row.track = row:CreateTexture(nil, "BACKGROUND")
+    row.track:SetPoint("LEFT", CLASS_LABEL_WIDTH, 0)
+    row.track:SetPoint("RIGHT", -CLASS_COUNT_WIDTH, 0)
+    row.track:SetHeight(18)
+    row.track:SetColorTexture(1, 1, 1, 0.05)
+    row.bar = row:CreateTexture(nil, "ARTWORK")
+    row.bar:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    row.bar:SetPoint("LEFT", row.track, "LEFT")
+    row.bar:SetHeight(18)
+    row.count = Label(row, "GameFontHighlight")
+    row.count:SetPoint("LEFT", row.track, "RIGHT", 10, 0)
+    classesUI.rows[i] = row
+    return row
+end
+
+function UI.RefreshClasses()
+    if not classesUI.inset then return end
+    local s = ns.db.settings
+    local list, total = ns.Stats.ClassCounts(ns.Roster.members,
+        { onlineOnly = s.classesOnlineOnly, mainsOnly = s.classesMainsOnly })
+    local max = 0
+    for _, r in ipairs(list) do if r.count > max then max = r.count end end
+    local trackWidth = classesUI.inset:GetWidth() - 24 - CLASS_LABEL_WIDTH - CLASS_COUNT_WIDTH
+    for i, r in ipairs(list) do
+        local row = ClassRow(i)
+        local color = C_ClassColor and C_ClassColor.GetClassColor(r.classFile)
+        local cr, cg, cb = 0.6, 0.6, 0.6
+        if color then cr, cg, cb = color.r, color.g, color.b end
+        SetClassIcon(row.icon, r.classFile)
+        row.name:SetText(r.className)
+        row.name:SetTextColor(cr, cg, cb)
+        row.bar:SetVertexColor(cr, cg, cb)
+        local w = max > 0 and trackWidth * r.count / max or 0
+        row.bar:SetWidth(math.max(w, 1))
+        row.bar:SetShown(r.count > 0)
+        local pct = total > 0 and math.floor(r.count * 100 / total + 0.5) or 0
+        row.count:SetText(("%d  |cffaaaaaa%d%%|r"):format(r.count, pct))
+        row:Show()
+    end
+    for i = #list + 1, #classesUI.rows do classesUI.rows[i]:Hide() end
+
+    local what = s.classesOnlineOnly and "online" or "members"
+    if s.classesMainsOnly then what = (s.classesOnlineOnly and "online mains" or "mains") end
+    classesUI.total:SetText(("%d %s"):format(total, what))
+    if s.classesMainsOnly and not UI.AnyAlts() then
+        classesUI.total:SetText(classesUI.total:GetText() .. " |cff8a8a8a(no alts linked yet)|r")
+    end
+    classesUI.empty:SetShown(#list == 0)
+end
+
+local function BuildClassesPage(page)
+    local function Toggle(anchorTo, text, settingKey, tip, xOffset)
+        local cb = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+        cb:SetSize(24, 24)
+        if anchorTo then
+            cb:SetPoint("LEFT", anchorTo, "RIGHT", 14, 0)
+        else
+            cb:SetPoint("LEFT", page, "TOPLEFT", xOffset, -44)
+        end
+        cb.Text:ClearAllPoints()
+        cb.Text:SetPoint("LEFT", cb, "RIGHT", 4, 0)
+        cb.Text:SetText(text)
+        cb:SetChecked(ns.db.settings[settingKey])
+        cb:SetScript("OnClick", function(self)
+            ns.db.settings[settingKey] = self:GetChecked()
+            UI.RefreshClasses()
+        end)
+        cb:HookScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:SetText(text, 1, 1, 1)
+            GameTooltip:AddLine(tip, nil, nil, nil, true)
+            GameTooltip:Show()
+        end)
+        cb:HookScript("OnLeave", GameTooltip_Hide)
+        Skin("Checkbox", cb)
+        return cb
+    end
+    local online = Toggle(nil, "Online only", "classesOnlineOnly",
+        "Counts only members who are online now.", 14)
+    Toggle(online.Text, "Mains only", "classesMainsOnly",
+        "Counts each player once, by their main's class. Uses the same alt links as the roster.")
+
+    classesUI.total = Label(page, "GameFontNormal")
+    classesUI.total:SetJustifyH("RIGHT")
+    classesUI.total:SetPoint("RIGHT", page, "TOPRIGHT", -16, -44)
+
+    local inset = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
+    Skin("Inset", inset)
+    inset:SetPoint("TOPLEFT", 10, -62)
+    inset:SetPoint("BOTTOMRIGHT", -10, 10)
+    inset:HookScript("OnSizeChanged", function()
+        if page:IsShown() then UI.RefreshClasses() end
+    end)
+    classesUI.inset = inset
+
+    classesUI.empty = Label(inset, "GameFontDisable", "The guild roster hasn't loaded yet.")
+    classesUI.empty:SetPoint("CENTER")
+    classesUI.empty:Hide()
+end
+
+-------------------------------------------------------------------------------
 -- Audit log page
 -------------------------------------------------------------------------------
 local auditUI = { category = "all", text = "" }
@@ -2150,6 +2290,7 @@ end)
 -- Settings) are added here plus a Build function for their page.
 local SECTIONS = {
     { key = "roster", label = "Roster" },
+    { key = "classes", label = "Classes" },
     { key = "ranks",  label = "Ranks" },
     { key = "audit",  label = "Audit log" },
     { key = "bank",   label = "Bank" },
@@ -2286,6 +2427,7 @@ local function SelectSection(key)
         ns.Audit.Request()
         UI.RefreshAudit()
     elseif key == "bank" then UI.RefreshBank()
+    elseif key == "classes" then UI.RefreshClasses()
     else RefreshList(); RefreshDetail() end
 end
 
@@ -2435,6 +2577,7 @@ local function Build()
     BuildRosterPage(pages.roster)
     BuildRemoveDialog()
     BuildSettingsPage(pages.settings)
+    BuildClassesPage(pages.classes)
     BuildAuditPage(pages.audit)
     BuildBankPage(pages.bank)
     BuildRanksPage(pages.ranks)
@@ -2446,6 +2589,7 @@ local function Build()
         RefreshList()
         RefreshDetail()
         RefreshRanks()
+        if pages.classes:IsShown() then UI.RefreshClasses() end
     end)
 
     UI.RestorePosition()
@@ -2513,6 +2657,7 @@ ns.Roster.OnChange(function()
         UI.RefreshGuildHeader()
         RefreshList()
         RefreshDetail()
+        if pages.classes and pages.classes:IsShown() then UI.RefreshClasses() end
     end
 end)
 
@@ -2551,6 +2696,7 @@ end)
 _G.BINDING_HEADER_GUILDGUARDIAN = "Guild Guardian"
 _G.BINDING_NAME_GUILDGUARDIAN_TOGGLE = "Open / close Guild Guardian"
 _G.BINDING_NAME_GUILDGUARDIAN_ROSTER = "Open / close the roster"
+_G.BINDING_NAME_GUILDGUARDIAN_CLASSES = "Open / close classes"
 _G.BINDING_NAME_GUILDGUARDIAN_RANKS = "Open / close ranks"
 _G.BINDING_NAME_GUILDGUARDIAN_AUDIT = "Open / close the audit log"
 _G.BINDING_NAME_GUILDGUARDIAN_SETTINGS = "Open / close settings"

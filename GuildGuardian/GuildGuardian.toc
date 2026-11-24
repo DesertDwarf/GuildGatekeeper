@@ -16,6 +16,7 @@ Core.lua
 AuditLog.lua
 Bank.lua
 Roster.lua
+Stats.lua
 Alts.lua
 Declared.lua
 Comms.lua

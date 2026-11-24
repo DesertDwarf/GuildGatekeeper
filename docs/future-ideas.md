@@ -53,6 +53,12 @@ G. **Text size separate from window size** (kayDANGER). 0.3.0-alpha.2 adds a
    Window size setting that scales everything; a font-only option would need
    GG's own font objects.
 
+H. **[Built 2026-11-24, needs in-game test]** **Classes chart** (Ric): a
+   Classes page with one class-colored bar per class, count and percent,
+   live with the roster; Online only and Mains only toggles of its own.
+   Possible next steps: click a bar to see those members on the roster;
+   a max-level-only toggle; the same chart for specs or professions.
+
 ## From Guild Manager (Ric's favorite addon; `GuildManager-0.9.1.zip`)
 
 Ideas only; GG builds its own versions. Its raid log, attendance and soft
