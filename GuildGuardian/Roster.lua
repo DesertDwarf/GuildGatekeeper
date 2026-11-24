@@ -109,7 +109,7 @@ end
 
 function Roster.UpdateSearchText(e)
     e.search = table.concat({ e.name, e.rankName, e.zone, e.note, e.officerNote,
-        e.professions, e.className or "", e.mainName or "" }, "\n"):lower()
+        e.professions, e.className or "", e.mainName or "", e.specName or "" }, "\n"):lower()
 end
 
 -- Keeps a just-confirmed rank change visible until the server roster shows it,
@@ -173,6 +173,7 @@ function Roster.Scan()
     if ns.Comms then ns.Comms.Annotate(members) end
     if ns.Inspect then ns.Inspect.Annotate(members) end
     if ns.Declared then ns.Declared.Annotate(members) end
+    for _, e in ipairs(members) do Roster.UpdateSearchText(e) end   -- spec arrives in Annotate
     table.sort(members, SortEntries)
     Roster.members, Roster.byGUID = members, byGUID
     Roster.numRanks = GuildControlGetNumRanks() or 0
@@ -234,6 +235,7 @@ function Roster.Reannotate()
     if ns.Comms then ns.Comms.Annotate(Roster.members) end
     if ns.Inspect then ns.Inspect.Annotate(Roster.members) end
     if ns.Declared then ns.Declared.Annotate(Roster.members) end
+    for _, e in ipairs(Roster.members) do Roster.UpdateSearchText(e) end
     Notify()
 end
 
@@ -287,6 +289,7 @@ function Roster.Filter(filters)
             and (not filters.ranks or filters.ranks[e.rankOrder or -1])
             and (not filters.classes or filters.classes[e.classFile or ""])
             and (not filters.ggOnly or e.ggVersion ~= nil)
+            and (not filters.minLevel or (type(e.level) == "number" and e.level >= filters.minLevel))
             and (text == "" or e.search:find(text, 1, true))
     end
 

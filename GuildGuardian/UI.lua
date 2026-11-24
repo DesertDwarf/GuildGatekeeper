@@ -354,7 +354,7 @@ local function RefreshList()
     if not frame then return end
     filters.onlineOnly = ns.db.settings.onlineOnly
     filters.mainsOnly = ns.db.settings.mainsOnly
-    filters.ranks, filters.classes, filters.ggOnly = UI.ActiveFilterSets()
+    filters.ranks, filters.classes, filters.ggOnly, filters.minLevel = UI.ActiveFilterSets()
     local sort = ns.db.settings.sort
     filters.sortKey = sort and sort.key or nil
     filters.sortAscending = sort and sort.ascending or false
@@ -444,7 +444,8 @@ end
 
 function UI.ActiveFilterSets()
     local f = FilterStore()
-    return next(f.ranks) and f.ranks or nil, next(f.classes) and f.classes or nil, f.ggOnly == true
+    return next(f.ranks) and f.ranks or nil, next(f.classes) and f.classes or nil, f.ggOnly == true,
+        f.maxLevel and ns.Stats.TopLevel(ns.Roster.members) or nil
 end
 
 local function FilterCount()
@@ -452,6 +453,7 @@ local function FilterCount()
     for _ in pairs(f.ranks) do n = n + 1 end
     for _ in pairs(f.classes) do n = n + 1 end
     if f.ggOnly then n = n + 1 end
+    if f.maxLevel then n = n + 1 end
     return n
 end
 
@@ -473,9 +475,11 @@ local function OpenFilterMenu(owner)
         end
     end
     -- Counts per rank and class over the whole roster.
-    local rankCount, classCount, classNames, ggCount = {}, {}, {}, 0
+    local rankCount, classCount, classNames, ggCount, topCount = {}, {}, {}, 0, 0
+    local top = ns.Stats.TopLevel(ns.Roster.members)
     for _, e in ipairs(ns.Roster.members) do
         if e.ggVersion then ggCount = ggCount + 1 end
+        if top and e.level == top then topCount = topCount + 1 end
         if e.rankOrder then rankCount[e.rankOrder] = (rankCount[e.rankOrder] or 0) + 1 end
         if e.classFile then
             classCount[e.classFile] = (classCount[e.classFile] or 0) + 1
@@ -486,6 +490,13 @@ local function OpenFilterMenu(owner)
         root:CreateCheckbox(("Runs Guild Guardian (%d)"):format(ggCount),
             function() return f.ggOnly == true end, function()
                 f.ggOnly = not f.ggOnly or nil
+                UpdateFilterButton()
+                RefreshList()
+                return keepOpen
+            end)
+        root:CreateCheckbox(("Max level only: %s (%d)"):format(top or "?", topCount),
+            function() return f.maxLevel == true end, function()
+                f.maxLevel = not f.maxLevel or nil
                 UpdateFilterButton()
                 RefreshList()
                 return keepOpen
@@ -511,6 +522,7 @@ local function OpenFilterMenu(owner)
             wipe(f.ranks)
             wipe(f.classes)
             f.ggOnly = nil
+            f.maxLevel = nil
             UpdateFilterButton()
             RefreshList()
         end)
@@ -955,15 +967,21 @@ local function BuildRanksPage(page)
 end
 
 -------------------------------------------------------------------------------
--- Classes page: one bar per class, longest = most members (Stats.lua counts).
--- Its toggles are its own, separate from the roster's.
+-- Charts page: one bar per class, spec, or profession; the longest bar is
+-- the most members (Stats.lua counts). Its toggles are its own, separate
+-- from the roster's. Clicking a bar shows those members on the roster.
 -------------------------------------------------------------------------------
-local classesUI = { rows = {} }
-local CLASS_ROW_HEIGHT = 26
-local CLASS_LABEL_WIDTH = 130
-local CLASS_COUNT_WIDTH = 90
+local chartsUI = {}
+local CHART_ROW_HEIGHT = 28
+local CHART_LABEL_WIDTH = 170
+local CHART_COUNT_WIDTH = 90
+local PROFESSION_COLOR = { 0.9, 0.75, 0.3 }
 
 local function SetClassIcon(tex, classFile)
+    if not classFile then
+        tex:Hide()
+        return
+    end
     local atlas = "classicon-" .. classFile:lower()
     if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) then
         tex:SetAtlas(atlas)
@@ -981,85 +999,157 @@ local function SetClassIcon(tex, classFile)
     end
 end
 
-local function ClassRow(i)
-    local row = classesUI.rows[i]
-    if row then return row end
-    row = CreateFrame("Frame", nil, classesUI.inset)
-    row:SetHeight(CLASS_ROW_HEIGHT)
-    row:SetPoint("TOPLEFT", 12, -12 - (i - 1) * (CLASS_ROW_HEIGHT + 4))
-    row:SetPoint("RIGHT", -12, 0)
-    row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(20, 20)
-    row.icon:SetPoint("LEFT")
-    row.name = Label(row, "GameFontNormal")
-    row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
-    row.name:SetWidth(CLASS_LABEL_WIDTH - 28)
-    row.track = row:CreateTexture(nil, "BACKGROUND")
-    row.track:SetPoint("LEFT", CLASS_LABEL_WIDTH, 0)
-    row.track:SetPoint("RIGHT", -CLASS_COUNT_WIDTH, 0)
-    row.track:SetHeight(18)
-    row.track:SetColorTexture(1, 1, 1, 0.05)
-    row.bar = row:CreateTexture(nil, "ARTWORK")
-    row.bar:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
-    row.bar:SetPoint("LEFT", row.track, "LEFT")
-    row.bar:SetHeight(18)
-    row.count = Label(row, "GameFontHighlight")
-    row.count:SetPoint("LEFT", row.track, "RIGHT", 10, 0)
-    classesUI.rows[i] = row
-    return row
+local function ChartOptions()
+    local s = ns.db.settings
+    return {
+        onlineOnly = s.chartOnlineOnly,
+        mainsOnly = s.chartMainsOnly,
+        minLevel = s.chartMaxLevel and ns.Stats.TopLevel(ns.Roster.members) or nil,
+    }
 end
 
-function UI.RefreshClasses()
-    if not classesUI.inset then return end
+-- Opens the roster showing the members behind one bar: the chart's toggles
+-- become the roster's, and the roster's other filters are cleared.
+function UI.ShowOnRoster(row)
+    local f = FilterStore()
     local s = ns.db.settings
-    local list, total = ns.Stats.ClassCounts(ns.Roster.members,
-        { onlineOnly = s.classesOnlineOnly, mainsOnly = s.classesMainsOnly })
+    wipe(f.ranks)
+    wipe(f.classes)
+    f.ggOnly = nil
+    f.maxLevel = s.chartMaxLevel or nil
+    if row.classFile then f.classes[row.classFile] = true end
+    s.onlineOnly = s.chartOnlineOnly or false
+    s.mainsOnly = s.chartMainsOnly or false
+    if roster.onlineCB then roster.onlineCB:SetChecked(s.onlineOnly) end
+    if roster.mainsCB then roster.mainsCB:SetChecked(s.mainsOnly) end
+    UpdateFilterButton()
+    UI.Show("roster")
+    roster.search:SetText(row.search or "")   -- refreshes the list
+    RefreshList()
+end
+
+local function LayoutChartBar(row)
+    local d = row.data
+    if not d then return end
+    local track = row:GetWidth() - CHART_LABEL_WIDTH - CHART_COUNT_WIDTH
+    local w = chartsUI.max > 0 and track * d.count / chartsUI.max or 0
+    row.bar:SetWidth(math.max(w, 1))
+    row.bar:SetShown(d.count > 0)
+end
+
+local function InitChartRow(row, d)
+    if not row.bar then
+        row.icon = row:CreateTexture(nil, "ARTWORK")
+        row.icon:SetSize(20, 20)
+        row.icon:SetPoint("LEFT", 6, 0)
+        row.name = Label(row, "GameFontNormal")
+        row.name:SetPoint("LEFT", 34, 0)
+        row.name:SetWidth(CHART_LABEL_WIDTH - 40)
+        row.track = row:CreateTexture(nil, "BACKGROUND")
+        row.track:SetPoint("LEFT", CHART_LABEL_WIDTH, 0)
+        row.track:SetPoint("RIGHT", -CHART_COUNT_WIDTH, 0)
+        row.track:SetHeight(18)
+        row.track:SetColorTexture(1, 1, 1, 0.05)
+        row.bar = row:CreateTexture(nil, "ARTWORK")
+        row.bar:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+        row.bar:SetPoint("LEFT", row.track, "LEFT")
+        row.bar:SetHeight(18)
+        row.count = Label(row, "GameFontHighlight")
+        row.count:SetPoint("LEFT", row.track, "RIGHT", 10, 0)
+        local hl = row:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.06)
+        row:SetScript("OnSizeChanged", LayoutChartBar)
+        row:SetScript("OnClick", function(self) if self.data then UI.ShowOnRoster(self.data) end end)
+        row:SetScript("OnEnter", function(self)
+            local data = self.data
+            if not data then return end
+            GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+            GameTooltip:SetText(data.label, 1, 1, 1)
+            local base = chartsUI.mode == "profession" and "of members with a known profession"
+                or chartsUI.mode == "spec" and "of members with a known spec" or "of members counted"
+            GameTooltip:AddLine(("%d · %d%% %s"):format(data.count, math.floor(data.share * 100 + 0.5), base),
+                nil, nil, nil, true)
+            GameTooltip:AddLine("Click to see them on the roster.", 0.7, 0.7, 0.7, true)
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", GameTooltip_Hide)
+    end
+    row.data = d
+    local cr, cg, cb = PROFESSION_COLOR[1], PROFESSION_COLOR[2], PROFESSION_COLOR[3]
+    local color = d.classFile and C_ClassColor and C_ClassColor.GetClassColor(d.classFile)
+    if color then cr, cg, cb = color.r, color.g, color.b end
+    SetClassIcon(row.icon, d.classFile)
+    row.name:SetText(d.label)
+    row.name:SetTextColor(cr, cg, cb)
+    row.bar:SetVertexColor(cr, cg, cb)
+    row.count:SetText(("%d  |cffaaaaaa%d%%|r"):format(d.count, math.floor(d.share * 100 + 0.5)))
+    LayoutChartBar(row)
+end
+
+function UI.RefreshCharts()
+    if not chartsUI.box then return end
+    local s = ns.db.settings
+    local mode = s.chartMode or "class"
+    chartsUI.mode = mode
+    chartsUI.modeDD:GenerateMenu()
+    local top = ns.Stats.TopLevel(ns.Roster.members)
+    chartsUI.maxCB.Text:SetText(top and ("Max level (%d)"):format(top) or "Max level")
+
+    local list, total, known = ns.Stats.Counts(ns.Roster.members, mode, ChartOptions())
     local max = 0
     for _, r in ipairs(list) do if r.count > max then max = r.count end end
-    local trackWidth = classesUI.inset:GetWidth() - 24 - CLASS_LABEL_WIDTH - CLASS_COUNT_WIDTH
-    for i, r in ipairs(list) do
-        local row = ClassRow(i)
-        local color = C_ClassColor and C_ClassColor.GetClassColor(r.classFile)
-        local cr, cg, cb = 0.6, 0.6, 0.6
-        if color then cr, cg, cb = color.r, color.g, color.b end
-        SetClassIcon(row.icon, r.classFile)
-        row.name:SetText(r.className)
-        row.name:SetTextColor(cr, cg, cb)
-        row.bar:SetVertexColor(cr, cg, cb)
-        local w = max > 0 and trackWidth * r.count / max or 0
-        row.bar:SetWidth(math.max(w, 1))
-        row.bar:SetShown(r.count > 0)
-        local pct = total > 0 and math.floor(r.count * 100 / total + 0.5) or 0
-        row.count:SetText(("%d  |cffaaaaaa%d%%|r"):format(r.count, pct))
-        row:Show()
-    end
-    for i = #list + 1, #classesUI.rows do classesUI.rows[i]:Hide() end
+    chartsUI.max = max
+    chartsUI.box:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
 
-    local what = s.classesOnlineOnly and "online" or "members"
-    if s.classesMainsOnly then what = (s.classesOnlineOnly and "online mains" or "mains") end
-    classesUI.total:SetText(("%d %s"):format(total, what))
-    if s.classesMainsOnly and not UI.AnyAlts() then
-        classesUI.total:SetText(classesUI.total:GetText() .. " |cff8a8a8a(no alts linked yet)|r")
+    local what = s.chartOnlineOnly and "online" or "members"
+    if s.chartMainsOnly then what = s.chartOnlineOnly and "online mains" or "mains" end
+    local text = ("%d %s"):format(total, what)
+    if mode == "spec" then text = text .. (" · spec known for %d"):format(known)
+    elseif mode == "profession" then text = text .. (" · %d with professions"):format(known) end
+    if s.chartMainsOnly and not UI.AnyAlts() then text = text .. " |cff8a8a8a(no alts linked yet)|r" end
+    chartsUI.total:SetText(text)
+
+    local empty
+    if #ns.Roster.members == 0 then
+        empty = "The guild roster hasn't loaded yet."
+    elseif mode == "spec" and #list == 0 then
+        empty = "No specs known yet. Specs come from guildmates who run Guild Guardian and share, "
+            .. "and from inspecting guildmates you target or group with."
+    elseif #list == 0 then
+        empty = "Nothing to show."
     end
-    classesUI.empty:SetShown(#list == 0)
+    chartsUI.empty:SetText(empty or "")
+    chartsUI.empty:SetShown(empty ~= nil)
 end
 
-local function BuildClassesPage(page)
-    local function Toggle(anchorTo, text, settingKey, tip, xOffset)
+local function BuildChartsPage(page)
+    local modeDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    modeDD:SetWidth(130)
+    modeDD:SetPoint("LEFT", page, "TOPLEFT", 18, -44)
+    modeDD:SetupMenu(function(_, root)
+        for _, m in ipairs(ns.Stats.MODES) do
+            root:CreateRadio(m.label, function(key) return (ns.db.settings.chartMode or "class") == key end,
+                function(key)
+                    ns.db.settings.chartMode = key
+                    UI.RefreshCharts()
+                end, m.key)
+        end
+    end)
+    Skin("Dropdown", modeDD)
+    chartsUI.modeDD = modeDD
+
+    local function Toggle(anchorTo, text, settingKey, tip)
         local cb = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
         cb:SetSize(24, 24)
-        if anchorTo then
-            cb:SetPoint("LEFT", anchorTo, "RIGHT", 14, 0)
-        else
-            cb:SetPoint("LEFT", page, "TOPLEFT", xOffset, -44)
-        end
+        cb:SetPoint("LEFT", anchorTo, "RIGHT", 14, 0)
         cb.Text:ClearAllPoints()
         cb.Text:SetPoint("LEFT", cb, "RIGHT", 4, 0)
         cb.Text:SetText(text)
         cb:SetChecked(ns.db.settings[settingKey])
         cb:SetScript("OnClick", function(self)
             ns.db.settings[settingKey] = self:GetChecked()
-            UI.RefreshClasses()
+            UI.RefreshCharts()
         end)
         cb:HookScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -1071,27 +1161,41 @@ local function BuildClassesPage(page)
         Skin("Checkbox", cb)
         return cb
     end
-    local online = Toggle(nil, "Online only", "classesOnlineOnly",
-        "Counts only members who are online now.", 14)
-    Toggle(online.Text, "Mains only", "classesMainsOnly",
-        "Counts each player once, by their main's class. Uses the same alt links as the roster.")
+    local online = Toggle(modeDD, "Online only", "chartOnlineOnly",
+        "Counts only members who are online now.")
+    local mains = Toggle(online.Text, "Mains only", "chartMainsOnly",
+        "Counts each player once, by their main. Uses the same alt links as the roster.")
+    chartsUI.maxCB = Toggle(mains.Text, "Max level", "chartMaxLevel",
+        "Counts only members at the highest level anyone in the guild has reached.")
 
-    classesUI.total = Label(page, "GameFontNormal")
-    classesUI.total:SetJustifyH("RIGHT")
-    classesUI.total:SetPoint("RIGHT", page, "TOPRIGHT", -16, -44)
+    chartsUI.total = Label(page, "GameFontNormal")
+    chartsUI.total:SetJustifyH("RIGHT")
+    chartsUI.total:SetPoint("RIGHT", page, "TOPRIGHT", -16, -44)
 
     local inset = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
     Skin("Inset", inset)
     inset:SetPoint("TOPLEFT", 10, -62)
     inset:SetPoint("BOTTOMRIGHT", -10, 10)
-    inset:HookScript("OnSizeChanged", function()
-        if page:IsShown() then UI.RefreshClasses() end
-    end)
-    classesUI.inset = inset
 
-    classesUI.empty = Label(inset, "GameFontDisable", "The guild roster hasn't loaded yet.")
-    classesUI.empty:SetPoint("CENTER")
-    classesUI.empty:Hide()
+    local box = CreateFrame("Frame", nil, inset, "WowScrollBoxList")
+    box:SetPoint("TOPLEFT", 6, -8)
+    box:SetPoint("BOTTOMRIGHT", -22, 6)
+    local bar = CreateFrame("EventFrame", nil, inset, "MinimalScrollBar")
+    bar:SetPoint("TOPLEFT", box, "TOPRIGHT", 6, 0)
+    bar:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", 6, 0)
+    local view = CreateScrollBoxListLinearView()
+    view:SetElementExtent(CHART_ROW_HEIGHT)
+    view:SetElementInitializer("Button", InitChartRow)
+    ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, view)
+    Skin("ScrollBar", bar)
+    chartsUI.box = box
+
+    chartsUI.empty = Label(inset, "GameFontDisable")
+    chartsUI.empty:SetPoint("LEFT", 40, 0)
+    chartsUI.empty:SetPoint("RIGHT", -40, 0)
+    chartsUI.empty:SetJustifyH("CENTER")
+    chartsUI.empty:SetWordWrap(true)
+    chartsUI.empty:Hide()
 end
 
 -------------------------------------------------------------------------------
@@ -1972,6 +2076,7 @@ local function BuildRosterPage(page)
     end
     local online = Toggle(search, "Online only", "onlineOnly")
     local mains = Toggle(online.Text, "Mains only", "mainsOnly")
+    roster.onlineCB, roster.mainsCB = online, mains
     local function Explain(cb, title, text)
         cb:HookScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -1994,7 +2099,7 @@ local function BuildRosterPage(page)
     roster.filterButton:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText("Filter", 1, 1, 1)
-        GameTooltip:AddLine("Members running Guild Guardian, and any number of ranks and classes. Nothing picked shows everyone.", nil, nil, nil, true)
+        GameTooltip:AddLine("Members running Guild Guardian, members at max level (the highest level anyone in the guild has reached), and any number of ranks and classes. Nothing picked shows everyone.", nil, nil, nil, true)
         GameTooltip:Show()
     end)
     roster.filterButton:HookScript("OnLeave", GameTooltip_Hide)
@@ -2290,7 +2395,7 @@ end)
 -- Settings) are added here plus a Build function for their page.
 local SECTIONS = {
     { key = "roster", label = "Roster" },
-    { key = "classes", label = "Classes" },
+    { key = "charts", label = "Charts" },
     { key = "ranks",  label = "Ranks" },
     { key = "audit",  label = "Audit log" },
     { key = "bank",   label = "Bank" },
@@ -2427,7 +2532,7 @@ local function SelectSection(key)
         ns.Audit.Request()
         UI.RefreshAudit()
     elseif key == "bank" then UI.RefreshBank()
-    elseif key == "classes" then UI.RefreshClasses()
+    elseif key == "charts" then UI.RefreshCharts()
     else RefreshList(); RefreshDetail() end
 end
 
@@ -2577,7 +2682,7 @@ local function Build()
     BuildRosterPage(pages.roster)
     BuildRemoveDialog()
     BuildSettingsPage(pages.settings)
-    BuildClassesPage(pages.classes)
+    BuildChartsPage(pages.charts)
     BuildAuditPage(pages.audit)
     BuildBankPage(pages.bank)
     BuildRanksPage(pages.ranks)
@@ -2589,7 +2694,7 @@ local function Build()
         RefreshList()
         RefreshDetail()
         RefreshRanks()
-        if pages.classes:IsShown() then UI.RefreshClasses() end
+        if pages.charts:IsShown() then UI.RefreshCharts() end
     end)
 
     UI.RestorePosition()
@@ -2657,7 +2762,7 @@ ns.Roster.OnChange(function()
         UI.RefreshGuildHeader()
         RefreshList()
         RefreshDetail()
-        if pages.classes and pages.classes:IsShown() then UI.RefreshClasses() end
+        if pages.charts and pages.charts:IsShown() then UI.RefreshCharts() end
     end
 end)
 
@@ -2696,7 +2801,7 @@ end)
 _G.BINDING_HEADER_GUILDGUARDIAN = "Guild Guardian"
 _G.BINDING_NAME_GUILDGUARDIAN_TOGGLE = "Open / close Guild Guardian"
 _G.BINDING_NAME_GUILDGUARDIAN_ROSTER = "Open / close the roster"
-_G.BINDING_NAME_GUILDGUARDIAN_CLASSES = "Open / close classes"
+_G.BINDING_NAME_GUILDGUARDIAN_CHARTS = "Open / close charts"
 _G.BINDING_NAME_GUILDGUARDIAN_RANKS = "Open / close ranks"
 _G.BINDING_NAME_GUILDGUARDIAN_AUDIT = "Open / close the audit log"
 _G.BINDING_NAME_GUILDGUARDIAN_SETTINGS = "Open / close settings"

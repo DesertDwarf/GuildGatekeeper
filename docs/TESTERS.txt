@@ -63,8 +63,9 @@ WHAT TO TRY
   own Invite Member box; type the name there.
 - Remove... (in a member's details, needs guild permission) asks you to
   confirm first. Again, only on someone who has agreed to help!
-- Classes: a chart of how many members play each class, with "Online
-  only" and "Mains only" toggles.
+- Charts: how many members play each class, spec, or profession, with
+  "Online only", "Mains only", and "Max level" toggles. Click a bar to
+  see those members on the roster.
 - Audit log: joins, leaves, promotions, demotions, and alt link changes,
   kept even after Blizzard's own guild log forgets them.
 - Bank: visit the guild bank once, then open the Bank section anywhere:

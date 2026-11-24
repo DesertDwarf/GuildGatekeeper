@@ -53,11 +53,13 @@ G. **Text size separate from window size** (kayDANGER). 0.3.0-alpha.2 adds a
    Window size setting that scales everything; a font-only option would need
    GG's own font objects.
 
-H. **[Built 2026-11-24, needs in-game test]** **Classes chart** (Ric): a
-   Classes page with one class-colored bar per class, count and percent,
-   live with the roster; Online only and Mains only toggles of its own.
-   Possible next steps: click a bar to see those members on the roster;
-   a max-level-only toggle; the same chart for specs or professions.
+H. **[Built 2026-11-24, needs in-game test]** **Charts page** (Ric): one
+   bar per class, spec, or profession (Show dropdown), count and percent,
+   live with the roster; its own Online only, Mains only, and Max level
+   toggles (max level = highest level anyone in the guild has reached).
+   Clicking a bar opens the roster with the same members (class filter,
+   search for spec/profession, the chart's toggles; the roster's Filter
+   menu gained "Max level only" for this).
 
 ## From Guild Manager (Ric's favorite addon; `GuildManager-0.9.1.zip`)
 
