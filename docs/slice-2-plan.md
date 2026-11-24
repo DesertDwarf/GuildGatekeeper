@@ -127,6 +127,8 @@ Untested in-game: whisper targets with two-word names; behavior in instances (T1
 
 ### Next (2026-11-16)
 - 2026-11-18: **0.3.0-alpha.2** (secret-GUID fix + kayDANGER's feedback, checked by Ric) going to testers (`.release/GuildGuardian-0.3.0-alpha.2.zip`) to verify GG-to-GG sync: GG column, shared spec/item level/professions, alt-link sync, declared mains, party auto-inspect. Work through their results first.
+- 2026-11-21 to 11-24: **0.3.0-alpha.3** (not zipped yet): version label, Invite… (secure clicks on Blizzard's Invite Member button; `/ginvite` from a macro and `C_GuildInfo.Invite` are both blocked), Remove… (secure `/gremove`), Charts page (classes/specs/professions, max level, click a bar for the roster), Ranks page online counts and GM-only edit buttons. **Verified in-game by Ric 2026-11-24:** all of these (retail and Forever charts, both themes; Invite with the guild window closed and open; Remove hidden at low rank), plus retail party auto-inspect (~2 s after grouping) and declared mains with two characters (including Mains only). Sol (retail) offered to test GG-to-GG.
+- Still to check on Forever: minimap button and the grayed EUI option.
 - Then pick from **`docs/future-ideas.md`** (11 parked ideas).
 
 ### Later
