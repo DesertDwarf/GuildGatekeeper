@@ -1,4 +1,4 @@
-Guild Guardian - alpha test build 0.3.0-alpha.2
+Guild Guardian - alpha test build 0.3.0-alpha.3
 =============================================
 
 Thanks for helping test! This build works in WoW: Forever and in retail.
@@ -59,6 +59,12 @@ WHAT TO TRY
   Master picks which ranks may link on the Ranks page.
 - Promote / Demote (needs guild permission): one click moves a member one
   rank. Please only try it on someone who has agreed to help!
+- Invite... (on the roster, needs guild permission) opens Blizzard's
+  own Invite Member box; type the name there.
+- Remove... (in a member's details, needs guild permission) asks you to
+  confirm first. Again, only on someone who has agreed to help!
+- Classes: a chart of how many members play each class, with "Online
+  only" and "Mains only" toggles.
 - Audit log: joins, leaves, promotions, demotions, and alt link changes,
   kept even after Blizzard's own guild log forgets them.
 - Bank: visit the guild bank once, then open the Bank section anywhere:
@@ -71,5 +77,7 @@ KNOWN LIMITS IN THIS BUILD
 - Notes can't be edited inside Guild Guardian (Blizzard blocks it);
   "Edit notes..." opens Blizzard's guild window instead.
 - Renaming ranks opens Blizzard's own rank panel.
+- Invites go through Blizzard's own box (Blizzard blocks addons from
+  inviting directly).
 - The bank copy is only as fresh as your last bank visit, and isn't
   shared between testers yet.
