@@ -130,7 +130,7 @@ Untested in-game: whisper targets with two-word names; behavior in instances (T1
 - 2026-11-21 to 11-24: **0.3.0-alpha.3** (not zipped yet): version label, Invite… (secure clicks on Blizzard's Invite Member button; `/ginvite` from a macro and `C_GuildInfo.Invite` are both blocked), Remove… (secure `/gremove`), Charts page (classes/specs/professions, max level, click a bar for the roster), Ranks page online counts and GM-only edit buttons. **Verified in-game by Ric 2026-11-24:** all of these (retail and Forever charts, both themes; Invite with the guild window closed and open; Remove hidden at low rank), plus retail party auto-inspect (~2 s after grouping) and declared mains with two characters (including Mains only). Sol (retail) offered to test GG-to-GG.
 - kayDANGER (retail, alpha.2) reported 2026-11-22: no errors or problems since that update.
 - 2026-11-24: `.release/GuildGuardian-0.3.0-alpha.3.zip` built for private distribution (Sol and others).
-- Still to check on Forever: minimap button and the grayed EUI option.
+- Forever verified by Ric 2026-11-24: minimap button (show, left/right click, drag) and the grayed EUI option. Version label moved to two lines (clipped in Blizzard's font; fix is after the alpha.3 zip).
 - Then pick from **`docs/future-ideas.md`** (11 parked ideas).
 
 ### Later
