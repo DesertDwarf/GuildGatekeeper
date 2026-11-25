@@ -2600,8 +2600,11 @@ local function BuildSidebar()
 
     -- Version, quietly at the bottom (testers can quote it in reports).
     local version = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    version:SetPoint("BOTTOM", f, "BOTTOM", 0, 8)
-    version:SetText("Guild Guardian " .. (ns.version or "?"))
+    -- Two lines: on one, Blizzard's wider font overflows the sidebar.
+    version:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 4, 8)
+    version:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -4, 8)
+    version:SetJustifyH("CENTER")
+    version:SetText("Guild Guardian|n" .. (ns.version or "?"))
     nav.version = version
 end
 
