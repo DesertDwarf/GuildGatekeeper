@@ -79,4 +79,33 @@ check("alt's profession kept at 0", byKey(list).Mining.count == 0)
 list, total = Stats.Counts({})
 check("empty guild", #list == 0 and total == 0)
 
+-- Inactivity report
+local H = 24
+local roster = {
+    { guid = "M1", name = "Main", rankOrder = 5, hoursOffline = 40 * H },
+    { guid = "A1", name = "Alt", rankOrder = 5, hoursOffline = 10 * H, mainGUID = "M1" },   -- seen 10 days ago
+    { guid = "M2", name = "Gone", rankOrder = 5, hoursOffline = 90 * H },
+    { guid = "A2", name = "GoneAlt", rankOrder = 6, hoursOffline = 60 * H, declaredMain = "M2" },
+    { guid = "M3", name = "Officer", rankOrder = 2, hoursOffline = 45 * H },
+    { guid = "M4", name = "Here", rankOrder = 5, online = true, hoursOffline = 99 * H },
+    { guid = "A5", name = "Orphan", rankOrder = 5, hoursOffline = 31 * H, mainGUID = "LEFT" },   -- main left the guild
+}
+local idx = {}
+for _, e in ipairs(roster) do idx[e.guid] = e end
+local groups = Stats.Inactive(roster, idx, 30)
+check("inactive players", #groups == 3)
+check("longest first", groups[1].main.guid == "M2" and groups[1].hours == 60 * H)
+check("declared alt grouped", #groups[1].alts == 1 and groups[1].alts[1].guid == "A2")
+check("active alt keeps main off the list", (function()
+    for _, g in ipairs(groups) do if g.main.guid == "M1" then return false end end
+    return true end)())
+check("online never inactive", (function()
+    for _, g in ipairs(groups) do if g.main.guid == "M4" then return false end end
+    return true end)())
+check("orphan alt stands alone", groups[3].main.guid == "A5" and #groups[3].alts == 0)
+check("rank filter uses main's rank", #Stats.Inactive(roster, idx, 30, 2) == 1)
+check("alt's rank doesn't count", #Stats.Inactive(roster, idx, 30, 6) == 0)
+check("shorter threshold", #Stats.Inactive(roster, idx, 7) == 4)
+check("empty", #Stats.Inactive(nil, nil, 30) == 0)
+
 print(("all %d checks passed"):format(pass))

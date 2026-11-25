@@ -4,7 +4,7 @@
 ## Author: Ric Fischer
 ## Category: Guild
 ## IconTexture: Interface\Icons\INV_Shirt_GuildTabard_01
-## Version: 0.3.0-alpha.3
+## Version: 0.3.0-alpha.4
 ## SavedVariables: GuildGuardianDB
 ## SavedVariablesPerCharacter: GuildGuardianCharDB
 ## OptionalDeps: EllesmereUI
@@ -21,6 +21,7 @@ Alts.lua
 Declared.lua
 Comms.lua
 Inspect.lua
+Tooltips.lua
 Ranks.lua
 Secure.lua
 Widgets.lua

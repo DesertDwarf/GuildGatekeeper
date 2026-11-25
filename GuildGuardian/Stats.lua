@@ -94,3 +94,47 @@ function Stats.Counts(members, mode, opts)
     end)
     return list, total, known
 end
+
+-------------------------------------------------------------------------------
+-- Inactivity report
+-------------------------------------------------------------------------------
+-- Players (a main with its alts, or a lone character) whose characters have
+-- all been offline at least `days` days. Alts are grouped by officer links,
+-- then by declared mains. `rankOrder` (optional) keeps only players whose
+-- main has that rank.
+-- Returns groups sorted by time offline (longest first):
+--   { main = entry, alts = { entries }, hours = hours offline of the
+--     player's most recently seen character }
+function Stats.Inactive(members, byGUID, days, rankOrder)
+    byGUID = byGUID or {}
+    local groups, order = {}, {}
+    local function Root(e)
+        if e.mainGUID and byGUID[e.mainGUID] then return e.mainGUID end
+        if e.declaredMain and byGUID[e.declaredMain] then return e.declaredMain end
+        return e.guid
+    end
+    for _, e in ipairs(members or {}) do
+        local root = Root(e)
+        local g = groups[root]
+        if not g then
+            g = { main = byGUID[root] or e, alts = {}, hours = math.huge }
+            groups[root] = g
+            order[#order + 1] = g
+        end
+        if e ~= g.main then g.alts[#g.alts + 1] = e end
+        local h = e.online and 0 or (e.hoursOffline or 0)
+        if h < g.hours then g.hours = h end
+    end
+    local out, limit = {}, (days or 0) * 24
+    for _, g in ipairs(order) do
+        if g.hours >= limit and (not rankOrder or g.main.rankOrder == rankOrder) then
+            table.sort(g.alts, function(a, b) return (a.name or "") < (b.name or "") end)
+            out[#out + 1] = g
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.hours ~= b.hours then return a.hours > b.hours end
+        return (a.main.name or "") < (b.main.name or "")
+    end)
+    return out
+end

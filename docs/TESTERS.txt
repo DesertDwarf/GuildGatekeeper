@@ -1,4 +1,4 @@
-Guild Guardian - alpha test build 0.3.0-alpha.3
+Guild Guardian - alpha test build 0.3.0-alpha.4
 =============================================
 
 Thanks for helping test! This build works in WoW: Forever and in retail.
@@ -66,6 +66,14 @@ WHAT TO TRY
 - Charts: how many members play each class, spec, or profession, with
   "Online only", "Mains only", and "Max level" toggles. Click a bar to
   see those members on the roster.
+- Inactive: players whose characters have all been away at least 14, 30,
+  60, 90, or 180 days, alts listed under their main. Remove... is there
+  too (needs guild permission).
+- Tooltips: hover a guildmate's character in the world to see their rank,
+  main or alt, and spec and item level when known. Settings can turn this
+  off.
+- Getting started: a checklist page that opens the first time you open
+  Guild Guardian (it's in the sidebar afterwards).
 - Audit log: joins, leaves, promotions, demotions, and alt link changes,
   kept even after Blizzard's own guild log forgets them.
 - Bank: visit the guild bank once, then open the Bank section anywhere:

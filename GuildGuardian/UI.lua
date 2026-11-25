@@ -1680,6 +1680,7 @@ function UI.RefreshSettings()
     settingsUI.scaleDD:GenerateMenu()
     settingsUI.mainDD:GenerateMenu()
     if ns.Minimap then settingsUI.minimap:SetChecked(ns.Minimap.IsShown()) end
+    settingsUI.tooltips:SetChecked(ns.Tooltips.IsEnabled())
     local hasEUI = (EllesmereUI and EllesmereUI.RegisterSkin) and true or false
     settingsUI.eui:SetChecked(hasEUI and ns.db.settings.useEllesmere ~= false)
     settingsUI.eui:SetEnabled(hasEUI)
@@ -1830,8 +1831,22 @@ local function BuildSettingsPage(page)
     Skin("Checkbox", mini)
     settingsUI.minimap = mini
 
+    local tips = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+    tips:SetSize(24, 24)
+    tips:SetPoint("TOPLEFT", mini, "BOTTOMLEFT", 0, -8)
+    tips.Text:ClearAllPoints()
+    tips.Text:SetPoint("LEFT", tips, "RIGHT", 4, 0)
+    tips.Text:SetFontObject("GameFontHighlight")
+    tips.Text:SetText("Add rank and main/alt to guildmates' tooltips")
+    tips:SetScript("OnClick", function(self)
+        ns.Tooltips.SetEnabled(self:GetChecked())
+        if ns.EUIOptions then ns.EUIOptions.Refresh() end
+    end)
+    Skin("Checkbox", tips)
+    settingsUI.tooltips = tips
+
     local windowHeader = Label(page, "GameFontNormalLarge", "Window")
-    windowHeader:SetPoint("TOPLEFT", mini, "BOTTOMLEFT", 4, -28)
+    windowHeader:SetPoint("TOPLEFT", tips, "BOTTOMLEFT", 4, -28)
     local scaleLabel = Label(page, "GameFontHighlight", "Window size:")
     scaleLabel:SetPoint("TOPLEFT", windowHeader, "BOTTOMLEFT", 0, -16)
     local scaleDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
@@ -2426,6 +2441,304 @@ ns.On("PLAYER_REGEN_ENABLED", function()
 end)
 
 -------------------------------------------------------------------------------
+-- Inactive page: players whose characters have all been offline at least N
+-- days, each main followed by its alts (Stats.Inactive). Remove… uses the
+-- same confirmation as the roster's details.
+-------------------------------------------------------------------------------
+local inactiveUI = {}
+local INACTIVE_DAYS = { 14, 30, 60, 90, 180 }
+local INACTIVE_COLUMNS = {
+    { key = "name", label = "Name", width = 220 },
+    { key = "away", label = "Player away", width = 100 },
+    { key = "level", label = "Lvl", width = 40 },
+    { key = "rank", label = "Rank", width = 140 },
+    { key = "seen", label = "Last seen", width = 80 },
+    { key = "note", label = "Note", width = 0 },   -- the rest
+}
+
+local function AwayText(hours)
+    local days = math.floor(hours / 24)
+    if days >= 365 then return ("%d+ year%s"):format(math.floor(days / 365), days >= 730 and "s" or "") end
+    return days == 1 and "1 day" or (days .. " days")
+end
+
+local function LayoutInactiveCells(cells)
+    local x = 6
+    for _, col in ipairs(INACTIVE_COLUMNS) do
+        local c = cells[col.key]
+        c:ClearAllPoints()
+        c:SetPoint("LEFT", x, 0)
+        if col.width > 0 then
+            c:SetWidth(col.width - 8)
+            x = x + col.width
+        else
+            c:SetPoint("RIGHT", -6, 0)
+        end
+    end
+end
+
+local function UpdateInactiveRemove()
+    local b = inactiveUI.remove
+    if not b then return end
+    local e = inactiveUI.selected and ns.Roster.byGUID[inactiveUI.selected]
+    b:SetShown(CanGuildRemove and CanGuildRemove() or false)
+    b:SetEnabled(e ~= nil and ns.Secure.CanRemove(e) and not InCombatLockdown())
+end
+
+local function InitInactiveRow(row, d)
+    if not row.cells then
+        row.cells = {}
+        for _, col in ipairs(INACTIVE_COLUMNS) do row.cells[col.key] = Label(row) end
+        LayoutInactiveCells(row.cells)
+        RowHighlight(row)
+        row.selectedTex = row:CreateTexture(nil, "BACKGROUND")
+        row.selectedTex:SetAllPoints()
+        row.selectedTex:SetColorTexture(0.3, 0.6, 1, 0.25)
+        row:SetScript("OnClick", function(self)
+            inactiveUI.selected = self.data.e.guid
+            inactiveUI.box:ForEachFrame(function(r)
+                r.selectedTex:SetShown(r.data and r.data.e.guid == inactiveUI.selected)
+            end)
+            UpdateInactiveRemove()
+        end)
+    end
+    row.data = d
+    local e, c = d.e, row.cells
+    c.name:SetText((d.alt and "    " or "") .. ClassColored(e.name, e.classFile))
+    c.away:SetText(d.alt and "" or AwayText(d.hours))
+    c.level:SetText(e.level or "")
+    c.rank:SetText(e.rankName or "")
+    c.seen:SetText(e.online and "|cff40ff40online|r" or (e.lastOnline or ""))
+    c.note:SetText(e.note ~= "" and e.note or (e.officerNote ~= "" and ("|cffaaaaaa" .. e.officerNote .. "|r") or ""))
+    row.selectedTex:SetShown(e.guid == inactiveUI.selected)
+end
+
+function UI.RefreshInactive()
+    if not inactiveUI.box then return end
+    local s = ns.db.settings
+    local days = s.inactiveDays or 30
+    inactiveUI.daysDD:GenerateMenu()
+    inactiveUI.rankDD:GenerateMenu()
+    local groups = ns.Stats.Inactive(ns.Roster.members, ns.Roster.byGUID, days, inactiveUI.rank)
+    local rows, chars = {}, 0
+    for _, g in ipairs(groups) do
+        rows[#rows + 1] = { e = g.main, hours = g.hours }
+        for _, alt in ipairs(g.alts) do rows[#rows + 1] = { e = alt, hours = g.hours, alt = true } end
+        chars = chars + 1 + #g.alts
+    end
+    if inactiveUI.selected and not ns.Roster.byGUID[inactiveUI.selected] then inactiveUI.selected = nil end
+    inactiveUI.box:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants.RetainScrollPosition)
+    inactiveUI.count:SetText(("%d players · %d characters"):format(#groups, chars))
+    local empty
+    if #ns.Roster.members == 0 then
+        empty = "The guild roster hasn't loaded yet."
+    elseif #groups == 0 then
+        empty = ("Nobody has been away %d days or more."):format(days)
+    end
+    inactiveUI.empty:SetText(empty or "")
+    inactiveUI.empty:SetShown(empty ~= nil)
+    UpdateInactiveRemove()
+end
+
+local function BuildInactivePage(page)
+    local daysLabel = Label(page, "GameFontHighlight", "Away at least:")
+    daysLabel:SetPoint("LEFT", page, "TOPLEFT", 18, -44)
+    local daysDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    daysDD:SetWidth(100)
+    daysDD:SetPoint("LEFT", daysLabel, "RIGHT", 8, 0)
+    daysDD:SetupMenu(function(_, root)
+        for _, d in ipairs(INACTIVE_DAYS) do
+            root:CreateRadio(d .. " days", function(v) return (ns.db.settings.inactiveDays or 30) == v end,
+                function(v)
+                    ns.db.settings.inactiveDays = v
+                    UI.RefreshInactive()
+                end, d)
+        end
+    end)
+    Skin("Dropdown", daysDD)
+    inactiveUI.daysDD = daysDD
+
+    local rankDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    rankDD:SetWidth(150)
+    rankDD:SetPoint("LEFT", daysDD, "RIGHT", 10, 0)
+    rankDD:SetupMenu(function(_, root)
+        root:CreateRadio("All ranks", function() return inactiveUI.rank == nil end, function()
+            inactiveUI.rank = nil
+            UI.RefreshInactive()
+        end)
+        for order = 1, ns.Roster.numRanks or 0 do
+            local name = GuildControlGetRankName(order)
+            if name and not ns.IsSecret(name) then
+                root:CreateRadio(name, function(v) return inactiveUI.rank == v end, function(v)
+                    inactiveUI.rank = v
+                    UI.RefreshInactive()
+                end, order)
+            end
+        end
+    end)
+    Skin("Dropdown", rankDD)
+    inactiveUI.rankDD = rankDD
+
+    local remove = Button(page, "Remove…", 90, function()
+        local e = inactiveUI.selected and ns.Roster.byGUID[inactiveUI.selected]
+        if e then UI.OpenRemoveDialog(e) end
+    end)
+    remove:SetPoint("RIGHT", page, "TOPRIGHT", -12, -44)
+    remove:SetMotionScriptsWhileDisabled(true)
+    remove:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Remove from the guild", 1, 1, 1)
+        local e = inactiveUI.selected and ns.Roster.byGUID[inactiveUI.selected]
+        if InCombatLockdown() then
+            GameTooltip:AddLine("Not available in combat.", nil, nil, nil, true)
+        elseif not e then
+            GameTooltip:AddLine("Select a character first. Each character is removed separately.", nil, nil, nil, true)
+        elseif not ns.Secure.CanRemove(e) then
+            GameTooltip:AddLine("You can only remove members ranked below you.", nil, nil, nil, true)
+        else
+            GameTooltip:AddLine("Asks you to confirm first.", nil, nil, nil, true)
+        end
+        GameTooltip:Show()
+    end)
+    remove:SetScript("OnLeave", GameTooltip_Hide)
+    inactiveUI.remove = remove
+
+    inactiveUI.count = Label(page, "GameFontNormalSmall")
+    inactiveUI.count:SetJustifyH("RIGHT")
+    inactiveUI.count:SetPoint("RIGHT", remove, "LEFT", -12, 0)
+
+    local inset = MakeListInset(page)
+    local header = CreateFrame("Frame", nil, inset)
+    header:SetPoint("TOPLEFT", 4, -2)
+    header:SetPoint("TOPRIGHT", -22, -2)
+    header:SetHeight(18)
+    local cells = {}
+    for _, col in ipairs(INACTIVE_COLUMNS) do cells[col.key] = Label(header, "GameFontNormalSmall", col.label) end
+    LayoutInactiveCells(cells)
+    inactiveUI.box = MakeScrollList(inset, InitInactiveRow)
+
+    inactiveUI.empty = Label(inset, "GameFontDisable")
+    inactiveUI.empty:SetPoint("CENTER")
+    inactiveUI.empty:Hide()
+
+    local hint = Label(page, "GameFontDisableSmall",
+        "A player counts as away only when all of their characters are: alts are grouped under their main "
+        .. "by alt links and declared mains.")
+    hint:SetPoint("TOPLEFT", inset, "BOTTOMLEFT", 6, -4)
+    hint:SetPoint("RIGHT", inset, "RIGHT", -6, 0)
+    inset:SetPoint("BOTTOMRIGHT", -10, 26)
+end
+
+ns.On("PLAYER_REGEN_DISABLED", UpdateInactiveRemove)
+ns.On("PLAYER_REGEN_ENABLED", UpdateInactiveRemove)
+
+-------------------------------------------------------------------------------
+-- Getting started page: a short checklist with live status. Opens by itself
+-- the first time the window is shown.
+-------------------------------------------------------------------------------
+local guideUI = { steps = {} }
+local ICON_DONE = "Interface\\RaidFrame\\ReadyCheck-Ready"
+local ICON_TODO = "Interface\\RaidFrame\\ReadyCheck-Waiting"
+
+local function CountGGUsers()
+    local n = 0
+    for _, e in ipairs(ns.Roster.members) do
+        if e.ggVersion and not e.isSelf then n = n + 1 end
+    end
+    return n
+end
+
+local function GuideSteps()
+    local steps = {}
+    local function Add(done, title, text, buttonText, section)
+        steps[#steps + 1] = { done = done, title = title, text = text, button = buttonText, section = section }
+    end
+    Add(true, "Guild Guardian is ready",
+        "Roster, Charts, Inactive, Ranks, and the Audit log work right away, even if nobody else in the guild "
+        .. "runs Guild Guardian.")
+    local users = CountGGUsers()
+    Add(users > 0, "Ask guildmates to install it",
+        (users == 1 and "1 guildmate runs Guild Guardian. " or (users .. " guildmates run Guild Guardian. "))
+        .. "With more of them, you see their spec, item level, and profession levels without inspecting, "
+        .. "alt links stay in sync between officers, and the GG column shows who has it.")
+    Add(ns.Comms.IsSharing(), "Share your spec and item level",
+        "Lets guildmates who run Guild Guardian see them. You see what others share either way.",
+        "Settings", "settings")
+    Add(ns.Declared.MyMain() ~= nil, "Pick your main character",
+        "Log in once on each of your characters, then pick your main in Settings. Officers see it as a hint "
+        .. "next to your alts.", "Settings", "settings")
+    if IsInGuild() and IsGuildLeader() then
+        Add(ns.Alts.Threshold() ~= nil, "Choose who may link alts",
+            "On the Ranks page, pick the lowest rank allowed to link alts. Until then, members who can promote may.",
+            "Ranks", "ranks")
+    end
+    if ns.Alts.CanLink() then
+        Add(UI.AnyAlts(), "Link alts to their mains",
+            "Select a member on the Roster, then \"Link alt…\". \"Mains only\", the Charts, and the Inactive page "
+            .. "then count each player once.", "Roster", "roster")
+    end
+    local bank = ns.Bank.Data()
+    Add(bank and bank.moneyTs ~= nil, "Visit the guild bank once",
+        "Guild Guardian saves a copy of what you can see there, so you can look it up anywhere.", "Bank", "bank")
+    return steps
+end
+
+function UI.RefreshGuide()
+    if not guideUI.page then return end
+    local steps = GuideSteps()
+    for i, w in ipairs(guideUI.steps) do
+        local s = steps[i]
+        w:SetShown(s ~= nil)
+        if s then
+            w.icon:SetTexture(s.done and ICON_DONE or ICON_TODO)
+            w.title:SetText(s.title)
+            w.title:SetFontObject(s.done and "GameFontHighlight" or "GameFontNormal")
+            w.text:SetText(s.text)
+            w.button:SetShown(s.button ~= nil)
+            if s.button then
+                w.button:SetText(s.button)
+                w.section = s.section
+            end
+        end
+    end
+end
+
+local function BuildGuidePage(page)
+    guideUI.page = page
+    local title = Label(page, "GameFontNormalLarge", "Getting started")
+    title:SetPoint("TOPLEFT", 20, -44)
+    local sub = Label(page, "GameFontDisableSmall",
+        "What fills in, and when. This page stays here in the sidebar.")
+    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
+
+    local prev
+    for i = 1, 8 do
+        local w = CreateFrame("Frame", nil, page)
+        w:SetHeight(48)
+        if prev then
+            w:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -6)
+        else
+            w:SetPoint("TOPLEFT", sub, "BOTTOMLEFT", 0, -16)
+        end
+        w:SetPoint("RIGHT", page, "RIGHT", -20, 0)
+        w.icon = w:CreateTexture(nil, "ARTWORK")
+        w.icon:SetSize(20, 20)
+        w.icon:SetPoint("TOPLEFT", 0, -2)
+        w.title = Label(w, "GameFontNormal")
+        w.title:SetPoint("TOPLEFT", 30, -4)
+        w.text = Label(w, "GameFontHighlightSmall")
+        w.text:SetPoint("TOPLEFT", w.title, "BOTTOMLEFT", 0, -4)
+        w.text:SetPoint("RIGHT", w, "RIGHT", -110, 0)
+        w.text:SetWordWrap(true)
+        w.text:SetJustifyV("TOP")
+        w.button = Button(w, "", 90, function(b) UI.Show(b:GetParent().section) end)
+        w.button:SetPoint("TOPRIGHT", 0, -2)
+        guideUI.steps[i] = w
+        prev = w
+    end
+end
+
+-------------------------------------------------------------------------------
 -- Tabs and window
 -------------------------------------------------------------------------------
 -- Sidebar sections, top to bottom. New sections (Alts, Bank, Audit log,
@@ -2433,10 +2746,12 @@ end)
 local SECTIONS = {
     { key = "roster", label = "Roster" },
     { key = "charts", label = "Charts" },
+    { key = "inactive", label = "Inactive" },
     { key = "ranks",  label = "Ranks" },
     { key = "audit",  label = "Audit log" },
     { key = "bank",   label = "Bank" },
     { key = "settings", label = "Settings" },
+    { key = "guide", label = "Getting started" },
 }
 local NAV_ROW_HEIGHT = 28
 -- Guild header: the guild crest exactly as Blizzard's Guild & Communities
@@ -2570,6 +2885,8 @@ local function SelectSection(key)
         UI.RefreshAudit()
     elseif key == "bank" then UI.RefreshBank()
     elseif key == "charts" then UI.RefreshCharts()
+    elseif key == "inactive" then UI.RefreshInactive()
+    elseif key == "guide" then UI.RefreshGuide()
     else RefreshList(); RefreshDetail() end
 end
 
@@ -2723,6 +3040,8 @@ local function Build()
     BuildRemoveDialog()
     BuildSettingsPage(pages.settings)
     BuildChartsPage(pages.charts)
+    BuildInactivePage(pages.inactive)
+    BuildGuidePage(pages.guide)
     BuildAuditPage(pages.audit)
     BuildBankPage(pages.bank)
     BuildRanksPage(pages.ranks)
@@ -2735,6 +3054,13 @@ local function Build()
         RefreshDetail()
         RefreshRanks()
         if pages.charts:IsShown() then UI.RefreshCharts() end
+        if pages.inactive:IsShown() then UI.RefreshInactive() end
+        if pages.guide:IsShown() then UI.RefreshGuide() end
+        -- First time ever: start on Getting started.
+        if not ns.db.guideSeen then
+            ns.db.guideSeen = true
+            SelectSection("guide")
+        end
     end)
 
     UI.RestorePosition()
@@ -2804,6 +3130,8 @@ ns.Roster.OnChange(function()
         RefreshDetail()
         if pages.charts and pages.charts:IsShown() then UI.RefreshCharts() end
         if pages.ranks and pages.ranks:IsShown() then RefreshRanks() end
+        if pages.inactive and pages.inactive:IsShown() then UI.RefreshInactive() end
+        if pages.guide and pages.guide:IsShown() then UI.RefreshGuide() end
     end
 end)
 

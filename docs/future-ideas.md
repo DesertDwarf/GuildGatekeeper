@@ -43,7 +43,7 @@ E. **Guild history / founding page (optional section).** Some guilds won't
      charter, the petition APIs list the guild name and every signer. Too
      late for XP Fellowship, but useful for new guilds.
 
-F. **Getting started / first-run guide** (Ric, 2026-11-18, from kayDANGER's
+F. **[Built 2026-11-24, alpha.4]** **Getting started / first-run guide** (Ric, 2026-11-18, from kayDANGER's
    "Mains only did nothing"). Most installs will be a Guild Master trying GG
    alone; features like Mains only, sharing, and the GG column mean nothing
    until alts are linked or other members install it. A short first-run panel
@@ -81,9 +81,9 @@ reserves are left out on purpose: they're its core and Ric already uses it.
 
 ## GG's own (officer focus)
 
-6. **Guildmate tooltips.** Hovering a guildmate shows rank and "Alt of X".
+6. **[Built 2026-11-24, alpha.4]** **Guildmate tooltips.** Hovering a guildmate shows rank and "Alt of X".
 7. **Main names in guild chat.** e.g. `[Alty] (Desertdwarf Beast): hi`.
-8. **Inactivity report.** Members offline more than N days, by rank, with
+8. **[Built 2026-11-24, alpha.4; with Remove…]** **Inactivity report.** Members offline more than N days, by rank, with
    alts counted under their main.
 9. **Promotion suggestions.** GM-defined rules ("Member after 14 days and
    level 20"); GG lists who qualifies; promoting stays one secure click each.

@@ -87,6 +87,12 @@ local function BuildPage(_, parent, yOffset)
         "Left-click opens or closes Guild Guardian; right-click goes to a section. "
         .. "On retail, Guild Guardian is also in the addons menu by the minimap."); y = y - h
 
+    _, h = W:Toggle(parent, "Add rank and main/alt to guildmates' tooltips", y,
+        function() return ns.Tooltips.IsEnabled() end,
+        function(v) ns.Tooltips.SetEnabled(v); ns.UI.RefreshSettings() end,
+        "Hovering a guildmate's character shows their rank, whether it's a main or an alt, "
+        .. "and their spec and item level when Guild Guardian knows them."); y = y - h
+
     _, h = W:SectionHeader(parent, "WINDOW", y); y = y - h
     local scaleValues, scaleOrder = {}, {}
     for _, pct in ipairs(ns.UI.SCALES) do

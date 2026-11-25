@@ -27,10 +27,12 @@ end
 local SECTIONS = {
     { key = "roster",   label = "Roster" },
     { key = "charts",   label = "Charts" },
+    { key = "inactive", label = "Inactive" },
     { key = "ranks",    label = "Ranks" },
     { key = "audit",    label = "Audit log" },
     { key = "bank",     label = "Bank" },
     { key = "settings", label = "Settings" },
+    { key = "guide",    label = "Getting started" },
 }
 
 local function OpenMenu(owner)
