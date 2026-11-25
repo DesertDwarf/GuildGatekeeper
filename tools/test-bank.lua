@@ -65,4 +65,15 @@ check("tab filter on contents", #Bank.Items(2, "") == 2)
 check("search", #Bank.Items(nil, "linen") == 1 and Bank.Items(nil, "linen")[1].count == 40)
 check("tab name", Bank.TabName(2) == "Mats" and Bank.TabName(5) == "Tab 5")
 
+-- Tabs another of the account's characters saved, that this one can't view.
+local me = "Player-1-ALT"
+stub("UnitGUID", function() return me end)
+check("no blocked tabs yet", #Bank.BlockedTabNames() == 0 and not Bank.IsBlocked(2))
+g.bank.tabs[2].blocked = { [me] = true, ["Player-1-OFFICER"] = nil }
+check("blocked for this character", Bank.IsBlocked(2) and Bank.BlockedTabNames()[1] == "Mats")
+me = "Player-1-OFFICER"
+check("not blocked for another character", not Bank.IsBlocked(2) and #Bank.BlockedTabNames() == 0)
+stub("UnitGUID", nil)
+check("no GUID: nothing blocked", not Bank.IsBlocked(2))
+
 print(("all %d checks passed"):format(pass))

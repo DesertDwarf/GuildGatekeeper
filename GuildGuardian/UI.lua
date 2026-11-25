@@ -1459,7 +1459,7 @@ local function InitBankItemRow(row, it)
     row.cells.icon:SetTexture(it.icon or 134400)   -- 134400: the question-mark icon
     row.cells.name:SetText(it.link or it.name)
     row.cells.count:SetText(it.count)
-    row.cells.tab:SetText(it.tabName)
+    row.cells.tab:SetText(ns.Bank.IsBlocked(it.tab) and ("|cff8a8a8a" .. it.tabName .. "|r") or it.tabName)
 end
 
 local function InitBankLogRow(row, e)
@@ -1534,6 +1534,22 @@ function UI.RefreshBank()
     end
     bankUI.empty:SetText(emptyText or "")
     bankUI.empty:SetShown(emptyText ~= nil)
+
+    -- Tabs saved by another of the account's characters that this one can't view.
+    local blocked = ns.Bank.BlockedTabNames()
+    local note = nil
+    if #blocked == 1 then
+        note = ("This character's rank can't see the \"%s\" tab in the guild bank. It's shown because "
+            .. "another of your characters saved it."):format(blocked[1])
+    elseif #blocked > 1 then
+        note = ("This character's rank can't see these guild bank tabs: %s. They're shown because "
+            .. "another of your characters saved them."):format(table.concat(blocked, ", "))
+    end
+    bankUI.note:SetText(note or "")
+    bankUI.note:SetShown(note ~= nil)
+    local bottom = note and 30 or 10
+    bankUI.contents:SetPoint("BOTTOMRIGHT", -10, bottom)
+    bankUI.log:SetPoint("BOTTOMRIGHT", -10, bottom)
 end
 
 local function BuildBankPage(page)
@@ -1569,7 +1585,9 @@ local function BuildBankPage(page)
         for tab = 1, (MAX_GUILDBANK_TABS or 8) do
             local t = bank and bank.tabs[tab]
             if t then
-                root:CreateRadio(t.name, function(key) return bankUI.tab == key end,
+                local label = t.name
+                if ns.Bank.IsBlocked(tab) then label = label .. " |cff8a8a8a(not this character)|r" end
+                root:CreateRadio(label, function(key) return bankUI.tab == key end,
                     function(key) bankUI.tab = key UI.RefreshBank() end, tab)
             end
         end
@@ -1595,6 +1613,11 @@ local function BuildBankPage(page)
     bankUI.count = Label(page, "GameFontNormalSmall")
     bankUI.count:SetPoint("RIGHT", bankUI.money, "LEFT", -16, 0)
     bankUI.count:SetJustifyH("RIGHT")
+
+    bankUI.note = Label(page, "GameFontDisableSmall")
+    bankUI.note:SetPoint("BOTTOMLEFT", 16, 12)
+    bankUI.note:SetPoint("RIGHT", page, "RIGHT", -16, 0)
+    bankUI.note:Hide()
 
     -- Contents
     local contents = MakeListInset(page)

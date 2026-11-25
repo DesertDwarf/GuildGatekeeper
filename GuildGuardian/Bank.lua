@@ -42,6 +42,7 @@ local function MoneyLogTab() return MaxTabs() + 1 end
 
 local function Num(v) v = ns.Safe(v) return type(v) == "number" and v or nil end
 local function Str(v) v = ns.Safe(v) return type(v) == "string" and v ~= "" and v or nil end
+local function MyGUID() return UnitGUID and Str(UnitGUID("player")) or nil end
 
 -------------------------------------------------------------------------------
 -- Contents
@@ -74,7 +75,15 @@ local function SaveTab(tab)
             end
         end
     end
-    bank.tabs[tab] = { name = name or ("Tab " .. tab), icon = icon, ts = GetServerTime(), items = items }
+    -- The copy is shared by all of the account's characters. `blocked` lists
+    -- those found unable to view this tab at the bank (rank permissions), so
+    -- the Bank page can say so on them.
+    local old = bank.tabs[tab]
+    local blocked = old and old.blocked or {}
+    local me = MyGUID()
+    if me then blocked[me] = nil end
+    bank.tabs[tab] = { name = name or ("Tab " .. tab), icon = icon, ts = GetServerTime(), items = items,
+        blocked = blocked }
 end
 
 local function SaveTabNames()
@@ -87,10 +96,14 @@ local function SaveTabNames()
     for tab = 1, n do
         local name, icon, viewable = TabInfo(tab)
         local t = bank.tabs[tab]
+        local me = MyGUID()
+        if t then
+            t.hidden = nil    -- older builds' account-wide flag
+            t.blocked = t.blocked or {}
+            if me then t.blocked[me] = (not viewable) or nil end
+        end
         if t and viewable then
             t.name, t.icon = name or t.name, icon or t.icon
-        elseif t and not viewable then
-            t.hidden = true   -- kept, but marked: this character can't see it now
         end
     end
 end
@@ -344,6 +357,24 @@ function Bank.Items(tabFilter, text)
         if a.tab ~= b.tab then return a.tab < b.tab end
         return a.name < b.name
     end)
+    return out
+end
+
+-- Whether the logged-in character was found unable to view this tab (its
+-- copy came from another of the account's characters).
+function Bank.IsBlocked(tab)
+    local bank = Bank.Data()
+    local t = bank and bank.tabs[tab]
+    local me = MyGUID()
+    return (t and me and t.blocked and t.blocked[me]) and true or false
+end
+
+-- Names of the saved tabs this character can't view, in tab order.
+function Bank.BlockedTabNames()
+    local out = {}
+    for tab = 1, MaxTabs() do
+        if Bank.IsBlocked(tab) then out[#out + 1] = Bank.TabName(tab) end
+    end
     return out
 end
 
