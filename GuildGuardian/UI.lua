@@ -2743,16 +2743,25 @@ end
 -------------------------------------------------------------------------------
 -- Sidebar sections, top to bottom. New sections (Alts, Bank, Audit log,
 -- Settings) are added here plus a Build function for their page.
+-- `noGuild`: only shown to characters without a guild; `always`: shown
+-- either way; everything else needs a guild.
 local SECTIONS = {
+    { key = "noguild", label = "Guild", noGuild = true },
     { key = "roster", label = "Roster" },
     { key = "charts", label = "Charts" },
     { key = "inactive", label = "Inactive" },
     { key = "ranks",  label = "Ranks" },
     { key = "audit",  label = "Audit log" },
     { key = "bank",   label = "Bank" },
-    { key = "settings", label = "Settings" },
+    { key = "settings", label = "Settings", always = true },
     { key = "guide", label = "Getting started" },
 }
+
+local function SectionVisible(sec)
+    if sec.always then return true end
+    local inGuild = IsInGuild() and true or false
+    return (sec.noGuild == true) ~= inGuild
+end
 local NAV_ROW_HEIGHT = 28
 -- Guild header: the guild crest exactly as Blizzard's Guild & Communities
 -- list draws it (CommunitiesList.xml, identical in Forever and retail): the
@@ -2869,7 +2878,18 @@ local function AccentColor()
 end
 
 local function SelectSection(key)
-    if not pages[key] then key = SECTIONS[1].key end
+    -- A page this character can't use (no guild, or no longer guildless)
+    -- falls back to the first entry the sidebar shows.
+    local want
+    for _, sec in ipairs(SECTIONS) do
+        if SectionVisible(sec) then
+            if sec.key == key then want = key break end
+            want = want or sec.key
+        end
+    end
+    -- Remember only real choices, not fallbacks (e.g. before the guild loads).
+    local remember = want == key
+    key = want
     for _, sec in ipairs(SECTIONS) do pages[sec.key]:SetShown(sec.key == key) end
     for _, b in ipairs(nav.buttons) do
         local on = b.key == key
@@ -2877,7 +2897,7 @@ local function SelectSection(key)
         b.bar:SetShown(on)
         if on then b.label:SetTextColor(1, 1, 1) else b.label:SetTextColor(0.62, 0.62, 0.62) end
     end
-    ns.cdb.section = key
+    if remember then ns.cdb.section = key end
     if key == "ranks" then RefreshRanks()
     elseif key == "settings" then UI.RefreshSettings()
     elseif key == "audit" then
@@ -2917,6 +2937,7 @@ local function BuildSidebar()
         btn:SetPoint("TOPLEFT", nav.header, "BOTTOMLEFT", 0, -(i - 1) * (NAV_ROW_HEIGHT + 2))
         btn:SetPoint("RIGHT", f, "RIGHT", -3, 0)
         btn.key = sec.key
+        btn.section = sec
 
         btn.selected = btn:CreateTexture(nil, "BACKGROUND")
         btn.selected:SetAllPoints()
@@ -2946,6 +2967,52 @@ local function BuildSidebar()
     version:SetJustifyH("CENTER")
     version:SetText("Guild Guardian|n" .. (ns.version or "?"))
     nav.version = version
+end
+
+-- Shows the sidebar entries this character can use (only Guild and
+-- Settings without a guild) and moves off a page it can't. Pages hold
+-- protected buttons, so this waits until combat ends.
+local guildStatePending = false
+function UI.ApplyGuildState()
+    if not frame then return end
+    if InCombatLockdown() then
+        guildStatePending = true
+        return
+    end
+    local n = 0
+    for _, btn in ipairs(nav.buttons) do
+        local show = SectionVisible(btn.section)
+        btn:SetShown(show)
+        if show then
+            btn:ClearAllPoints()
+            btn:SetPoint("TOPLEFT", nav.header, "BOTTOMLEFT", 0, -n * (NAV_ROW_HEIGHT + 2))
+            btn:SetPoint("RIGHT", nav.frame, "RIGHT", -3, 0)
+            n = n + 1
+        end
+    end
+    SelectSection(ns.cdb.section or "roster")
+end
+ns.On("PLAYER_REGEN_ENABLED", function()
+    if guildStatePending then
+        guildStatePending = false
+        UI.ApplyGuildState()
+    end
+end)
+
+local function BuildNoGuildPage(page)
+    local title = Label(page, "GameFontNormalLarge", "Not in a guild")
+    title:SetPoint("TOPLEFT", 20, -44)
+    local text = Label(page, "GameFontHighlight",
+        "Guild Guardian helps run a guild: the roster, ranks, alts, charts, inactive members, the audit log, "
+        .. "and the guild bank.|n|n"
+        .. "This character isn't in a guild, so those pages are hidden. They appear as soon as it joins or "
+        .. "creates one; nothing needs to be reloaded.|n|n"
+        .. "To find a guild, use Blizzard's Guild & Communities window. Settings still work here, and apply "
+        .. "to all of your characters.")
+    text:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -14)
+    text:SetWidth(520)
+    text:SetWordWrap(true)
+    text:SetJustifyV("TOP")
 end
 
 local function Build()
@@ -3039,6 +3106,7 @@ local function Build()
     BuildRosterPage(pages.roster)
     BuildRemoveDialog()
     BuildSettingsPage(pages.settings)
+    BuildNoGuildPage(pages.noguild)
     BuildChartsPage(pages.charts)
     BuildInactivePage(pages.inactive)
     BuildGuidePage(pages.guide)
@@ -3056,15 +3124,16 @@ local function Build()
         if pages.charts:IsShown() then UI.RefreshCharts() end
         if pages.inactive:IsShown() then UI.RefreshInactive() end
         if pages.guide:IsShown() then UI.RefreshGuide() end
-        -- First time ever: start on Getting started.
-        if not ns.db.guideSeen then
+        UI.ApplyGuildState()
+        -- First time ever (in a guild): start on Getting started.
+        if not ns.db.guideSeen and IsInGuild() then
             ns.db.guideSeen = true
             SelectSection("guide")
         end
     end)
 
     UI.RestorePosition()
-    SelectSection(ns.cdb.section or "roster")
+    UI.ApplyGuildState()
 end
 
 function UI.Show(pageKey)
@@ -3161,7 +3230,10 @@ end
 
 -- Guild joined/left, or the tabard changed.
 ns.On("PLAYER_GUILD_UPDATE", function()
-    if frame and frame:IsShown() then UI.RefreshGuildHeader() end
+    if frame and frame:IsShown() then
+        UI.RefreshGuildHeader()
+        UI.ApplyGuildState()
+    end
 end)
 
 -------------------------------------------------------------------------------
