@@ -188,7 +188,6 @@ function UI.ResetWindow()
     if UI.compact then UI.ExitCompact() end
     ns.cdb.window = {}
     UI.RestorePosition()
-    ns.Print("window reset to its default size and position.")
 end
 
 local function SavePosition()
