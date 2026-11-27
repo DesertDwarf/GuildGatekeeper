@@ -7,6 +7,7 @@ ns.Stats = Stats
 
 Stats.MODES = {
     { key = "class",      label = "Classes" },
+    { key = "role",       label = "Roles" },
     { key = "spec",       label = "Specs" },
     { key = "profession", label = "Professions" },
 }
@@ -39,10 +40,14 @@ end
 local function Keys(e, mode)
     if mode == "class" then
         return { { key = e.classFile, label = e.className or e.classFile } }
+    elseif mode == "role" then
+        local r = Stats.ROLE_BY_KEY[e.role or ""]
+        if not r then return {} end
+        return { { key = r.key, label = r.label, role = r.key } }
     elseif mode == "spec" then
         if not e.specName then return {} end
         return { { key = e.classFile .. ":" .. e.specName,
-            label = e.specName .. " " .. (e.className or ""), search = e.specName } }
+            label = e.specName .. " " .. (e.className or ""), search = e.specName, role = e.role } }
     end
     local out = {}
     for _, name in ipairs(Stats.ProfessionNames(e.professions)) do
@@ -52,7 +57,7 @@ local function Keys(e, mode)
 end
 
 -- Counts members for one chart.
---   mode: "class" (default), "spec", or "profession"
+--   mode: "class" (default), "role", "spec", or "profession"
 --   opts.onlineOnly: only members online now
 --   opts.mainsOnly:  skip linked or declared alts (the roster's "Mains only" rule)
 --   opts.minLevel:   only members at this level or higher
@@ -78,8 +83,8 @@ function Stats.Counts(members, mode, opts)
             for _, k in ipairs(keys) do
                 local row = byKey[k.key]
                 if not row then
-                    row = { key = k.key, label = k.label, search = k.search, count = 0,
-                        classFile = mode ~= "profession" and e.classFile or nil }
+                    row = { key = k.key, label = k.label, search = k.search, count = 0, role = k.role,
+                        classFile = (mode == "class" or mode == "spec") and e.classFile or nil }
                     byKey[k.key] = row
                     list[#list + 1] = row
                 end
@@ -136,5 +141,78 @@ function Stats.Inactive(members, byGUID, days, rankOrder)
         if a.hours ~= b.hours then return a.hours > b.hours end
         return (a.main.name or "") < (b.main.name or "")
     end)
+    return out
+end
+
+-------------------------------------------------------------------------------
+-- Roles (Tank / Healer / DPS)
+-------------------------------------------------------------------------------
+Stats.ROLES = {
+    { key = "TANK",    label = "Tank",   color = { 0.35, 0.6, 1 } },
+    { key = "HEALER",  label = "Healer", color = { 0.3, 0.9, 0.4 } },
+    { key = "DAMAGER", label = "DPS",    color = { 1, 0.4, 0.35 } },
+}
+Stats.ROLE_BY_KEY = {}
+for i, r in ipairs(Stats.ROLES) do
+    r.order = i
+    Stats.ROLE_BY_KEY[r.key] = r
+end
+
+-- Classes that can only deal damage: their role is known without a spec.
+local DPS_ONLY = { HUNTER = true, MAGE = true, ROGUE = true, WARLOCK = true }
+
+-- English spec and talent-tree names (retail specs and Forever's trees). Only
+-- used when the game can't say (Forever, or a spec seen without its ID).
+local SPEC_ROLES = {
+    WARRIOR = { Protection = "TANK", Arms = "DAMAGER", Fury = "DAMAGER" },
+    PALADIN = { Protection = "TANK", Holy = "HEALER", Retribution = "DAMAGER" },
+    PRIEST = { Discipline = "HEALER", Holy = "HEALER", Shadow = "DAMAGER" },
+    -- Forever's "Feral Combat" tree covers both cat (DPS) and bear (tank);
+    -- it's counted as DPS.
+    DRUID = { Guardian = "TANK", Restoration = "HEALER", Balance = "DAMAGER",
+        Feral = "DAMAGER", ["Feral Combat"] = "DAMAGER" },
+    SHAMAN = { Restoration = "HEALER", Elemental = "DAMAGER", Enhancement = "DAMAGER" },
+    MONK = { Brewmaster = "TANK", Mistweaver = "HEALER", Windwalker = "DAMAGER" },
+    DEATHKNIGHT = { Blood = "TANK", Frost = "DAMAGER", Unholy = "DAMAGER" },
+    DEMONHUNTER = { Vengeance = "TANK", Havoc = "DAMAGER", Devourer = "DAMAGER" },
+    EVOKER = { Preservation = "HEALER", Devastation = "DAMAGER", Augmentation = "DAMAGER" },
+}
+
+-- A member's role: the game's own answer for the spec (`apiRole`) when there
+-- is one, then the class, then the spec name. nil when unknown.
+function Stats.Role(classFile, specName, apiRole)
+    if Stats.ROLE_BY_KEY[apiRole or ""] then return apiRole end
+    if DPS_ONLY[classFile or ""] then return "DAMAGER" end
+    local t = SPEC_ROLES[classFile or ""]
+    return t and specName and t[specName] or nil
+end
+
+-- Specs chart rows grouped under role headers (Tank, Healer, DPS, then
+-- specs whose role isn't known). Headers: { header = true, role, label,
+-- count, share }; spec rows get indent = true.
+function Stats.GroupByRole(list)
+    local groups = {}
+    for _, r in ipairs(Stats.ROLES) do groups[r.key] = {} end
+    local other = {}
+    for _, row in ipairs(list) do
+        local g = row.role and groups[row.role] or other
+        g[#g + 1] = row
+    end
+    local out = {}
+    local function Emit(key, label, rows)
+        if #rows == 0 then return end
+        local count, share = 0, 0
+        for _, row in ipairs(rows) do
+            count, share = count + row.count, share + row.share
+        end
+        out[#out + 1] = { header = true, role = key, key = "role:" .. (key or "other"),
+            label = label, count = count, share = share }
+        for _, row in ipairs(rows) do
+            row.indent = true
+            out[#out + 1] = row
+        end
+    end
+    for _, r in ipairs(Stats.ROLES) do Emit(r.key, r.label, groups[r.key]) end
+    Emit(nil, "Role not known", other)
     return out
 end

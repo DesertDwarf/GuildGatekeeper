@@ -155,6 +155,14 @@ function Inspect.SpecName(id)
     return name
 end
 
+-- The game's role for a spec ID: "TANK", "HEALER", "DAMAGER", or nil.
+function Inspect.SpecRole(id)
+    if type(id) ~= "number" or id <= 0 or not GetSpecializationInfoByID then return nil end
+    local ok, _, _, _, _, role = pcall(GetSpecializationInfoByID, id)
+    role = ok and ns.Safe(role)
+    return type(role) == "string" and role or nil
+end
+
 -- Forever has talent trees instead of specs: the "spec" is the tree with the
 -- most points spent (as Blizzard's talent frame headers show), nil on a tie.
 local function TreeSpec(configID)
@@ -322,14 +330,18 @@ function Inspect.Annotate(members)
     for _, e in ipairs(members) do
         if e.isSelf then
             e.inspected = nil
-            e.specName = select(2, Inspect.SelfSpec())
+            e.specID, e.specName = Inspect.SelfSpec()
             e.ilvl = Inspect.SelfItemLevel()
         else
             local m = store and store[e.guid]
             e.inspected = m and m.inspected or nil
             e.specName = Newest(e.reported, e.inspected, "specName")
+            e.specID = Newest(e.reported, e.inspected, "specID")
             e.ilvl = Newest(e.reported, e.inspected, "ilvl")
         end
+        -- Tank / Healer / DPS (Stats.Role): the game's answer for the spec,
+        -- else from the class or the spec's name.
+        e.role = ns.Stats and ns.Stats.Role(e.classFile, e.specName, Inspect.SpecRole(e.specID)) or nil
     end
 end
 

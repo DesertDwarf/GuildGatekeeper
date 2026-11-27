@@ -1,4 +1,4 @@
-Guild Guardian - alpha test build 0.3.0-alpha.4
+Guild Guardian - beta test build 0.4.0-beta.1
 =============================================
 
 Thanks for helping test! This build works in WoW: Forever and in retail.
@@ -63,7 +63,10 @@ WHAT TO TRY
   own Invite Member box; type the name there.
 - Remove... (in a member's details, needs guild permission) asks you to
   confirm first. Again, only on someone who has agreed to help!
-- Charts: how many members play each class, spec, or profession, with
+- Roles: Tank, Healer, or DPS, from each member's class and spec. Filter
+  > Role picks one or more roles on the roster (handy for building a group
+  or raid), and there's an optional Role column.
+- Charts: how many members play each class, role, spec, or profession, with
   "Online only", "Mains only", and "Max level" toggles. Click a bar to
   see those members on the roster.
 - Inactive: players whose characters have all been away at least 14, 30,

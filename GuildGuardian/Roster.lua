@@ -256,6 +256,10 @@ Roster.SORT_VALUES = {
     lastSeen    = function(e) return e.online and -1 or e.hoursOffline end,
     professions = function(e) return Lower(e.professions) end,
     spec        = function(e) return Lower(e.specName) end,
+    role        = function(e)
+        local r = ns.Stats and ns.Stats.ROLE_BY_KEY[e.role or ""]
+        return r and r.order or nil
+    end,
     ilvl        = function(e) return e.ilvl end,
     gg          = function(e) return Lower(e.ggVersion) end,
     note        = function(e) return Lower(e.note) end,
@@ -289,6 +293,7 @@ function Roster.Filter(filters)
             and (not filters.ranks or filters.ranks[e.rankOrder or -1])
             and (not filters.classes or filters.classes[e.classFile or ""])
             and (not filters.ggOnly or e.ggVersion ~= nil)
+            and (not filters.roles or filters.roles[e.role or ""])
             and (not filters.minLevel or (type(e.level) == "number" and e.level >= filters.minLevel))
             and (text == "" or e.search:find(text, 1, true))
     end

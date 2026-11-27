@@ -108,4 +108,39 @@ check("alt's rank doesn't count", #Stats.Inactive(roster, idx, 30, 6) == 0)
 check("shorter threshold", #Stats.Inactive(roster, idx, 7) == 4)
 check("empty", #Stats.Inactive(nil, nil, 30) == 0)
 
+-- Roles
+check("api role wins", Stats.Role("PALADIN", "Retribution", "HEALER") == "HEALER")
+check("dps-only class without spec", Stats.Role("MAGE", nil) == "DAMAGER")
+check("tree name: protection warrior", Stats.Role("WARRIOR", "Protection") == "TANK")
+check("tree name: holy priest", Stats.Role("PRIEST", "Holy") == "HEALER")
+check("forever feral combat", Stats.Role("DRUID", "Feral Combat") == "DAMAGER")
+check("unknown spec name", Stats.Role("SHAMAN", "Gezeiten") == nil)
+check("no spec, hybrid class", Stats.Role("PALADIN", nil) == nil)
+check("bad api role ignored", Stats.Role("WARRIOR", "Protection", "NONE") == "TANK")
+
+local party = {
+    { classFile = "WARRIOR", className = "Warrior", specName = "Protection", role = "TANK" },
+    { classFile = "PALADIN", className = "Paladin", specName = "Holy", role = "HEALER" },
+    { classFile = "PRIEST", className = "Priest", specName = "Holy", role = "HEALER" },
+    { classFile = "MAGE", className = "Mage", role = "DAMAGER" },
+    { classFile = "SHAMAN", className = "Shaman", specName = "Gezeiten" },   -- role unknown
+    { classFile = "PALADIN", className = "Paladin" },                         -- nothing known
+}
+list, total, known = Stats.Counts(party, "role")
+local r = byKey(list)
+check("roles known", total == 6 and known == 4)
+check("role counts", r.TANK.count == 1 and r.HEALER.count == 2 and r.DAMAGER.count == 1)
+check("role rows carry the role", r.HEALER.role == "HEALER" and r.HEALER.classFile == nil)
+
+local specs = Stats.Counts(party, "spec")
+local grouped = Stats.GroupByRole(specs)
+check("first header is tank", grouped[1].header and grouped[1].role == "TANK" and grouped[1].count == 1)
+check("tank spec indented", grouped[2].label == "Protection Warrior" and grouped[2].indent)
+check("healer header totals", grouped[3].header and grouped[3].role == "HEALER" and grouped[3].count == 2)
+check("unknown role group last", grouped[#grouped - 1].header and grouped[#grouped - 1].role == nil
+    and grouped[#grouped].label == "Gezeiten Shaman")
+check("no empty dps header (mage has no spec)", (function()
+    for _, g in ipairs(grouped) do if g.header and g.role == "DAMAGER" then return false end end
+    return true end)())
+
 print(("all %d checks passed"):format(pass))

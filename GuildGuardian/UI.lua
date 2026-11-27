@@ -23,6 +23,7 @@ local COLUMNS = {
     { key = "lastOnline",  label = "Last seen",    width = 70,  sort = "lastSeen", default = true },
     { key = "professions", label = "Professions",  width = 210, sort = "professions", default = true },
     { key = "spec",        label = "Spec",         width = 100, sort = "spec", source = "shared or inspected" },
+    { key = "role",        label = "Role",         width = 60,  sort = "role", source = "from class and spec" },
     { key = "ilvl",        label = "iLvl",         width = 40,  sort = "ilvl", numeric = true, source = "shared or inspected" },
     { key = "gg",          label = "GG",           width = 90,  sort = "gg", source = "Guild Guardian version they run" },
     { key = "note",        label = "Public note",  width = 170, sort = "note" },
@@ -240,6 +241,11 @@ local function CellText(key, e)
     if key == "level" then return e.level or "" end
     if key == "lastOnline" then return e.online and "|cff40ff40online|r" or (e.lastOnline or "") end
     if key == "spec" then return e.specName or "" end
+    if key == "role" then
+        local r = ns.Stats.ROLE_BY_KEY[e.role or ""]
+        if not r then return "" end
+        return ("|cff%02x%02x%02x%s|r"):format(r.color[1] * 255, r.color[2] * 255, r.color[3] * 255, r.label)
+    end
     if key == "ilvl" then return e.ilvl or "" end
     if key == "gg" then return e.ggVersion or "" end
     return e[key] or ""
@@ -354,7 +360,7 @@ local function RefreshList()
     if not frame then return end
     filters.onlineOnly = ns.db.settings.onlineOnly
     filters.mainsOnly = ns.db.settings.mainsOnly
-    filters.ranks, filters.classes, filters.ggOnly, filters.minLevel = UI.ActiveFilterSets()
+    filters.ranks, filters.classes, filters.ggOnly, filters.minLevel, filters.roles = UI.ActiveFilterSets()
     local sort = ns.db.settings.sort
     filters.sortKey = sort and sort.key or nil
     filters.sortAscending = sort and sort.ascending or false
@@ -439,13 +445,15 @@ end
 -- Empty selection = everyone.
 local function FilterStore()
     ns.cdb.filters = ns.cdb.filters or { ranks = {}, classes = {} }
+    ns.cdb.filters.roles = ns.cdb.filters.roles or {}
     return ns.cdb.filters
 end
 
 function UI.ActiveFilterSets()
     local f = FilterStore()
     return next(f.ranks) and f.ranks or nil, next(f.classes) and f.classes or nil, f.ggOnly == true,
-        f.maxLevel and ns.Stats.TopLevel(ns.Roster.members) or nil
+        f.maxLevel and ns.Stats.TopLevel(ns.Roster.members) or nil,
+        next(f.roles) and f.roles or nil
 end
 
 local function FilterCount()
@@ -454,6 +462,7 @@ local function FilterCount()
     for _ in pairs(f.classes) do n = n + 1 end
     if f.ggOnly then n = n + 1 end
     if f.maxLevel then n = n + 1 end
+    for _ in pairs(f.roles) do n = n + 1 end
     return n
 end
 
@@ -477,9 +486,11 @@ local function OpenFilterMenu(owner)
     -- Counts per rank and class over the whole roster.
     local rankCount, classCount, classNames, ggCount, topCount = {}, {}, {}, 0, 0
     local top = ns.Stats.TopLevel(ns.Roster.members)
+    local roleCount = {}
     for _, e in ipairs(ns.Roster.members) do
         if e.ggVersion then ggCount = ggCount + 1 end
         if top and e.level == top then topCount = topCount + 1 end
+        if e.role then roleCount[e.role] = (roleCount[e.role] or 0) + 1 end
         if e.rankOrder then rankCount[e.rankOrder] = (rankCount[e.rankOrder] or 0) + 1 end
         if e.classFile then
             classCount[e.classFile] = (classCount[e.classFile] or 0) + 1
@@ -501,6 +512,11 @@ local function OpenFilterMenu(owner)
                 RefreshList()
                 return keepOpen
             end)
+        local roles = root:CreateButton("Role")
+        for _, r in ipairs(ns.Stats.ROLES) do
+            roles:CreateCheckbox(("%s (%d)"):format(r.label, roleCount[r.key] or 0),
+                function() return f.roles[r.key] == true end, Toggle(f.roles, r.key))
+        end
         local ranks = root:CreateButton("Rank")
         for order = 1, ns.Roster.numRanks or 0 do
             local name = GuildControlGetRankName(order)
@@ -523,6 +539,7 @@ local function OpenFilterMenu(owner)
             wipe(f.classes)
             f.ggOnly = nil
             f.maxLevel = nil
+            wipe(f.roles)
             UpdateFilterButton()
             RefreshList()
         end)
@@ -1013,6 +1030,28 @@ local function SetClassIcon(tex, classFile)
     end
 end
 
+-- Blizzard's group-finder role icons (both clients ship the texture).
+local ROLE_ATLAS = { TANK = "roleicon-tiny-tank", HEALER = "roleicon-tiny-healer", DAMAGER = "roleicon-tiny-dps" }
+local function SetRoleIcon(tex, role)
+    local atlas = role and ROLE_ATLAS[role]
+    if atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) then
+        tex:SetAtlas(atlas)
+        tex:SetTexCoord(0, 1, 0, 1)
+        tex:Show()
+        return
+    end
+    if role and GetTexCoordsForRoleSmallCircle then
+        local ok, l, r, t, b = pcall(GetTexCoordsForRoleSmallCircle, role)
+        if ok and l then
+            tex:SetTexture("Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES")
+            tex:SetTexCoord(l, r, t, b)
+            tex:Show()
+            return
+        end
+    end
+    tex:Hide()
+end
+
 local function ChartOptions()
     local s = ns.db.settings
     return {
@@ -1027,11 +1066,19 @@ end
 function UI.ShowOnRoster(row)
     local f = FilterStore()
     local s = ns.db.settings
+    -- Role bars and role headers filter by role; "Role not known" has no filter.
+    local byRole = row.header or chartsUI.mode == "role"
+    if byRole and not row.role then return end
     wipe(f.ranks)
     wipe(f.classes)
+    wipe(f.roles)
     f.ggOnly = nil
     f.maxLevel = s.chartMaxLevel or nil
-    if row.classFile then f.classes[row.classFile] = true end
+    if byRole then
+        f.roles[row.role] = true
+    elseif row.classFile then
+        f.classes[row.classFile] = true
+    end
     s.onlineOnly = s.chartOnlineOnly or false
     s.mainsOnly = s.chartMainsOnly or false
     if roster.onlineCB then roster.onlineCB:SetChecked(s.onlineOnly) end
@@ -1046,7 +1093,9 @@ local function LayoutChartBar(row)
     local d = row.data
     if not d then return end
     local track = row:GetWidth() - CHART_LABEL_WIDTH - CHART_COUNT_WIDTH
-    local w = chartsUI.max > 0 and track * d.count / chartsUI.max or 0
+    -- Role headers (Specs chart) are scaled against each other, specs likewise.
+    local max = d.header and chartsUI.headerMax or chartsUI.max
+    local w = max > 0 and track * d.count / max or 0
     row.bar:SetWidth(math.max(w, 1))
     row.bar:SetShown(d.count > 0)
 end
@@ -1081,19 +1130,34 @@ local function InitChartRow(row, d)
             GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
             GameTooltip:SetText(data.label, 1, 1, 1)
             local base = chartsUI.mode == "profession" and "of members with a known profession"
-                or chartsUI.mode == "spec" and "of members with a known spec" or "of members counted"
+                or chartsUI.mode == "spec" and "of members with a known spec"
+                or chartsUI.mode == "role" and "of members with a known role" or "of members counted"
             GameTooltip:AddLine(("%d · %d%% %s"):format(data.count, math.floor(data.share * 100 + 0.5), base),
                 nil, nil, nil, true)
-            GameTooltip:AddLine("Click to see them on the roster.", 0.7, 0.7, 0.7, true)
+            if not ((data.header or chartsUI.mode == "role") and not data.role) then
+                GameTooltip:AddLine("Click to see them on the roster.", 0.7, 0.7, 0.7, true)
+            end
             GameTooltip:Show()
         end)
         row:SetScript("OnLeave", GameTooltip_Hide)
     end
     row.data = d
     local cr, cg, cb = PROFESSION_COLOR[1], PROFESSION_COLOR[2], PROFESSION_COLOR[3]
-    local color = d.classFile and C_ClassColor and C_ClassColor.GetClassColor(d.classFile)
-    if color then cr, cg, cb = color.r, color.g, color.b end
-    SetClassIcon(row.icon, d.classFile)
+    local roleInfo = (d.header or chartsUI.mode == "role") and ns.Stats.ROLE_BY_KEY[d.role or ""]
+    local color = not roleInfo and d.classFile and C_ClassColor and C_ClassColor.GetClassColor(d.classFile)
+    if roleInfo then
+        cr, cg, cb = roleInfo.color[1], roleInfo.color[2], roleInfo.color[3]
+    elseif d.header then
+        cr, cg, cb = 0.6, 0.6, 0.6
+    elseif color then
+        cr, cg, cb = color.r, color.g, color.b
+    end
+    -- Specs grouped by role: specs sit indented under their role's header.
+    local indent = d.indent and 16 or 0
+    row.icon:SetPoint("LEFT", 6 + indent, 0)
+    row.name:SetPoint("LEFT", 34 + indent, 0)
+    row.name:SetFontObject(d.header and "GameFontNormalLarge" or "GameFontNormal")
+    if roleInfo or d.header then SetRoleIcon(row.icon, d.role) else SetClassIcon(row.icon, d.classFile) end
     row.name:SetText(d.label)
     row.name:SetTextColor(cr, cg, cb)
     row.bar:SetVertexColor(cr, cg, cb)
@@ -1111,15 +1175,23 @@ function UI.RefreshCharts()
     chartsUI.maxCB.Text:SetText(top and ("Max level (%d)"):format(top) or "Max level")
 
     local list, total, known = ns.Stats.Counts(ns.Roster.members, mode, ChartOptions())
-    local max = 0
-    for _, r in ipairs(list) do if r.count > max then max = r.count end end
-    chartsUI.max = max
+    if mode == "spec" then list = ns.Stats.GroupByRole(list) end
+    local max, headerMax = 0, 0
+    for _, r in ipairs(list) do
+        if r.header then
+            if r.count > headerMax then headerMax = r.count end
+        elseif r.count > max then
+            max = r.count
+        end
+    end
+    chartsUI.max, chartsUI.headerMax = max, headerMax
     chartsUI.box:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
 
     local what = s.chartOnlineOnly and "online" or "members"
     if s.chartMainsOnly then what = s.chartOnlineOnly and "online mains" or "mains" end
     local text = ("%d %s"):format(total, what)
     if mode == "spec" then text = text .. (" · spec known for %d"):format(known)
+    elseif mode == "role" then text = text .. (" · role known for %d"):format(known)
     elseif mode == "profession" then text = text .. (" · %d with professions"):format(known) end
     if s.chartMainsOnly and not UI.AnyAlts() then text = text .. " |cff8a8a8a(no alts linked yet)|r" end
     chartsUI.total:SetText(text)
@@ -1127,7 +1199,7 @@ function UI.RefreshCharts()
     local empty
     if #ns.Roster.members == 0 then
         empty = "The guild roster hasn't loaded yet."
-    elseif mode == "spec" and #list == 0 then
+    elseif (mode == "spec" or mode == "role") and #list == 0 then
         empty = "No specs known yet. Specs come from guildmates who run Guild Guardian and share, "
             .. "and from inspecting guildmates you target or group with."
     elseif #list == 0 then
@@ -2151,7 +2223,7 @@ local function BuildRosterPage(page)
     roster.filterButton:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText("Filter", 1, 1, 1)
-        GameTooltip:AddLine("Members running Guild Guardian, members at max level (the highest level anyone in the guild has reached), and any number of ranks and classes. Nothing picked shows everyone.", nil, nil, nil, true)
+        GameTooltip:AddLine("Members running Guild Guardian, members at max level (the highest level anyone in the guild has reached), and any number of roles, ranks, and classes. Nothing picked shows everyone.", nil, nil, nil, true)
         GameTooltip:Show()
     end)
     roster.filterButton:HookScript("OnLeave", GameTooltip_Hide)

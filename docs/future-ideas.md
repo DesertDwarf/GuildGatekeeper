@@ -61,6 +61,13 @@ H. **[Built 2026-11-24, needs in-game test]** **Charts page** (Ric): one
    search for spec/profession, the chart's toggles; the roster's Filter
    menu gained "Max level only" for this).
 
+I. **[Built 2026-11-26, 0.4.0-beta.1]** **Roles** (Ric): Tank / Healer / DPS
+   from the game's spec data (retail), else class (Hunter, Mage, Rogue,
+   Warlock are always DPS) or English spec/tree names (`Stats.Role`).
+   Roles chart, Specs chart grouped by role with totals, roster Filter >
+   Role (multi-select), optional Role column. Forever's Feral Combat
+   counts as DPS.
+
 ## From Guild Manager (Ric's favorite addon; `GuildManager-0.9.1.zip`)
 
 Ideas only; GG builds its own versions. Its raid log, attendance and soft
