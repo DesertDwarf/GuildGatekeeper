@@ -11,7 +11,12 @@ Guild Guardian
 
 ## Summary (one line, shown in listings)
 
-ALPHA. Guild management for officers and members: a fuller roster with alts, charts, an inactivity report, an audit log that keeps history, and a guild bank copy you can read anywhere.
+Guild management for members and officers: a fuller roster with alts, charts, an inactivity report, a lasting audit log, and a guild bank copy you can read anywhere. Alpha test.
+
+## Form settings (2026-11-26)
+
+- Class: Addons. Allow Comments: on. Unlisted: off (Ric wants it findable).
+- License: MIT. File release type: Beta (Alpha-only projects aren't in the CurseForge app).
 
 ## Description
 
