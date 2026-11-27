@@ -74,4 +74,13 @@ check("single invite", G.Invite(roster[2]) and invited[1] == "P2")
 group.leader, invited = false, {}
 check("not leader", not G.CanInvite() and not G.Invite(roster[3]) and #invited == 0)
 
+-- Stopping a batch: queued invites are dropped.
+group.members, group.raid, group.leader, invited = {}, false, true, {}
+G.InviteMany(roster)
+check("batch waiting", #invited == 4 and G.Queued() == 8)
+G.Cancel()
+check("stopped", G.Queued() == 0)
+accept("P1")
+check("nothing more sent after stop", #invited == 4)
+
 print(("all %d checks passed"):format(pass))

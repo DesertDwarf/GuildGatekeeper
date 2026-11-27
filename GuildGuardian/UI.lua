@@ -2167,25 +2167,45 @@ local function InviteTooltip(e)
 end
 
 function UI.InviteAllShown()
-    local list = roster.shown or {}
-    local n = ns.Group.CountInvitable(list)
+    -- The list as shown right now: a roster refresh while the popup is open
+    -- can't change who gets invited.
+    local list = {}
+    for _, e in ipairs(roster.shown or {}) do
+        if ns.Group.Invitable(e) then list[#list + 1] = e end
+    end
+    local n = #list
     if n == 0 then
         ns.Print("nobody shown can be invited (they're offline or already in your group).")
         return
     end
-    StaticPopupDialogs.GUILDGUARDIAN_INVITE_ALL = StaticPopupDialogs.GUILDGUARDIAN_INVITE_ALL or {
-        text = "%s",
-        button1 = YES, button2 = NO,
-        OnAccept = function() ns.Group.InviteMany(roster.shown or {}) end,
-        timeout = 0, whileDead = true, hideOnEscape = true,
-    }
-    local text = n == 1 and "Invite the 1 online member shown to your group?"
-        or ("Invite the %d online members shown to your group?"):format(n)
+    -- A few names, so it's clear who this is.
+    local names = {}
+    for i = 1, math.min(n, 5) do names[i] = ClassColored(list[i].name, list[i].classFile) end
+    local who = table.concat(names, ", ") .. (n > 5 and (", and %d more"):format(n - 5) or "")
+
+    local text = (n == 1 and "Invite 1 guildmate to your group?" or ("Invite %d guildmates to your group?"):format(n))
+        .. "\n\n" .. who
     if n + math.max(GetNumGroupMembers and GetNumGroupMembers() or 0, 1) > 5 then
         text = text .. "\n\nThat's more than a party holds: once someone accepts, the group becomes a raid "
             .. "and the rest are invited (up to 40)."
     end
-    StaticPopup_Show("GUILDGUARDIAN_INVITE_ALL", text)
+    local ranks, classes, ggOnly, minLevel, roles = UI.ActiveFilterSets()
+    local filtered = ranks or classes or ggOnly or minLevel or roles or (filters.text or "") ~= ""
+    if not filtered and n > 5 then
+        text = text .. "\n\n|cffff5555No filter or search is on: this is everyone online in the guild.|r"
+    end
+    -- Rebuilt each time: the button names the count ("Invite 39"), and the
+    -- safe choice (Cancel) is what Esc and Enter do.
+    StaticPopupDialogs.GUILDGUARDIAN_INVITE_ALL = {
+        text = "%s",
+        button1 = ("Invite %d"):format(n),
+        button2 = CANCEL or "Cancel",
+        OnAccept = function(_, data) ns.Group.InviteMany(data) end,
+        showAlert = n > 5,
+        timeout = 0, whileDead = true, hideOnEscape = true,
+        enterClicksFirstButton = false,
+    }
+    StaticPopup_Show("GUILDGUARDIAN_INVITE_ALL", text, nil, list)
 end
 
 -- Joining or leaving a group changes who can be invited.
@@ -2205,9 +2225,14 @@ function UI.OpenMemberMenu(owner, e)
         end)
         whisper:SetEnabled(e.online and not e.isSelf)
         root:CreateDivider()
-        local n = ns.Group.CountInvitable(roster.shown or {})
-        local all = root:CreateButton(("Invite everyone shown who's online (%d)…"):format(n), UI.InviteAllShown)
-        all:SetEnabled(n > 0 and ns.Group.CanInvite())
+        local waiting = ns.Group.Queued()
+        if waiting > 0 then
+            root:CreateButton(("Stop sending invites (%d waiting)"):format(waiting), function() ns.Group.Cancel() end)
+        else
+            local n = ns.Group.CountInvitable(roster.shown or {})
+            local all = root:CreateButton(("Invite everyone shown who's online (%d)…"):format(n), UI.InviteAllShown)
+            all:SetEnabled(n > 0 and ns.Group.CanInvite())
+        end
     end)
 end
 

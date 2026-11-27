@@ -113,6 +113,17 @@ function Group.InviteMany(entries)
     return total
 end
 
+-- Invites still waiting for room in the group (not sent yet).
+function Group.Queued() return #queue end
+
+-- Drops the invites not sent yet (ones already sent can't be taken back).
+function Group.Cancel()
+    local n = #queue
+    wipe(queue)
+    wipe(sent)
+    if n > 0 then ns.Print(("stopped: %d invite%s not sent."):format(n, n == 1 and "" or "s")) end
+end
+
 -- How many of `entries` an "invite everyone shown" would invite.
 function Group.CountInvitable(entries)
     local n = 0
