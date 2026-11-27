@@ -16,6 +16,8 @@ Guild management for members and officers: a fuller roster with alts, charts, an
 ## Form settings (2026-11-26)
 
 - Class: Addons. Allow Comments: on. Unlisted: off (Ric wants it findable).
+- Main category: Guild. Additional: Tooltip, Bags & Inventory (guild bank copy), Professions.
+- Game versions on upload: match the TOC (retail 120105 = 12.1.5, Forever 16001 = 1.60.1).
 - License: MIT. File release type: Beta (Alpha-only projects aren't in the CurseForge app).
 
 ## Description
