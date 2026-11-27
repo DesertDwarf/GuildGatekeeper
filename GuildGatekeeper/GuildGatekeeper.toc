@@ -3,7 +3,7 @@
 ## Notes: Guild roster, alt linking, and rank management for WoW: Forever and retail.
 ## Author: Ric Fischer
 ## Category: Guild
-## IconTexture: Interface\Icons\INV_Shirt_GuildTabard_01
+## IconTexture: Interface\AddOns\GuildGatekeeper\Media\Logo
 ## Version: 0.4.0-beta.1
 ## SavedVariables: GuildGatekeeperDB
 ## SavedVariablesPerCharacter: GuildGatekeeperCharDB

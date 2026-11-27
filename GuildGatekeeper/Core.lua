@@ -5,6 +5,9 @@ local ADDON_NAME, ns = ...
 ns.version = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version")) or "dev"
 local SCHEMA = 1
 
+-- The addon logo (window badge, minimap button; the TOC's IconTexture too).
+ns.LOGO = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Media\\Logo"
+
 -------------------------------------------------------------------------------
 -- Secret-value helpers
 -- On the 12.x engine some API results become "secret" during chat-messaging
