@@ -14,3 +14,6 @@ desktop.ini
 # Packaging output
 *.zip
 .release/
+
+# Screenshots with guildmates' real names and Discord handles (kept local)
+assets/screenshots/curseforge/unblurred/
