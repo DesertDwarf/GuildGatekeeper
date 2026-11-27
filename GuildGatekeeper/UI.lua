@@ -3219,6 +3219,23 @@ local function Build()
     table.insert(UISpecialFrames, "GuildGatekeeperFrame")   -- Esc closes it
     frame:Hide()
 
+    -- The logo, sticking out past the top-left corner like a portrait.
+    -- Dragging it moves the window too.
+    local badge = CreateFrame("Frame", nil, frame)
+    badge:SetSize(64, 64)
+    badge:SetPoint("CENTER", frame, "TOPLEFT", 14, -12)
+    badge:SetFrameLevel(frame:GetFrameLevel() + 30)
+    badge.tex = badge:CreateTexture(nil, "ARTWORK")
+    badge.tex:SetAllPoints()
+    badge.tex:SetTexture("Interface\\AddOns\\GuildGatekeeper\\Media\\Logo")
+    badge:EnableMouse(true)
+    badge:RegisterForDrag("LeftButton")
+    badge:SetScript("OnDragStart", function() frame:GetScript("OnDragStart")(frame) end)
+    badge:SetScript("OnDragStop", function() frame:GetScript("OnDragStop")(frame) end)
+    UI.badge = badge
+    -- Keep the part that sticks out on screen too.
+    frame:SetClampRectInsets(-20, 0, 20, 0)
+
     -- Resizable from the bottom-right grip (not in combat: it moves the
     -- secure buttons; not while docked in compact mode).
     frame:SetResizable(true)
