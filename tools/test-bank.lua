@@ -17,7 +17,7 @@ local ns = {
     IsSecret = function() return false end,
     GuildData = function() return g end,
 }
-assert(loadfile("../GuildGuardian/Bank.lua"))("GuildGuardian", ns)
+assert(loadfile("../GuildGatekeeper/Bank.lua"))("GuildGatekeeper", ns)
 local Bank = ns.Bank
 local pass = 0
 local function check(label, cond)

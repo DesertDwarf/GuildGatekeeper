@@ -1,16 +1,16 @@
 ## Interface: 16001, 120105
-## Title: Guild Guardian
+## Title: Guild Gatekeeper
 ## Notes: Guild roster, alt linking, and rank management for WoW: Forever and retail.
 ## Author: Ric Fischer
 ## Category: Guild
 ## IconTexture: Interface\Icons\INV_Shirt_GuildTabard_01
 ## Version: 0.4.0-beta.1
-## SavedVariables: GuildGuardianDB
-## SavedVariablesPerCharacter: GuildGuardianCharDB
+## SavedVariables: GuildGatekeeperDB
+## SavedVariablesPerCharacter: GuildGatekeeperCharDB
 ## OptionalDeps: EllesmereUI
-## AddonCompartmentFunc: GuildGuardian_OnAddonCompartmentClick
-## AddonCompartmentFuncOnEnter: GuildGuardian_OnAddonCompartmentEnter
-## AddonCompartmentFuncOnLeave: GuildGuardian_OnAddonCompartmentLeave
+## AddonCompartmentFunc: GuildGatekeeper_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: GuildGatekeeper_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: GuildGatekeeper_OnAddonCompartmentLeave
 
 Core.lua
 AuditLog.lua

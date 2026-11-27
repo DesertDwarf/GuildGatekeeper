@@ -1,4 +1,4 @@
--- Guild Guardian: minimap button and retail's addon compartment entry.
+-- Guild Gatekeeper: minimap button and retail's addon compartment entry.
 --
 -- The button is a standard round minimap button (the same art and layout as
 -- most addons'), draggable around the minimap edge. EllesmereUI's minimap
@@ -37,7 +37,7 @@ local SECTIONS = {
 
 local function OpenMenu(owner)
     MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle("Guild Guardian")
+        root:CreateTitle("Guild Gatekeeper")
         for _, s in ipairs(SECTIONS) do
             root:CreateButton(s.label, function() ns.UI.Show(s.key) end)
         end
@@ -56,7 +56,7 @@ end
 
 local function ShowTooltip(owner, anchor)
     GameTooltip:SetOwner(owner, anchor or "ANCHOR_LEFT")
-    GameTooltip:SetText("Guild Guardian", 1, 1, 1)
+    GameTooltip:SetText("Guild Gatekeeper", 1, 1, 1)
     GameTooltip:AddLine("Left-click: open or close", nil, nil, nil, true)
     GameTooltip:AddLine("Right-click: go to a section", nil, nil, nil, true)
     if owner == button then GameTooltip:AddLine("Drag: move around the minimap", nil, nil, nil, true) end
@@ -96,7 +96,7 @@ end
 
 local function Create()
     if button then return end
-    button = CreateFrame("Button", "GuildGuardianMinimapButton", Minimap)
+    button = CreateFrame("Button", "GuildGatekeeperMinimapButton", Minimap)
     button:SetSize(31, 31)
     button:SetFrameStrata("MEDIUM")
     button:SetFrameLevel(8)
@@ -177,14 +177,14 @@ end)
 -- Addon compartment (retail's addons menu by the minimap; TOC fields)
 -------------------------------------------------------------------------------
 -- Blizzard calls these as (addonName, mouseButton) and (addonName, menuButton).
-function GuildGuardian_OnAddonCompartmentClick(_, mouseButton)
+function GuildGatekeeper_OnAddonCompartmentClick(_, mouseButton)
     OnClick(AddonCompartmentFrame or UIParent, mouseButton)
 end
 
-function GuildGuardian_OnAddonCompartmentEnter(_, menuButton)
+function GuildGatekeeper_OnAddonCompartmentEnter(_, menuButton)
     ShowTooltip(menuButton or UIParent, "ANCHOR_LEFT")
 end
 
-function GuildGuardian_OnAddonCompartmentLeave()
+function GuildGatekeeper_OnAddonCompartmentLeave()
     GameTooltip:Hide()
 end

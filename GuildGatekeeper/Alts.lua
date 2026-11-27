@@ -1,6 +1,6 @@
--- Guild Guardian: main-to-alt links (spec F4, §5).
+-- Guild Gatekeeper: main-to-alt links (spec F4, §5).
 -- Links are stored per guild, keyed by GUID, one level deep:
---   GuildGuardianDB.guilds[clubId].links[altGUID] = { main = mainGUID, src, by, ts }
+--   GuildGatekeeperDB.guilds[clubId].links[altGUID] = { main = mainGUID, src, by, ts }
 -- Linking to an alt re-points to that alt's main, so groups never nest.
 -- Who may link: the GM picks the lowest rank allowed (that rank and every rank
 -- above it). Links are local to each player's GG for now; sharing them, and the

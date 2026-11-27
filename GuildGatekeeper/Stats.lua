@@ -1,4 +1,4 @@
--- Guild Guardian: guild statistics for the Charts page (counting only; the
+-- Guild Gatekeeper: guild statistics for the Charts page (counting only; the
 -- chart itself is drawn in UI.lua).
 local _, ns = ...
 

@@ -1,13 +1,13 @@
 ---
-title: Guild Guardian — v1 design spec
-relevance: Design spec for the Guild Guardian addon on WoW Forever covering the v1 feature cut, UI wireframes, the secure promote/demote button, data collection (C_Club roster, inspect, addon comms), SavedVariables layout, the EllesmereUI theme, and the pre-coding /run test plan.
-tags: [guild-guardian, wow, forever, addon, spec, guild-ranks, secure-button, savedvariables, ellesmereui]
+title: Guild Gatekeeper — v1 design spec
+relevance: Design spec for the Guild Gatekeeper addon on WoW Forever covering the v1 feature cut, UI wireframes, the secure promote/demote button, data collection (C_Club roster, inspect, addon comms), SavedVariables layout, the EllesmereUI theme, and the pre-coding /run test plan.
+tags: [guild-gatekeeper, wow, forever, addon, spec, guild-ranks, secure-button, savedvariables, ellesmereui]
 created: 2026-11-11
 status: v0.3 — Brann review applied; all must-have in-game tests passed (2026-11-11); awaiting Ric's approval
 author: Sam
 ---
 
-# Guild Guardian — v1 design spec
+# Guild Gatekeeper — v1 design spec
 
 Builds on the project brief (Clairvoyance workspace: `.clairvoyance/Docs/project-brief.md`, not in git). Ric's in-game results from 2026-11-11 are treated as ground truth. **No code until Ric approves this spec.**
 
@@ -30,10 +30,10 @@ Builds on the project brief (Clairvoyance workspace: `.clairvoyance/Docs/project
 | F5 | Promote/demote buttons (one click = one step) | ✅ v1 | Secure macro button (§3) |
 | F6 | "Set rank to X" helper: shows the steps remaining; the button stays armed until the target is reached | ✅ v1 | Still one click per step, so no bulk |
 | F7 | Rank editor: add, delete (empty ranks only), move up/down; **rename hands off to Blizzard's rank settings** | ✅ v1 | Add/delete/up ✅, down ✅ (T3). `GuildControlSaveRank` is **blocked** from addon code ✅❌ (T1) |
-| F8 | Addon comms: members running Guild Guardian share their own spec, item level, gear, professions, and main | ✅ v1 | §4.3 |
+| F8 | Addon comms: members running Guild Gatekeeper share their own spec, item level, gear, professions, and main | ✅ v1 | §4.3 |
 | F9 | Opportunistic inspect (target or group member, out of combat) | ✅ v1 | §4.2. Spec via inspect ❓ (T9) |
 | F10 | EllesmereUI skin when EUI is installed | ✅ v1 | §7. Cheap through EUI's public API |
-| F11 | Local audit log of rank changes made through Guild Guardian | ✅ v1 | Small. Useful for officers |
+| F11 | Local audit log of rank changes made through Guild Gatekeeper | ✅ v1 | Small. Useful for officers |
 | F12 | Rank permission flags editor | ⏭ v2, likely ❌ | Probably blocked like `GuildControlSaveRank` (T2 would confirm). v1 shows the flags read-only, plus an "Open Blizzard rank settings" button |
 | F13 | Write alt links into public/officer notes | ⏭ v2 | Depends on T5 (`C_GuildInfo.SetNote` is `HasRestrictions`) |
 | F14 | Share alt links between officers over comms | ⏭ v2 | Needs a trust model (who may assert links) |
@@ -45,12 +45,12 @@ Builds on the project brief (Clairvoyance workspace: `.clairvoyance/Docs/project
 
 ## 2. UI layout
 
-One movable window (`GuildGuardianFrame`) with three tabs. Open it with `/gg`, `/guildguardian`, or the minimap/addon-compartment button. Rows are pooled, recycled frames inside a `ScrollBox` (`CreateScrollBoxListLinearView`). Both are in the Mainline family, which Camelot inherits (📄). The window is not secure; only the two promote/demote buttons are (§3).
+One movable window (`GuildGatekeeperFrame`) with three tabs. Open it with `/gg`, `/guildgatekeeper`, or the minimap/addon-compartment button. Rows are pooled, recycled frames inside a `ScrollBox` (`CreateScrollBoxListLinearView`). Both are in the Mainline family, which Camelot inherits (📄). The window is not secure; only the two promote/demote buttons are (§3).
 
 ### 2.1 Roster tab (list + detail)
 
 ```wireloom
-window "Guild Guardian — <XP Church>":
+window "Guild Gatekeeper — <XP Church>":
   tabs:
     tab "Roster" active badge="142"
     tab "Ranks"
@@ -126,7 +126,7 @@ window "Guild Guardian — <XP Church>":
 ### 2.2 Ranks tab (rank editor)
 
 ```wireloom
-window "Guild Guardian — Ranks":
+window "Guild Gatekeeper — Ranks":
   tabs:
     tab "Roster"
     tab "Ranks" active
@@ -200,7 +200,7 @@ window "Link alt to Benaiah Savan":
 -- Created eagerly at PLAYER_LOGIN (never lazily on first /gg, which could be in combat).
 -- Parent: the detail panel. Anchor the buttons TO the panel; never anchor insecure frames
 -- to these buttons, or the panel becomes indirectly protected.
-local promote = CreateFrame("Button", "GuildGuardianPromoteButton", detail,
+local promote = CreateFrame("Button", "GuildGatekeeperPromoteButton", detail,
     "SecureActionButtonTemplate, UIPanelButtonTemplate")
 promote:SetAttribute("type", "macro")
 promote:RegisterForClicks("LeftButtonUp")  -- up phase only, left button only
@@ -246,7 +246,7 @@ Rules:
 
 ```mermaid
 flowchart LR
-  R[C_Club guild roster<br/>everyone, always] --> C[(GuildGuardianDB cache)]
+  R[C_Club guild roster<br/>everyone, always] --> C[(GuildGatekeeperDB cache)]
   I[Inspect<br/>nearby, on demand] --> C
   A[Addon comms GUILD<br/>members running GG] --> C
   C --> UI[Roster + detail<br/>source + age shown]
@@ -261,7 +261,7 @@ Primary source: `C_Club.GetGuildClubId()` → `C_Club.GetClubMembers(clubId)` �
 - **Secret values.** `GetClubMembers`/`GetMemberInfo` are `SecretInChatMessagingLockdown` (📄). A secret value can't be compared, concatenated, used as a table key, or stored, and any of those throws.
   - Skip scans up front while `C_ChatInfo.InChatMessagingLockdown()` (📄 `ChatInfoDocumentation.lua:293`, existence ❓ T15) or `InCombatLockdown()` is true. Feature-detect it (`local f = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown`) rather than assuming it.
   - Lockdown can start **mid-scan**, so guard every field as well: `issecretvalue(v)` (📄) before use. A secret `guid` means skip that member (the GUID is the key). Any other secret field keeps its cached value.
-  - **Never write a secret value into GuildGuardianDB.**
+  - **Never write a secret value into GuildGatekeeperDB.**
 - **Nil handling.** `GetGuildClubId()` can return nil before clubs initialize (`RequiresClubsInitialized` 📄). `GetMemberInfo` can return nil or a partial table. `lastOnline*` is nil for online members. Nil-guard each field, and retry on `CLUB_STREAMS_LOADED`/`INITIAL_CLUBS_LOADED` (❓ event names) or a short timer.
 - **Scan cost.** `CLUB_MEMBER_UPDATED` fires once per member. Coalesce events with a 0.5 s timer, rebuild dirty members only, and for large guilds spread a full rebuild across frames with a per-frame time budget.
 - Legacy fallback `GetGuildRosterInfo(i)`: Forever's own Blizzard UI never calls it (📄 grep of the mirror). Keep it **out** of v1 unless T6b shows it works *and* C_Club turns out to be unreliable.
@@ -275,7 +275,7 @@ Primary source: `C_Club.GetGuildClubId()` → `C_Club.GetClubMembers(clubId)` �
 - Item level: compute an average from links via `C_Item.GetDetailedItemLevelInfo` (❓ minor). Cache item IDs, not full links.
 - Don't fight other inspect addons or the Blizzard inspect frame. Skip if `InspectFrame` is shown, and drop results whose GUID doesn't match the request.
 
-### 4.3 Addon comms (members running Guild Guardian)
+### 4.3 Addon comms (members running Guild Gatekeeper)
 
 - Prefix `GGuard` (≤16 chars). Register it **once at load** with `C_ChatInfo.RegisterAddonMessagePrefix` (otherwise replies are never received). Send via `C_ChatInfo.SendAddonMessage(prefix, msg, "GUILD")` (📄).
 - **Check the `SendAddonMessageResult` return** against `Enum.SendAddonMessageResult.*` names, never raw numbers (📄: `Success`, `AddonMessageThrottle`, `ChannelThrottle`, `AddOnMessageLockdown`, `NotInGuild`, …). On a throttle or lockdown result, re-queue with jittered backoff. Don't drop the message, and treat the failure as non-fatal.
@@ -294,7 +294,7 @@ Primary source: `C_Club.GetGuildClubId()` → `C_Club.GetClubMembers(clubId)` �
 
 ## 5. Main-to-alt linking
 
-- v1 is **local and account-wide**. Links live in `GuildGuardianDB.guilds[key].links[altGUID] = mainGUID`. Only one level is allowed: linking to an alt re-points the link to that alt's main.
+- v1 is **local and account-wide**. Links live in `GuildGatekeeperDB.guilds[key].links[altGUID] = mainGUID`. Only one level is allowed: linking to an alt re-points the link to that alt's main.
 - Members running GG can declare their own main (F8). A declared link is shown as "self-declared", and an officer link set locally as "officer". If the two conflict, the UI shows both.
 - If a linked GUID leaves the guild (it disappears from the roster for more than 7 days), mark the link stale. Don't delete it; give the user a "Clean up" button.
 - v2: write links into notes (T5) and share officer links (F14).
@@ -304,13 +304,13 @@ Primary source: `C_Club.GetGuildClubId()` → `C_Club.GetClubMembers(clubId)` �
 ## 6. SavedVariables layout
 
 ```toc
-## SavedVariables: GuildGuardianDB
-## SavedVariablesPerCharacter: GuildGuardianCharDB
+## SavedVariables: GuildGatekeeperDB
+## SavedVariablesPerCharacter: GuildGatekeeperCharDB
 ## OptionalDeps: EllesmereUI
 ```
 
 ```lua
-GuildGuardianDB = {
+GuildGatekeeperDB = {
   schema = 1,                          -- bump and migrate on change
   settings = { groupAlts = true, autoInspectGroup = false, shareData = true,
                minimap = { hide = false } },
@@ -338,7 +338,7 @@ GuildGuardianDB = {
   },
 }
 
-GuildGuardianCharDB = { schema = 1, window = { point = "CENTER", x = 0, y = 0, w = 860, h = 520 },
+GuildGatekeeperCharDB = { schema = 1, window = { point = "CENTER", x = 0, y = 0, w = 860, h = 520 },
                         tab = "roster", myMain = nil }
 ```
 
@@ -354,7 +354,7 @@ GuildGuardianCharDB = { schema = 1, window = { point = "CENTER", x = 0, y = 0, w
 
 **Feasible, low cost** (📄 from source, ❓ T12 in-game):
 - `EllesmereUI.toc` lists `## Interface: …, 16001`, and the suite ships an `EllesmereUIForeverEssentials` module (`AllowLoadGameType: camelot`). EUI officially targets Forever. Checked at commit `d83ffb7`, 2026-11-10.
-- EUI has a **public third-party skinning API** (`SKINNING_API.md`, `EllesmereUIBlizzardSkin_SkinAPI.lua`, `apiVersion = 4`). Usage: `EllesmereUI.RegisterSkin("GuildGuardian", function(S) … end)`, with primitives `S.Shell`, `S.Button`, `S.EditBox`, `S.Dropdown`, `S.ScrollBar`, `S.Tab`, `S.Checkbox`, `S.CloseButton`, and `S.SortHeaderBar`. Callbacks are pcall-isolated and idempotent. Keep `S` and apply it to pooled roster rows as they're created.
+- EUI has a **public third-party skinning API** (`SKINNING_API.md`, `EllesmereUIBlizzardSkin_SkinAPI.lua`, `apiVersion = 4`). Usage: `EllesmereUI.RegisterSkin("GuildGatekeeper", function(S) … end)`, with primitives `S.Shell`, `S.Button`, `S.EditBox`, `S.Dropdown`, `S.ScrollBar`, `S.Tab`, `S.Checkbox`, `S.CloseButton`, and `S.SortHeaderBar`. Callbacks are pcall-isolated and idempotent. Keep `S` and apply it to pooled roster rows as they're created.
 - Integration is about 40 lines: add `## OptionalDeps: EllesmereUI` and guard with `if EllesmereUI and EllesmereUI.RegisterSkin`. Without EUI, GG uses stock Blizzard templates. **No EUI code or assets are copied**, so there's no licensing question.
 - **Secure promote/demote buttons are skinned (changed 2026-11-11, slice 1).** Reviewing EUI's `WSkin.Button` showed it does a one-time setup only: it fades textures and adds a fill, a HIGHLIGHT-layer hover, and a border. It adds no scripts, hooks, or combat-time updates. GG applies it to the secure buttons only out of combat (deferred to `PLAYER_REGEN_ENABLED` otherwise). T14 (hover and click in combat with `taintLog`) is still to be run; if it shows ADDON_ACTION_BLOCKED, pass `secure=true` buttons to nothing (one-line revert in `UI.lua`).
 
@@ -364,7 +364,7 @@ GuildGuardianCharDB = { schema = 1, window = { point = "CENTER", x = 0, y = 0, w
 
 | File | Role |
 |---|---|
-| `GuildGuardian.toc` | `## Interface: 16001, 120105` (one TOC for Forever and retail), SavedVariables, OptionalDeps. AddOns list: `## Category: Guild` (exactly as GuildTome, so they share the header on Forever) and `## IconTexture: Interface\Icons\INV_Shirt_GuildTabard_01` (Ric, 2026-11-14). No `## Group`: GG has no sub-modules. TOC changes need a client restart, not `/reload` |
+| `GuildGatekeeper.toc` | `## Interface: 16001, 120105` (one TOC for Forever and retail), SavedVariables, OptionalDeps. AddOns list: `## Category: Guild` (exactly as GuildTome, so they share the header on Forever) and `## IconTexture: Interface\Icons\INV_Shirt_GuildTabard_01` (Ric, 2026-11-14). No `## Group`: GG has no sub-modules. TOC changes need a client restart, not `/reload` |
 | `Core.lua` | Events, DB init and migration, slash commands |
 | `Roster.lua` | C_Club scan, model, search/filter |
 | `Ranks.lua` | Rank editor calls (§2.2) |

@@ -1,6 +1,6 @@
--- Guild Guardian: guildmate tooltips. Hovering a guildmate's character adds
+-- Guild Gatekeeper: guildmate tooltips. Hovering a guildmate's character adds
 -- their rank and main/alt status, plus spec and item level when known
--- (shared or inspected). Setting: Settings > "Show Guild Guardian info in
+-- (shared or inspected). Setting: Settings > "Show Guild Gatekeeper info in
 -- guildmates' tooltips".
 local _, ns = ...
 

@@ -1,4 +1,4 @@
-Guild Guardian - beta test build 0.4.0-beta.1
+Guild Gatekeeper - beta test build 0.4.0-beta.1
 =============================================
 
 Thanks for helping test! This build works in WoW: Forever and in retail.
@@ -15,36 +15,40 @@ in one list you can copy from, instead of popups:
 
 INSTALL
 1. Close WoW completely.
-2. If you have an older Guild Guardian, delete its folder first.
-3. Unzip so the folder lands here (one folder named GuildGuardian):
-   Forever: World of Warcraft\_forever_\Interface\AddOns\GuildGuardian
-   Retail:  World of Warcraft\_retail_\Interface\AddOns\GuildGuardian
-4. Start WoW and make sure "Guild Guardian" is enabled in the AddOns list
+2. If you have an older build, delete its folder first. Earlier builds
+   were called Guild Guardian (folder GuildGuardian); the new name is
+   Guild Gatekeeper, because another addon already uses the old name.
+   Your old settings and audit history don't carry over. Alt links come
+   back by themselves from guildmates who run it.
+3. Unzip so the folder lands here (one folder named GuildGatekeeper):
+   Forever: World of Warcraft\_forever_\Interface\AddOns\GuildGatekeeper
+   Retail:  World of Warcraft\_retail_\Interface\AddOns\GuildGatekeeper
+4. Start WoW and make sure "Guild Gatekeeper" is enabled in the AddOns list
    at character select (it's listed under "Guild").
 
 FIRST LOGIN
-About 10 seconds after you log in, Guild Guardian asks whether to share
+About 10 seconds after you log in, Guild Gatekeeper asks whether to share
 your character's spec, item level, and profession levels with guildmates
 who also run it. Yes or No are both fine. Pressing Esc counts as No.
 You can change your answer any time under Settings.
 
 OPEN IT
    Minimap button  left-click opens or closes; right-click picks a section
-   Key bindings    Options > Keybindings > Guild Guardian
+   Key bindings    Options > Keybindings > Guild Gatekeeper
    /gg             opens or closes the window
    /gg settings    opens Settings
    /gg comms       prints sharing status (send this to Ric if sharing or
                    alt links don't seem to arrive)
    /gg version     prints the version
    /gg reset       puts the window back at its default size and place
-With EllesmereUI installed, Guild Guardian's settings are also in
+With EllesmereUI installed, Guild Gatekeeper's settings are also in
 EllesmereUI's options window, at the bottom of its sidebar.
 
 WHAT TO TRY
 - Roster: search; "Online only" and "Mains only"; the Filter button
-  (rank, class, "Runs Guild Guardian"); Columns (choose, drag headers to
+  (rank, class, "Runs Guild Gatekeeper"); Columns (choose, drag headers to
   reorder, click a header to sort). Click a member for details.
-- Who runs it: Filter > "Runs Guild Guardian", or turn on the GG column.
+- Who runs it: Filter > "Runs Guild Gatekeeper", or turn on the GG column.
   Testers should see each other there within a minute of logging in.
 - Sharing: testers who share should see each other's spec, item level,
   and real profession levels (like "Mining 120/150").
@@ -80,7 +84,7 @@ WHAT TO TRY
   main or alt, and spec and item level when known. Settings can turn this
   off.
 - Getting started: a checklist page that opens the first time you open
-  Guild Guardian (it's in the sidebar afterwards).
+  Guild Gatekeeper (it's in the sidebar afterwards).
 - Audit log: joins, leaves, promotions, demotions, and alt link changes,
   kept even after Blizzard's own guild log forgets them.
 - Bank: visit the guild bank once, then open the Bank section anywhere:
@@ -90,7 +94,7 @@ KNOWN LIMITS IN THIS BUILD
 - Forever has no specs (it uses talent trees): your own "spec" is the
   tree with the most points, and other players' only appear if they
   share it.
-- Notes can't be edited inside Guild Guardian (Blizzard blocks it);
+- Notes can't be edited inside Guild Gatekeeper (Blizzard blocks it);
   "Edit notes..." opens Blizzard's guild window instead.
 - Renaming ranks opens Blizzard's own rank panel.
 - Invites go through Blizzard's own box (Blizzard blocks addons from

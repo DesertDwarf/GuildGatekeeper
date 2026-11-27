@@ -1,4 +1,4 @@
--- Guild Guardian: guild bank copy and log archive.
+-- Guild Gatekeeper: guild bank copy and log archive.
 --
 -- The game only answers guild bank questions while the player is at the
 -- bank, so each visit GG asks for every tab the player can view, its log,

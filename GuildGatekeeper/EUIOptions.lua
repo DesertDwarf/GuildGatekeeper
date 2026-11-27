@@ -1,4 +1,4 @@
--- Guild Guardian: a section in EllesmereUI's options window (EUI plugin API,
+-- Guild Gatekeeper: a section in EllesmereUI's options window (EUI plugin API,
 -- see PLUGINS_API.md in the EllesmereUI repo). Optional: without EUI this
 -- file does nothing and GG's own Settings page is the only place for these
 -- options. Both places read and write the same saved settings.
@@ -29,7 +29,7 @@ local function BuildPage(_, parent, yOffset)
     _, h = W:Toggle(parent, "Share my spec, item level, and profession levels", y,
         function() return ns.Comms.IsSharing() end,
         function(v) ns.Comms.SetSharing(v) end,
-        "Only guildmates who also run Guild Guardian receive it. Turning this off stops new updates; "
+        "Only guildmates who also run Guild Gatekeeper receive it. Turning this off stops new updates; "
         .. "what you already shared stays with them, marked with the date it was shared. "
         .. "On or off, you still see what other guildmates share."); y = y - h
 
@@ -48,8 +48,8 @@ local function BuildPage(_, parent, yOffset)
     _, h = W:Dropdown(parent, "My main character", y, values,
         function() return ns.Declared.MyMain() or "none" end,
         function(v) ns.Declared.SetMyMain(v ~= "none" and v or nil) end, order,
-        "Shown to guildmates who run Guild Guardian, as a hint for officers; it doesn't change their alt links. "
-        .. "Log in once on each of your characters so Guild Guardian knows they're yours."); y = y - h
+        "Shown to guildmates who run Guild Gatekeeper, as a hint for officers; it doesn't change their alt links. "
+        .. "Log in once on each of your characters so Guild Gatekeeper knows they're yours."); y = y - h
 
     _, h = W:SectionHeader(parent, "APPEARANCE", y); y = y - h
     if hasSkinAPI then
@@ -60,7 +60,7 @@ local function BuildPage(_, parent, yOffset)
                 -- EUI's own popup: Blizzard's would open behind EUI's window.
                 if EllesmereUI.ShowConfirmPopup then
                     EllesmereUI:ShowConfirmPopup({
-                        title = "Guild Guardian",
+                        title = "Guild Gatekeeper",
                         message = "Reload the interface now to apply the theme change?",
                         confirmText = "Reload Now", cancelText = "Later",
                         reload = true,
@@ -70,7 +70,7 @@ local function BuildPage(_, parent, yOffset)
                 end
                 ns.UI.RefreshSettings()
             end,
-            "Takes effect after a reload. Without it, Guild Guardian uses Blizzard's standard look."); y = y - h
+            "Takes effect after a reload. Without it, Guild Gatekeeper uses Blizzard's standard look."); y = y - h
     end
     _, h = W:Toggle(parent, "Show the guild crest in the sidebar", y,
         function() return Settings().showCrest ~= false end,
@@ -84,14 +84,14 @@ local function BuildPage(_, parent, yOffset)
     _, h = W:Toggle(parent, "Show the minimap button", y,
         function() return ns.Minimap.IsShown() end,
         function(v) ns.Minimap.SetShown(v) end,
-        "Left-click opens or closes Guild Guardian; right-click goes to a section. "
-        .. "On retail, Guild Guardian is also in the addons menu by the minimap."); y = y - h
+        "Left-click opens or closes Guild Gatekeeper; right-click goes to a section. "
+        .. "On retail, Guild Gatekeeper is also in the addons menu by the minimap."); y = y - h
 
     _, h = W:Toggle(parent, "Add rank and main/alt to guildmates' tooltips", y,
         function() return ns.Tooltips.IsEnabled() end,
         function(v) ns.Tooltips.SetEnabled(v); ns.UI.RefreshSettings() end,
         "Hovering a guildmate's character shows their rank, whether it's a main or an alt, "
-        .. "and their spec and item level when Guild Guardian knows them."); y = y - h
+        .. "and their spec and item level when Guild Gatekeeper knows them."); y = y - h
 
     _, h = W:SectionHeader(parent, "WINDOW", y); y = y - h
     local scaleValues, scaleOrder = {}, {}
@@ -102,9 +102,9 @@ local function BuildPage(_, parent, yOffset)
     _, h = W:Dropdown(parent, "Window size", y, scaleValues,
         function() return ns.UI.GetScale() end,
         function(v) ns.UI.SetScale(v) end, scaleOrder,
-        "Makes the whole Guild Guardian window, text included, larger or smaller."); y = y - h
+        "Makes the whole Guild Gatekeeper window, text included, larger or smaller."); y = y - h
     _, h = W:WideButton(parent, "Reset window size and position", y, function() ns.UI.ResetWindow() end, 320); y = y - h
-    _, h = W:WideButton(parent, "Open Guild Guardian", y, function()
+    _, h = W:WideButton(parent, "Open Guild Gatekeeper", y, function()
         -- EUI's options window sits above GG; close it so GG isn't hidden behind.
         if EllesmereUI.Hide then EllesmereUI:Hide() end
         ns.UI.Show()
@@ -115,12 +115,12 @@ end
 
 if EllesmereUI and EllesmereUI.RegisterPlugin then
     EllesmereUI.RegisterPlugin(PLUGIN_ID, {
-        label = "Guild Guardian",
+        label = "Guild Gatekeeper",
         modules = {
             {
                 key = MODULE_KEY,
                 title = "Settings",
-                description = "Guild Guardian's options. The same options are on the Settings page of the Guild Guardian window.",
+                description = "Guild Gatekeeper's options. The same options are on the Settings page of the Guild Gatekeeper window.",
                 pages = { "General" },
                 buildPage = BuildPage,
                 -- Rebuilt (not just re-read): the character list can change.

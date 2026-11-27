@@ -1,17 +1,17 @@
-// Guild Guardian dev check: parses every addon Lua file and lists the globals
+// Guild Gatekeeper dev check: parses every addon Lua file and lists the globals
 // each file references, so typos (which Lua treats as nil globals) stand out.
 //
 //   cd tools && npm install && node check-lua.js
 //
 // Exit code 1 if any file fails to parse. Review the globals list by eye: every
-// name should be a WoW API, a Lua builtin, or one of ours (GuildGuardian*,
-// SLASH_GUILDGUARDIAN*). An unexpected name is usually a misspelled local or a
+// name should be a WoW API, a Lua builtin, or one of ours (GuildGatekeeper*,
+// SLASH_GUILDGATEKEEPER*). An unexpected name is usually a misspelled local or a
 // local used above its declaration.
 const fs = require('fs');
 const path = require('path');
 const luaparse = require('luaparse');
 
-const addonDir = path.join(__dirname, '..', 'GuildGuardian');
+const addonDir = path.join(__dirname, '..', 'GuildGatekeeper');
 const files = fs.readdirSync(addonDir).filter((f) => f.endsWith('.lua')).sort();
 let failed = 0;
 const badEscapes = [];

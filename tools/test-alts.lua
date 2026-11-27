@@ -23,8 +23,8 @@ local ns = {
     IsSecret = function() return false end,
     GuildData = function() return g end,
 }
-assert(loadfile("../GuildGuardian/Roster.lua"))("GuildGuardian", ns)
-assert(loadfile("../GuildGuardian/Alts.lua"))("GuildGuardian", ns)
+assert(loadfile("../GuildGatekeeper/Roster.lua"))("GuildGatekeeper", ns)
+assert(loadfile("../GuildGatekeeper/Alts.lua"))("GuildGatekeeper", ns)
 local Roster, Alts = ns.Roster, ns.Alts
 
 -- Roster of five members, already sorted.

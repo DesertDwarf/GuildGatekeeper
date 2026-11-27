@@ -1,0 +1,8 @@
+<Bindings>
+	<Binding name="GUILDGATEKEEPER_TOGGLE" header="GUILDGATEKEEPER" category="Guild Gatekeeper">GuildGatekeeper_Binding("toggle")</Binding>
+	<Binding name="GUILDGATEKEEPER_ROSTER" category="Guild Gatekeeper">GuildGatekeeper_Binding("roster")</Binding>
+	<Binding name="GUILDGATEKEEPER_CHARTS" category="Guild Gatekeeper">GuildGatekeeper_Binding("charts")</Binding>
+	<Binding name="GUILDGATEKEEPER_RANKS" category="Guild Gatekeeper">GuildGatekeeper_Binding("ranks")</Binding>
+	<Binding name="GUILDGATEKEEPER_AUDIT" category="Guild Gatekeeper">GuildGatekeeper_Binding("audit")</Binding>
+	<Binding name="GUILDGATEKEEPER_SETTINGS" category="Guild Gatekeeper">GuildGatekeeper_Binding("settings")</Binding>
+</Bindings>

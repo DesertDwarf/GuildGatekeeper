@@ -30,7 +30,7 @@ local ns = {
     Print = function(msg) printed[#printed + 1] = msg end,
     On = function(event, fn) handlers[event] = fn end,
 }
-assert(loadfile("../GuildGuardian/Group.lua"))("GuildGuardian", ns)
+assert(loadfile("../GuildGatekeeper/Group.lua"))("GuildGatekeeper", ns)
 local G = ns.Group
 local pass = 0
 local function check(label, cond)

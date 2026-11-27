@@ -1,4 +1,4 @@
-# Guild Guardian
+# Guild Gatekeeper
 
 A guild-management addon for **World of Warcraft: Forever** and **retail (Midnight)** (`## Interface: 16001, 120105`).
 
@@ -13,7 +13,7 @@ A guild-management addon for **World of Warcraft: Forever** and **retail (Midnig
 - One-click promote/demote through secure buttons (one rank step per click)
 - Optional EllesmereUI theme
 
-See [docs/guild-guardian-spec.md](docs/guild-guardian-spec.md) for the full design, API verification notes, and the in-game test plan.
+See [docs/guild-gatekeeper-spec.md](docs/guild-gatekeeper-spec.md) for the full design, API verification notes, and the in-game test plan.
 
 ## License
 

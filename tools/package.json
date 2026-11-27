@@ -1,7 +1,7 @@
 {
-  "name": "guild-guardian-tools",
+  "name": "guild-gatekeeper-tools",
   "private": true,
-  "description": "Dev-only checks for the Guild Guardian WoW addon (not shipped with the addon).",
+  "description": "Dev-only checks for the Guild Gatekeeper WoW addon (not shipped with the addon).",
   "scripts": {
     "check": "node check-lua.js",
     "test": "node run-lua.js test-alts.lua && node run-lua.js test-comms.lua && node run-lua.js test-audit.lua && node run-lua.js test-inspect.lua && node run-lua.js test-bank.lua && node run-lua.js test-stats.lua && node run-lua.js test-tooltips.lua && node run-lua.js test-group.lua"

@@ -70,7 +70,7 @@ local ns = {
     db = { settings = { shareData = true } },
 }
 for _, f in ipairs({ "Roster", "Alts", "Declared", "Comms", "Inspect" }) do
-    assert(loadfile("../GuildGuardian/" .. f .. ".lua"))("GuildGuardian", ns)
+    assert(loadfile("../GuildGatekeeper/" .. f .. ".lua"))("GuildGatekeeper", ns)
 end
 local Roster, Alts, Comms = ns.Roster, ns.Alts, ns.Comms
 

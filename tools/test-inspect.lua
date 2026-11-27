@@ -68,7 +68,7 @@ local ns = {
     GuildData = function() return g end,
     Roster = { byGUID = byGUID, Reannotate = function() reannotated = reannotated + 1 end },
 }
-assert(loadfile("../GuildGuardian/Inspect.lua"))("GuildGuardian", ns)
+assert(loadfile("../GuildGatekeeper/Inspect.lua"))("GuildGatekeeper", ns)
 local Inspect = ns.Inspect
 local pass = 0
 local function check(label, cond)

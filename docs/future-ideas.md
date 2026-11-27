@@ -1,4 +1,4 @@
-# Guild Guardian: future ideas
+# Guild Gatekeeper: future ideas
 
 Parked 2026-11-16 to come back to after tester sync results (Ric is recruiting
 testers for 0.3.0-alpha.1 first). Not prioritized beyond the note at the end.

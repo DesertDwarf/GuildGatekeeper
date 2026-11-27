@@ -1,4 +1,4 @@
--- Guild Guardian: inviting guildmates to a party or raid.
+-- Guild Gatekeeper: inviting guildmates to a party or raid.
 -- Group invites, unlike guild invites, are allowed for addons. Several at
 -- once: up to 4 right away; once someone accepts, the group is converted to
 -- a raid and the rest are invited (up to 40).

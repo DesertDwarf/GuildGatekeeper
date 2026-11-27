@@ -2,7 +2,7 @@
 --   cd tools && node run-lua.js test-stats.lua
 _G.strtrim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 local ns = {}
-assert(loadfile("../GuildGuardian/Stats.lua"))("GuildGuardian", ns)
+assert(loadfile("../GuildGatekeeper/Stats.lua"))("GuildGatekeeper", ns)
 local Stats = ns.Stats
 local pass = 0
 local function check(label, cond)

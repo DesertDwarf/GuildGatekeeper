@@ -1,7 +1,7 @@
 -- Offline test for Tooltips.lua (the lines added to guildmates' tooltips).
 --   cd tools && node run-lua.js test-tooltips.lua
 local ns = { Safe = function(v) return v end, db = { settings = {} } }
-assert(loadfile("../GuildGuardian/Tooltips.lua"))("GuildGuardian", ns)
+assert(loadfile("../GuildGatekeeper/Tooltips.lua"))("GuildGatekeeper", ns)
 local T = ns.Tooltips
 local pass = 0
 local function check(label, cond)

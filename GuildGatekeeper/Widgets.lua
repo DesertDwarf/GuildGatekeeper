@@ -1,6 +1,6 @@
--- Guild Guardian: widgets Blizzard doesn't ship.
+-- Guild Gatekeeper: widgets Blizzard doesn't ship.
 --
--- GuildGuardianHorizontalScrollBar (template in Widgets.xml) is Blizzard's
+-- GuildGatekeeperHorizontalScrollBar (template in Widgets.xml) is Blizzard's
 -- vertical "Minimal" scroll bar (the one in Guild & Communities) turned
 -- sideways. Blizzard only provides Minimal art for vertical bars, so every
 -- piece reuses that art rotated 90 degrees counter-clockwise: top becomes
@@ -22,15 +22,15 @@ local function SetRotatedAtlas(texture, atlas)
 end
 ns.SetRotatedAtlas = SetRotatedAtlas
 
-GuildGuardianHScrollStepperMixin = CreateFromMixins(MinimalScrollBarStepperScriptsMixin)
+GuildGatekeeperHScrollStepperMixin = CreateFromMixins(MinimalScrollBarStepperScriptsMixin)
 
-function GuildGuardianHScrollStepperMixin:OnButtonStateChanged()
+function GuildGatekeeperHScrollStepperMixin:OnButtonStateChanged()
     SetRotatedAtlas(self.Texture, self:GetAtlas())
 end
 
-GuildGuardianHScrollThumbMixin = CreateFromMixins(MinimalScrollBarThumbScriptsMixin)
+GuildGatekeeperHScrollThumbMixin = CreateFromMixins(MinimalScrollBarThumbScriptsMixin)
 
-function GuildGuardianHScrollThumbMixin:OnButtonStateChanged()
+function GuildGatekeeperHScrollThumbMixin:OnButtonStateChanged()
     local middleAtlas, beginAtlas, endAtlas = self:GetAtlas()
     SetRotatedAtlas(self.Begin, beginAtlas)
     SetRotatedAtlas(self.End, endAtlas)
@@ -38,10 +38,10 @@ function GuildGuardianHScrollThumbMixin:OnButtonStateChanged()
 end
 
 -- The middle piece is anchored between the end caps, so it simply stretches.
-function GuildGuardianHScrollThumbMixin:OnSizeChanged()
+function GuildGatekeeperHScrollThumbMixin:OnSizeChanged()
 end
 
-function GuildGuardianHScrollTrack_OnLoad(track)
+function GuildGatekeeperHScrollTrack_OnLoad(track)
     SetRotatedAtlas(track.Begin, "minimal-scrollbar-track-top")
     SetRotatedAtlas(track.End, "minimal-scrollbar-track-bottom")
     SetRotatedAtlas(track.Middle, "!minimal-scrollbar-track-middle")

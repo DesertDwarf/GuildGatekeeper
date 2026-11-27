@@ -1,10 +1,10 @@
--- Guild Guardian: opportunistic inspect (spec F9).
+-- Guild Gatekeeper: opportunistic inspect (spec F9).
 --
 -- Fills in spec, item level, and equipped item IDs for guildmates who don't
 -- run GG (or don't share), by inspecting guild members the player targets or
 -- groups with. Out of combat only, one request at a time, never while
 -- Blizzard's Inspect window is open, and each member at most once per
--- REFRESH_AFTER. Results go to GuildGuardianDB.guilds[clubId].members[guid].inspected.
+-- REFRESH_AFTER. Results go to GuildGatekeeperDB.guilds[clubId].members[guid].inspected.
 --
 -- Verified 2026-11-14 (T9): retail returns real specs (66 = Protection) and
 -- item level; Forever returns item level and gear, but its "spec" is one

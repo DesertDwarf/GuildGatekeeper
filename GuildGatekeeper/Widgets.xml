@@ -1,7 +1,7 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 	<!-- Blizzard's MinimalScrollBar (Blizzard_SharedXML/Shared/Scroll/MinimalScrollBar.xml),
 	     laid out horizontally. Art is rotated in Widgets.lua. -->
-	<EventFrame name="GuildGuardianHorizontalScrollBar" inherits="HorizontalScrollBarTemplate" virtual="true">
+	<EventFrame name="GuildGatekeeperHorizontalScrollBar" inherits="HorizontalScrollBarTemplate" virtual="true">
 		<Size x="560" y="8"/>
 		<KeyValues>
 			<KeyValue key="thumbAnchor" value="LEFT" type="string"/>
@@ -36,7 +36,7 @@
 					</Layer>
 				</Layers>
 				<Frames>
-					<EventButton parentKey="Thumb" mixin="GuildGuardianHScrollThumbMixin" enableMouse="true">
+					<EventButton parentKey="Thumb" mixin="GuildGatekeeperHScrollThumbMixin" enableMouse="true">
 						<Size y="8"/>
 						<HitRectInsets>
 							<AbsInset left="-4" right="-4" top="-4" bottom="-4"/>
@@ -87,10 +87,10 @@
 					</EventButton>
 				</Frames>
 				<Scripts>
-					<OnLoad function="GuildGuardianHScrollTrack_OnLoad"/>
+					<OnLoad function="GuildGatekeeperHScrollTrack_OnLoad"/>
 				</Scripts>
 			</Frame>
-			<EventButton parentKey="Back" mixin="GuildGuardianHScrollStepperMixin">
+			<EventButton parentKey="Back" mixin="GuildGatekeeperHScrollStepperMixin">
 				<Size x="11" y="17"/>
 				<Anchors>
 					<Anchor point="LEFT"/>
@@ -122,7 +122,7 @@
 					<OnDisable method="OnDisable"/>
 				</Scripts>
 			</EventButton>
-			<EventButton parentKey="Forward" mixin="GuildGuardianHScrollStepperMixin">
+			<EventButton parentKey="Forward" mixin="GuildGatekeeperHScrollStepperMixin">
 				<Size x="11" y="17"/>
 				<Anchors>
 					<Anchor point="RIGHT"/>

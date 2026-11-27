@@ -1,4 +1,4 @@
--- Guild Guardian: rank editor actions.
+-- Guild Gatekeeper: rank editor actions.
 -- Add, delete, and move work from addon code (Ric's tests T0/T3, 2026-11-11).
 -- Rename and permissions are blocked for addons (T1), so they open Blizzard's
 -- rank panel (T19/T20); GG then moves its OWN window beside that panel.

@@ -1,4 +1,4 @@
--- Guild Guardian: core (namespace, events, saved variables, slash commands).
+-- Guild Gatekeeper: core (namespace, events, saved variables, slash commands).
 local ADDON_NAME, ns = ...
 
 -- Read from the TOC so the version only lives in one place.
@@ -29,7 +29,7 @@ function ns.InMessagingLockdown()
 end
 
 function ns.Print(...)
-    print("|cff4fc3f7Guild Guardian:|r", ...)
+    print("|cff4fc3f7Guild Gatekeeper:|r", ...)
 end
 
 -------------------------------------------------------------------------------
@@ -58,15 +58,15 @@ end)
 -- Saved variables
 -------------------------------------------------------------------------------
 local function InitDB()
-    GuildGuardianDB = GuildGuardianDB or {}
-    local db = GuildGuardianDB
+    GuildGatekeeperDB = GuildGatekeeperDB or {}
+    local db = GuildGatekeeperDB
     db.schema = db.schema or SCHEMA
     db.settings = db.settings or {}
     if db.settings.onlineOnly == nil then db.settings.onlineOnly = false end
     db.guilds = db.guilds or {}
 
-    GuildGuardianCharDB = GuildGuardianCharDB or {}
-    local cdb = GuildGuardianCharDB
+    GuildGatekeeperCharDB = GuildGatekeeperCharDB or {}
+    local cdb = GuildGatekeeperCharDB
     cdb.schema = cdb.schema or SCHEMA
     cdb.window = cdb.window or {}
 
@@ -95,9 +95,9 @@ end)
 -------------------------------------------------------------------------------
 -- Slash commands
 -------------------------------------------------------------------------------
-SLASH_GUILDGUARDIAN1 = "/gg"
-SLASH_GUILDGUARDIAN2 = "/guildguardian"
-SlashCmdList.GUILDGUARDIAN = function(msg)
+SLASH_GUILDGATEKEEPER1 = "/gg"
+SLASH_GUILDGATEKEEPER2 = "/guildgatekeeper"
+SlashCmdList.GUILDGATEKEEPER = function(msg)
     msg = strtrim(msg or ""):lower()
     if msg == "ranks" then
         ns.UI.Show("ranks")

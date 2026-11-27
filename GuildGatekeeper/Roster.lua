@@ -1,4 +1,4 @@
--- Guild Guardian: roster model (C_Club guild members, secret-safe), search and filters.
+-- Guild Gatekeeper: roster model (C_Club guild members, secret-safe), search and filters.
 local _, ns = ...
 
 local Roster = {}

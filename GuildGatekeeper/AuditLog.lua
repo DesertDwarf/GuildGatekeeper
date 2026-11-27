@@ -1,6 +1,6 @@
--- Guild Guardian: audit log (spec F11).
+-- Guild Gatekeeper: audit log (spec F11).
 --
--- Two sources, one list (GuildGuardianDB.guilds[clubId].eventLog):
+-- Two sources, one list (GuildGatekeeperDB.guilds[clubId].eventLog):
 --   * Blizzard's guild event log (QueryGuildEventLog / GetNumGuildEvents /
 --     GetGuildEventInfo; the same calls as Blizzard's "Guild Log"): invites,
 --     joins, promotions, demotions, removals, and departures by anyone. The

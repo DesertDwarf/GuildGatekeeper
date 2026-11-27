@@ -1,4 +1,4 @@
--- Guild Guardian: declared mains.
+-- Guild Gatekeeper: declared mains.
 --
 -- A player marks one of their own characters as their main. It's a hint for
 -- officers, shown next to the player's characters; it never changes the alt

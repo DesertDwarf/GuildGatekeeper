@@ -1,4 +1,4 @@
--- Guild Guardian: secure promote/demote buttons.
+-- Guild Gatekeeper: secure promote/demote buttons.
 -- C_GuildInfo.Promote/Demote are blocked for addons, but /gpromote and /gdemote
 -- run from a secure macro button (Ric's tests T11/T11b, 2026-11-11). One click
 -- moves one member one rank. The buttons are created once at PLAYER_LOGIN and
@@ -257,7 +257,7 @@ end)
 -- It can't preselect the member; that would taint the window again.
 function Secure.CreateGuildWindowButton(parent, x, y)
     if not GuildMicroButton then return nil end
-    local b = CreateFrame("Button", "GuildGuardianGuildWindowButton", parent,
+    local b = CreateFrame("Button", "GuildGatekeeperGuildWindowButton", parent,
         "SecureActionButtonTemplate, UIPanelButtonTemplate")
     b:SetSize(100, 22)
     b:SetText("Edit notes…")
@@ -337,8 +337,8 @@ end
 local invite, inviteRelay, communitiesHooked
 local function InviteMacro()
     local open = CommunitiesFrame and CommunitiesFrame:IsShown()
-    if open or not GuildMicroButton then return "/click GuildGuardianInviteRelay" end
-    return "/click GuildMicroButton\n/click GuildGuardianInviteRelay"
+    if open or not GuildMicroButton then return "/click GuildGatekeeperInviteRelay" end
+    return "/click GuildMicroButton\n/click GuildGatekeeperInviteRelay"
 end
 
 local function UpdateInvite()
@@ -354,13 +354,13 @@ local function UpdateInvite()
 end
 
 function Secure.CreateInviteButton(parent)
-    inviteRelay = CreateFrame("Button", "GuildGuardianInviteRelay", UIParent, "SecureActionButtonTemplate")
+    inviteRelay = CreateFrame("Button", "GuildGatekeeperInviteRelay", UIParent, "SecureActionButtonTemplate")
     inviteRelay:SetAttribute("type", "click")
     inviteRelay:RegisterForClicks("AnyUp")
     inviteRelay:SetAttribute("useOnKeyDown", false)
     inviteRelay:Hide()
 
-    invite = CreateFrame("Button", "GuildGuardianInviteButton", parent,
+    invite = CreateFrame("Button", "GuildGatekeeperInviteButton", parent,
         "SecureActionButtonTemplate, UIPanelButtonTemplate")
     invite:SetSize(80, 22)
     invite:SetText("Invite…")
@@ -404,8 +404,8 @@ end
 -- frames to regions", found in-game 2026-11-11). The buttons sit at a fixed
 -- offset from the panel's bottom-left, so text changes can never move them.
 function Secure.Create(parent, x, y)
-    promote = MakeButton("GuildGuardianPromoteButton", parent, "Promote", "promote")
-    demote = MakeButton("GuildGuardianDemoteButton", parent, "Demote", "demote")
+    promote = MakeButton("GuildGatekeeperPromoteButton", parent, "Promote", "promote")
+    demote = MakeButton("GuildGatekeeperDemoteButton", parent, "Demote", "demote")
     promote:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", x, y)
     demote:SetPoint("LEFT", promote, "RIGHT", 8, 0)
 

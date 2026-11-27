@@ -1,4 +1,4 @@
--- Guild Guardian: main window (sidebar navigation + section pages).
+-- Guild Gatekeeper: main window (sidebar navigation + section pages).
 -- Built once at PLAYER_LOGIN so the secure buttons are never created in combat.
 local _, ns = ...
 
@@ -25,7 +25,7 @@ local COLUMNS = {
     { key = "spec",        label = "Spec",         width = 100, sort = "spec", source = "shared or inspected" },
     { key = "role",        label = "Role",         width = 60,  sort = "role", source = "from class and spec" },
     { key = "ilvl",        label = "iLvl",         width = 40,  sort = "ilvl", numeric = true, source = "shared or inspected" },
-    { key = "gg",          label = "GG",           width = 90,  sort = "gg", source = "Guild Guardian version they run" },
+    { key = "gg",          label = "GG",           width = 90,  sort = "gg", source = "Guild Gatekeeper version they run" },
     { key = "note",        label = "Public note",  width = 170, sort = "note" },
     { key = "officerNote", label = "Officer note", width = 170, sort = "officerNote", officer = true },
 }
@@ -68,7 +68,7 @@ local function ApplySkin(item)
         return
     end
     -- A theme's skinner may not recognize every widget; never let that
-    -- break Guild Guardian's own window.
+    -- break Guild Gatekeeper's own window.
     local ok, err = pcall(fn, item[2])
     if not ok and ns.debug then ns.Print("theme skipped a widget: " .. tostring(err)) end
     if ok and item[4] then pcall(item[4], item[2]) end   -- per-widget touch-up after skinning
@@ -502,7 +502,7 @@ local function OpenFilterMenu(owner)
         end
     end
     MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateCheckbox(("Runs Guild Guardian (%d)"):format(ggCount),
+        root:CreateCheckbox(("Runs Guild Gatekeeper (%d)"):format(ggCount),
             function() return f.ggOnly == true end, function()
                 f.ggOnly = not f.ggOnly or nil
                 UpdateFilterButton()
@@ -745,7 +745,7 @@ local function ReportedText(e)
         if d.items then parts[#parts + 1] = "|cff8a8a8ahover for gear|r" end
         return prefix .. table.concat(parts, " · ")
     end
-    local notShared = e.ggVersion and ("nothing (runs Guild Guardian " .. e.ggVersion .. ", not sharing)") or "nothing"
+    local notShared = e.ggVersion and ("nothing (runs Guild Gatekeeper " .. e.ggVersion .. ", not sharing)") or "nothing"
     return Line("Shared: ", r, notShared) .. "\n" .. Line("Inspected: ", e.inspected, "not yet")
 end
 
@@ -843,7 +843,7 @@ end
 local dangerFont
 function UI.DangerFont()
     if not dangerFont then
-        dangerFont = CreateFont("GuildGuardianDangerFont")
+        dangerFont = CreateFont("GuildGatekeeperDangerFont")
         dangerFont:CopyFontObject(GameFontNormal)
         dangerFont:SetTextColor(1, 0.3, 0.3)
     end
@@ -851,13 +851,13 @@ function UI.DangerFont()
 end
 
 local function ConfirmDelete(index, name)
-    StaticPopupDialogs.GUILDGUARDIAN_DELETE_RANK = StaticPopupDialogs.GUILDGUARDIAN_DELETE_RANK or {
+    StaticPopupDialogs.GUILDGATEKEEPER_DELETE_RANK = StaticPopupDialogs.GUILDGATEKEEPER_DELETE_RANK or {
         text = "Delete the empty rank \"%s\"?",
         button1 = YES, button2 = NO,
         OnAccept = function(_, data) ns.Ranks.Delete(data) end,
         timeout = 0, whileDead = true, hideOnEscape = true,
     }
-    StaticPopup_Show("GUILDGUARDIAN_DELETE_RANK", name, nil, index)
+    StaticPopup_Show("GUILDGATEKEEPER_DELETE_RANK", name, nil, index)
 end
 
 local function RefreshRanks()
@@ -1206,7 +1206,7 @@ function UI.RefreshCharts()
     if #ns.Roster.members == 0 then
         empty = "The guild roster hasn't loaded yet."
     elseif (mode == "spec" or mode == "role") and #list == 0 then
-        empty = "No specs known yet. Specs come from guildmates who run Guild Guardian and share, "
+        empty = "No specs known yet. Specs come from guildmates who run Guild Gatekeeper and share, "
             .. "and from inspecting guildmates you target or group with."
     elseif #list == 0 then
         empty = "Nothing to show."
@@ -1340,7 +1340,7 @@ local function InitAuditRow(row, e)
             if entry.src == "server" then
                 GameTooltip:AddLine("From Blizzard's guild log (time to the nearest hour).", 0.7, 0.7, 0.7, true)
             else
-                GameTooltip:AddLine("Done through Guild Guardian on this computer.", 0.7, 0.7, 0.7, true)
+                GameTooltip:AddLine("Done through Guild Gatekeeper on this computer.", 0.7, 0.7, 0.7, true)
             end
             GameTooltip:Show()
         end)
@@ -1399,7 +1399,7 @@ local function BuildAuditPage(page)
     refresh:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText("Refresh the guild log", 1, 1, 1)
-        GameTooltip:AddLine("Blizzard keeps only recent guild history; Guild Guardian saves a copy each time it reads the log, so older events stay here.", nil, nil, nil, true)
+        GameTooltip:AddLine("Blizzard keeps only recent guild history; Guild Gatekeeper saves a copy each time it reads the log, so older events stay here.", nil, nil, nil, true)
         GameTooltip:Show()
     end)
     refresh:SetScript("OnLeave", GameTooltip_Hide)
@@ -1604,7 +1604,7 @@ function UI.RefreshBank()
     if not ns.Bank.Enabled() then
         emptyText = "The guild bank isn't available here."
     elseif #list == 0 and not (bank and bank.moneyTs) then
-        emptyText = "Open the guild bank once and Guild Guardian saves a copy here, so you can look it up anywhere."
+        emptyText = "Open the guild bank once and Guild Gatekeeper saves a copy here, so you can look it up anywhere."
     elseif #list == 0 and not isLog and not next(bank.tabs) then
         emptyText = "No bank tabs you can view yet. The guild's gold is shown above."
     elseif #list == 0 then
@@ -1740,13 +1740,13 @@ end
 local settingsUI = {}
 
 function UI.PromptReload()
-    StaticPopupDialogs.GUILDGUARDIAN_RELOAD = StaticPopupDialogs.GUILDGUARDIAN_RELOAD or {
-        text = "Guild Guardian\n\nReload the interface now to apply the theme change?",
+    StaticPopupDialogs.GUILDGATEKEEPER_RELOAD = StaticPopupDialogs.GUILDGATEKEEPER_RELOAD or {
+        text = "Guild Gatekeeper\n\nReload the interface now to apply the theme change?",
         button1 = "Reload", button2 = "Later",
         OnAccept = function() ReloadUI() end,
         timeout = 0, whileDead = true, hideOnEscape = true,
     }
-    StaticPopup_Show("GUILDGUARDIAN_RELOAD")
+    StaticPopup_Show("GUILDGATEKEEPER_RELOAD")
 end
 
 -- Called whenever a setting changes, from either GG's page or EUI's.
@@ -1768,8 +1768,8 @@ function UI.RefreshSettings()
     settingsUI.eui:SetAlpha(hasEUI and 1 or 0.6)
     settingsUI.crest:SetChecked(ns.db.settings.showCrest ~= false)
     settingsUI.euiNote:SetText(hasEUI
-        and "Takes effect after a reload. Without it, Guild Guardian uses Blizzard's standard look."
-        or "EllesmereUI isn't installed, so Guild Guardian uses Blizzard's standard look.")
+        and "Takes effect after a reload. Without it, Guild Gatekeeper uses Blizzard's standard look."
+        or "EllesmereUI isn't installed, so Guild Gatekeeper uses Blizzard's standard look.")
     local s = ns.Comms.stats
     local last = s.lastSelfSend and date("%Y-%m-%d %H:%M", s.lastSelfSend) or "not this session"
     settingsUI.status:SetText(("Last shared: %s\nGuild members sharing with you: %d"):format(
@@ -1795,7 +1795,7 @@ local function BuildSettingsPage(page)
     settingsUI.share = share
 
     local about = Label(page, "GameFontDisableSmall",
-        "Only guildmates who also run Guild Guardian receive it. Turning this off stops new updates; "
+        "Only guildmates who also run Guild Gatekeeper receive it. Turning this off stops new updates; "
         .. "what you already shared stays with them, marked with the date it was shared. "
         .. "On or off, you still see what other guildmates share.")
     about:SetPoint("TOPLEFT", share, "BOTTOMLEFT", 4, -6)
@@ -1807,7 +1807,7 @@ local function BuildSettingsPage(page)
     settingsUI.status:SetWordWrap(true)
 
     local altsNote = Label(page, "GameFontDisableSmall",
-        "Alt links and the Guild Master's alt-linking rank are always kept in sync between Guild Guardian "
+        "Alt links and the Guild Master's alt-linking rank are always kept in sync between Guild Gatekeeper "
         .. "users, because they are guild records rather than personal data.")
     altsNote:SetPoint("TOPLEFT", settingsUI.status, "BOTTOMLEFT", 0, -18)
     altsNote:SetWidth(420)
@@ -1851,8 +1851,8 @@ local function BuildSettingsPage(page)
     Skin("Dropdown", mainDD)
     settingsUI.mainDD = mainDD
     local mainNote = Label(page, "GameFontDisableSmall",
-        "Shown to guildmates who run Guild Guardian, as a hint for officers; it doesn't change their alt links. "
-        .. "Log in once on each of your characters so Guild Guardian knows they're yours.")
+        "Shown to guildmates who run Guild Gatekeeper, as a hint for officers; it doesn't change their alt links. "
+        .. "Log in once on each of your characters so Guild Gatekeeper knows they're yours.")
     mainNote:SetPoint("TOPLEFT", mainLabel, "BOTTOMLEFT", 0, -12)
     mainNote:SetWidth(420)
     mainNote:SetWordWrap(true)
@@ -1999,7 +1999,7 @@ local function InitLinkRow(row, e)
 end
 
 local function BuildLinkDialog()
-    local d = CreateFrame("Frame", "GuildGuardianLinkDialog", UIParent, "ButtonFrameTemplate")
+    local d = CreateFrame("Frame", "GuildGatekeeperLinkDialog", UIParent, "ButtonFrameTemplate")
     ButtonFrameTemplate_HidePortrait(d)
     d.Inset:Hide()
     d:SetSize(380, 460)
@@ -2013,7 +2013,7 @@ local function BuildLinkDialog()
     d:SetScript("OnDragStart", d.StartMoving)
     d:SetScript("OnDragStop", d.StopMovingOrSizing)
     d:SetScript("OnHide", function(self) self.choiceGUID = nil end)
-    table.insert(UISpecialFrames, "GuildGuardianLinkDialog")
+    table.insert(UISpecialFrames, "GuildGatekeeperLinkDialog")
     linkDialog = d
 
     d.prompt = Label(d, "GameFontHighlightSmall")
@@ -2116,8 +2116,8 @@ local function BuildActionDialog(name, title, height)
 end
 
 local function BuildRemoveDialog()
-    local d = BuildActionDialog("GuildGuardianRemoveDialog", "Remove from the guild", 150)
-    d.confirm = ns.Secure.CreateMacroButton("GuildGuardianRemoveButton", d, "Remove", 90, function()
+    local d = BuildActionDialog("GuildGatekeeperRemoveDialog", "Remove from the guild", 150)
+    d.confirm = ns.Secure.CreateMacroButton("GuildGatekeeperRemoveButton", d, "Remove", 90, function()
         local who = d.targetName
         d:Hide()
         if who then ns.Print("removing " .. who .. ". Blizzard's reply appears in chat.") end
@@ -2195,7 +2195,7 @@ function UI.InviteAllShown()
     end
     -- Rebuilt each time: the button names the count ("Invite 39"), and the
     -- safe choice (Cancel) is what Esc and Enter do.
-    StaticPopupDialogs.GUILDGUARDIAN_INVITE_ALL = {
+    StaticPopupDialogs.GUILDGATEKEEPER_INVITE_ALL = {
         text = "%s",
         button1 = ("Invite %d"):format(n),
         button2 = CANCEL or "Cancel",
@@ -2204,7 +2204,7 @@ function UI.InviteAllShown()
         timeout = 0, whileDead = true, hideOnEscape = true,
         enterClicksFirstButton = false,
     }
-    StaticPopup_Show("GUILDGUARDIAN_INVITE_ALL", text, nil, list)
+    StaticPopup_Show("GUILDGATEKEEPER_INVITE_ALL", text, nil, list)
 end
 
 -- Joining or leaving a group changes who can be invited.
@@ -2311,7 +2311,7 @@ local function BuildRosterPage(page)
     roster.filterButton:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText("Filter", 1, 1, 1)
-        GameTooltip:AddLine("Members running Guild Guardian, members at max level (the highest level anyone in the guild has reached), and any number of roles, ranks, and classes. Nothing picked shows everyone.", nil, nil, nil, true)
+        GameTooltip:AddLine("Members running Guild Gatekeeper, members at max level (the highest level anyone in the guild has reached), and any number of roles, ranks, and classes. Nothing picked shows everyone.", nil, nil, nil, true)
         GameTooltip:Show()
     end)
     roster.filterButton:HookScript("OnLeave", GameTooltip_Hide)
@@ -2401,7 +2401,7 @@ local function BuildRosterPage(page)
             GameTooltip:AddLine("Click to sort, click again to reverse. Right-click for the default order.", nil, nil, nil, true)
             if not col.always then GameTooltip:AddLine("Drag to move this column.", nil, nil, nil, true) end
             if col.shared then
-                GameTooltip:AddLine("Only filled in for members who run Guild Guardian and share their data.", 0.7, 0.7, 0.7, true)
+                GameTooltip:AddLine("Only filled in for members who run Guild Gatekeeper and share their data.", 0.7, 0.7, 0.7, true)
             end
             GameTooltip:Show()
         end)
@@ -2435,7 +2435,7 @@ local function BuildRosterPage(page)
 
     -- Sideways scroll bar: Blizzard's Minimal bar laid out horizontally
     -- (Widgets.xml), matching the vertical one; shown only when needed.
-    local hbar = CreateFrame("EventFrame", nil, listInset, "GuildGuardianHorizontalScrollBar")
+    local hbar = CreateFrame("EventFrame", nil, listInset, "GuildGatekeeperHorizontalScrollBar")
     hbar:SetPoint("BOTTOMLEFT", 8 + COLUMNS[1].width, 9)
     hbar:SetPoint("BOTTOMRIGHT", -26, 9)
     hbar:RegisterCallback(BaseScrollBoxEvents.OnScroll, function(_, percentage)
@@ -2830,16 +2830,16 @@ local function GuideSteps()
     local function Add(done, title, text, buttonText, section)
         steps[#steps + 1] = { done = done, title = title, text = text, button = buttonText, section = section }
     end
-    Add(true, "Guild Guardian is ready",
+    Add(true, "Guild Gatekeeper is ready",
         "Roster, Charts, Inactive, Ranks, and the Audit log work right away, even if nobody else in the guild "
-        .. "runs Guild Guardian.")
+        .. "runs Guild Gatekeeper.")
     local users = CountGGUsers()
     Add(users > 0, "Ask guildmates to install it",
-        (users == 1 and "1 guildmate runs Guild Guardian. " or (users .. " guildmates run Guild Guardian. "))
+        (users == 1 and "1 guildmate runs Guild Gatekeeper. " or (users .. " guildmates run Guild Gatekeeper. "))
         .. "With more of them, you see their spec, item level, and profession levels without inspecting, "
         .. "alt links stay in sync between officers, and the GG column shows who has it.")
     Add(ns.Comms.IsSharing(), "Share your spec and item level",
-        "Lets guildmates who run Guild Guardian see them. You see what others share either way.",
+        "Lets guildmates who run Guild Gatekeeper see them. You see what others share either way.",
         "Settings", "settings")
     Add(ns.Declared.MyMain() ~= nil, "Pick your main character",
         "Log in once on each of your characters, then pick your main in Settings. Officers see it as a hint "
@@ -2856,7 +2856,7 @@ local function GuideSteps()
     end
     local bank = ns.Bank.Data()
     Add(bank and bank.moneyTs ~= nil, "Visit the guild bank once",
-        "Guild Guardian saves a copy of what you can see there, so you can look it up anywhere.", "Bank", "bank")
+        "Guild Gatekeeper saves a copy of what you can see there, so you can look it up anywhere.", "Bank", "bank")
     return steps
 end
 
@@ -3142,7 +3142,7 @@ local function BuildSidebar()
     version:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 4, 8)
     version:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -4, 8)
     version:SetJustifyH("CENTER")
-    version:SetText("Guild Guardian|n" .. (ns.version or "?"))
+    version:SetText("Guild Gatekeeper|n" .. (ns.version or "?"))
     nav.version = version
 end
 
@@ -3180,7 +3180,7 @@ local function BuildNoGuildPage(page)
     local title = Label(page, "GameFontNormalLarge", "Not in a guild")
     title:SetPoint("TOPLEFT", 20, -44)
     local text = Label(page, "GameFontHighlight",
-        "Guild Guardian helps run a guild: the roster, ranks, alts, charts, inactive members, the audit log, "
+        "Guild Gatekeeper helps run a guild: the roster, ranks, alts, charts, inactive members, the audit log, "
         .. "and the guild bank.|n|n"
         .. "This character isn't in a guild, so those pages are hidden. They appear as soon as it joins or "
         .. "creates one; nothing needs to be reloaded.|n|n"
@@ -3193,7 +3193,7 @@ local function BuildNoGuildPage(page)
 end
 
 local function Build()
-    frame = CreateFrame("Frame", "GuildGuardianFrame", UIParent, "ButtonFrameTemplate")
+    frame = CreateFrame("Frame", "GuildGatekeeperFrame", UIParent, "ButtonFrameTemplate")
     UI.frame = frame
     ButtonFrameTemplate_HidePortrait(frame)
     frame.Inset:Hide()
@@ -3212,11 +3212,11 @@ local function Build()
         if not UI.compact then SavePosition() end
     end)
     if frame.SetTitle then
-        frame:SetTitle("Guild Guardian")
+        frame:SetTitle("Guild Gatekeeper")
     elseif frame.TitleContainer then
-        frame.TitleContainer.TitleText:SetText("Guild Guardian")
+        frame.TitleContainer.TitleText:SetText("Guild Gatekeeper")
     end
-    table.insert(UISpecialFrames, "GuildGuardianFrame")   -- Esc closes it
+    table.insert(UISpecialFrames, "GuildGatekeeperFrame")   -- Esc closes it
     frame:Hide()
 
     -- Resizable from the bottom-right grip (not in combat: it moves the
@@ -3350,7 +3350,7 @@ ns.On("PLAYER_LOGIN", function()
         buildError = err
         if frame then
             frame:Hide()
-            tDeleteItem(UISpecialFrames, "GuildGuardianFrame")
+            tDeleteItem(UISpecialFrames, "GuildGatekeeperFrame")
             frame = nil
             UI.frame = nil
         end
@@ -3361,7 +3361,7 @@ ns.On("PLAYER_LOGIN", function()
     Skin("CloseButton", frame.CloseButton)
     -- Optional EllesmereUI theme, unless turned off in Settings (applies on reload).
     if EllesmereUI and EllesmereUI.RegisterSkin and ns.db.settings.useEllesmere ~= false then
-        EllesmereUI.RegisterSkin("GuildGuardian", function(S)
+        EllesmereUI.RegisterSkin("GuildGatekeeper", function(S)
             skin = S
             ApplySkinQueue()
             if nav.divider and not UI.compact then nav.divider:Show() end
@@ -3414,15 +3414,15 @@ ns.On("PLAYER_GUILD_UPDATE", function()
 end)
 
 -------------------------------------------------------------------------------
--- Key bindings (Bindings.xml; Options > Keybindings > Guild Guardian)
+-- Key bindings (Bindings.xml; Options > Keybindings > Guild Gatekeeper)
 -------------------------------------------------------------------------------
-_G.BINDING_HEADER_GUILDGUARDIAN = "Guild Guardian"
-_G.BINDING_NAME_GUILDGUARDIAN_TOGGLE = "Open / close Guild Guardian"
-_G.BINDING_NAME_GUILDGUARDIAN_ROSTER = "Open / close the roster"
-_G.BINDING_NAME_GUILDGUARDIAN_CHARTS = "Open / close charts"
-_G.BINDING_NAME_GUILDGUARDIAN_RANKS = "Open / close ranks"
-_G.BINDING_NAME_GUILDGUARDIAN_AUDIT = "Open / close the audit log"
-_G.BINDING_NAME_GUILDGUARDIAN_SETTINGS = "Open / close settings"
+_G.BINDING_HEADER_GUILDGATEKEEPER = "Guild Gatekeeper"
+_G.BINDING_NAME_GUILDGATEKEEPER_TOGGLE = "Open / close Guild Gatekeeper"
+_G.BINDING_NAME_GUILDGATEKEEPER_ROSTER = "Open / close the roster"
+_G.BINDING_NAME_GUILDGATEKEEPER_CHARTS = "Open / close charts"
+_G.BINDING_NAME_GUILDGATEKEEPER_RANKS = "Open / close ranks"
+_G.BINDING_NAME_GUILDGATEKEEPER_AUDIT = "Open / close the audit log"
+_G.BINDING_NAME_GUILDGATEKEEPER_SETTINGS = "Open / close settings"
 
 -- Opens the window on a section, or closes it if that section is already showing.
 function UI.ToggleSection(key)
@@ -3433,7 +3433,7 @@ function UI.ToggleSection(key)
     end
 end
 
-function GuildGuardian_Binding(action)
+function GuildGatekeeper_Binding(action)
     if action == "toggle" then UI.Toggle() else UI.ToggleSection(action) end
 end
 

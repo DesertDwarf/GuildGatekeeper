@@ -1,4 +1,4 @@
-# Guild Guardian logo
+# Guild Gatekeeper logo
 
 Made by Ric with ChatGPT, 2026-11-26 (prompt: an original heraldic shield, no
 text, no Blizzard or WoW artwork). Not packaged with the addon.

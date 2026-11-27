@@ -1,20 +1,20 @@
-**BETA TEST BUILD.** Guild Guardian is still being built and tested. Expect rough edges, and please report anything odd in the comments (a screenshot and what you clicked help a lot). Turn on Lua error popups while testing: `/console scriptErrors 1`, or install BugTabs.
+**BETA TEST BUILD.** Guild Gatekeeper is still being built and tested. Expect rough edges, and please report anything odd in the comments (a screenshot and what you clicked help a lot). Turn on Lua error popups while testing: `/console scriptErrors 1`, or install BugTabs.
 
-Guild Guardian is a guild management window for World of Warcraft. It works for every member of a guild, and gives officers and Guild Masters extra tools.
+Guild Gatekeeper is a guild management window for World of Warcraft. It works for every member of a guild, and gives officers and Guild Masters extra tools.
 
 It works without anyone else in the guild installing it. Guildmates who also run it share a little more with each other (see "Sharing" below).
 
 ### Roster
 
 - Search by name, rank, zone, notes, professions, class, spec, or main.
-- Online only, Mains only, and a Filter menu: roles, ranks, classes, max level, and who runs Guild Guardian.
+- Online only, Mains only, and a Filter menu: roles, ranks, classes, max level, and who runs Guild Gatekeeper.
 - Choose and reorder columns; click a header to sort.
 - Member details: status, professions, spec and item level, notes, and main and alts.
 - Promote and Demote (one click, one rank), Invite, and Remove, for ranks that are allowed to. Invites open Blizzard's own invite box, because Blizzard only allows invites from its own window.
 
 ### Alts and mains
 
-- Officers link alts to mains. The links stay in sync between officers who run Guild Guardian.
+- Officers link alts to mains. The links stay in sync between officers who run Guild Gatekeeper.
 - The Guild Master picks which ranks may link alts.
 - Every player can declare their own main. Officers see it as a hint next to that player's alts.
 
@@ -51,7 +51,7 @@ It works without anyone else in the guild installing it. Guildmates who also run
 
 ### Guild bank
 
-- Visit the bank once, and Guild Guardian keeps a copy of what you can see there: contents, gold, and the bank log.
+- Visit the bank once, and Guild Gatekeeper keeps a copy of what you can see there: contents, gold, and the bank log.
 - Look it up anywhere, with search and item tooltips.
 
 ### Tooltips
@@ -60,18 +60,18 @@ It works without anyone else in the guild installing it. Guildmates who also run
 
 ### Sharing (optional)
 
-Guildmates who run Guild Guardian can share their spec, item level, and profession levels with each other, so officers see them without inspecting. Each player chooses whether to share; Guild Guardian asks once.
+Guildmates who run Guild Gatekeeper can share their spec, item level, and profession levels with each other, so officers see them without inspecting. Each player chooses whether to share; Guild Gatekeeper asks once.
 
 ### Getting around
 
 - `/gg` opens or closes the window; `/gg settings` opens Settings.
-- Minimap button, the retail addons menu, and key bindings (Options > Keybindings > Guild Guardian).
+- Minimap button, the retail addons menu, and key bindings (Options > Keybindings > Guild Gatekeeper).
 - Works with EllesmereUI's theme if you use it, and has a Getting started page for new users.
 
 ### Known limits in this beta
 
 - WoW Forever has no specs: your own "spec" is the talent tree with the most points. Feral druids count as DPS there.
-- A member's spec, and so the role of hybrid classes, is only known if they run Guild Guardian and share, or you've inspected them.
+- A member's spec, and so the role of hybrid classes, is only known if they run Guild Gatekeeper and share, or you've inspected them.
 - Notes are edited in Blizzard's guild window (Blizzard blocks addons from editing them); "Edit notes…" opens it.
 - Renaming ranks opens Blizzard's rank panel.
 - The bank copy is only as fresh as your last bank visit, and isn't shared between players.

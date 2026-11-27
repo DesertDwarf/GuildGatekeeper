@@ -1,4 +1,4 @@
--- Guild Guardian: addon comms between guild members running GG (spec §4.3).
+-- Guild Gatekeeper: addon comms between guild members running GG (spec §4.3).
 --
 -- What travels (prefix "GGuard", fields separated by ";"):
 --   S1;ver;specID;specName;ilvl;prof1;prof2   self report (only if sharing is on)
@@ -441,9 +441,9 @@ end
 
 local function AskConsent()
     if not IsInGuild() or ns.db.settings.shareData ~= nil then return end
-    StaticPopupDialogs.GUILDGUARDIAN_SHARE = StaticPopupDialogs.GUILDGUARDIAN_SHARE or {
-        text = "Guild Guardian\n\nShare your character's spec, item level, and profession levels "
-            .. "with guildmates who also run Guild Guardian?\n\n"
+    StaticPopupDialogs.GUILDGATEKEEPER_SHARE = StaticPopupDialogs.GUILDGATEKEEPER_SHARE or {
+        text = "Guild Gatekeeper\n\nShare your character's spec, item level, and profession levels "
+            .. "with guildmates who also run Guild Gatekeeper?\n\n"
             .. "Either way, you'll still see what other guildmates share.\n\n"
             .. "You can change this later under Settings.",
         button1 = YES, button2 = NO,
@@ -453,7 +453,7 @@ local function AskConsent()
         OnHide = function() if ns.db.settings.shareData == nil then Comms.SetSharing(false) end end,
         timeout = 0, whileDead = true, hideOnEscape = true,
     }
-    StaticPopup_Show("GUILDGUARDIAN_SHARE")
+    StaticPopup_Show("GUILDGATEKEEPER_SHARE")
 end
 
 -- Register at load (before any reply can arrive), not at login.
