@@ -62,7 +62,7 @@ Load order (TOC) matters: Core → Roster → Alts → Comms → Ranks → Secur
 ## Dev workflow
 
 - **Live clients:** `World of Warcraft\_forever_\Interface\AddOns\GuildGatekeeper` and `World of Warcraft\_retail_\Interface\AddOns\GuildGatekeeper` are both **junctions** to `<repo>/GuildGatekeeper`, so edits are live in both with no copy step. Retail (12.1.5, Interface 120105) added 2026-11-13; its UI source is `Gethe/wow-ui-source` branch `live`. Retail names can carry `-Realm`; Comms matches exact `Name-Realm` first. Ric wants every change deployed automatically.
-- **Reload vs restart:** Lua/XML edits need `/reload`. New files or `.toc` changes need a full client restart.
+- **Reload vs restart:** `/reload` is enough for everything, including new files, textures, and `.toc` changes (verified by Ric on both clients, 2026-11-27). Only editing saved-variable files needs WoW closed.
 - **Lint before every handoff:** `cd tools && npm install && node check-lua.js`. It reports parse errors plus the globals each file uses; scan them for typos or locals used above their declaration (this caught real bugs twice).
 - **Errors:** Ric has `/console scriptErrors 1`. Window build runs in `xpcall` and forwards errors to `geterrorhandler()`, so failures pop up instead of failing silently.
 - **Verify every API** against `Ketho/wow-ui-source-forever` (branch `forever`; game type `camelot` = `Camelot/` overrides on `Mainline/`). Forever is the 12.1 engine with vanilla content.
