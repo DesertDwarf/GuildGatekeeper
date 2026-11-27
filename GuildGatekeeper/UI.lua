@@ -3222,8 +3222,8 @@ local function Build()
     -- The logo, sticking out past the top-left corner like a portrait.
     -- Dragging it moves the window too.
     local badge = CreateFrame("Frame", nil, frame)
-    badge:SetSize(64, 64)
-    badge:SetPoint("CENTER", frame, "TOPLEFT", 14, -12)
+    badge:SetSize(80, 80)
+    badge:SetPoint("CENTER", frame, "TOPLEFT", 18, -18)
     badge:SetFrameLevel(frame:GetFrameLevel() + 30)
     badge.tex = badge:CreateTexture(nil, "ARTWORK")
     badge.tex:SetAllPoints()
@@ -3234,7 +3234,7 @@ local function Build()
     badge:SetScript("OnDragStop", function() frame:GetScript("OnDragStop")(frame) end)
     UI.badge = badge
     -- Keep the part that sticks out on screen too.
-    frame:SetClampRectInsets(-20, 0, 20, 0)
+    frame:SetClampRectInsets(-24, 0, 24, 0)
 
     -- Resizable from the bottom-right grip (not in combat: it moves the
     -- secure buttons; not while docked in compact mode).
