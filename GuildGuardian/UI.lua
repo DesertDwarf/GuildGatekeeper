@@ -295,7 +295,11 @@ local function InitRow(row, entry)
         row.selectedTex = row:CreateTexture(nil, "BACKGROUND")
         row.selectedTex:SetAllPoints()
         row.selectedTex:SetColorTexture(0.3, 0.6, 1, 0.25)
-        row:SetScript("OnClick", function(self) UI.Select(self.entry) end)
+        row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        row:SetScript("OnClick", function(self, button)
+            UI.Select(self.entry)
+            if button == "RightButton" then UI.OpenMemberMenu(self, self.entry) end
+        end)
         -- If anything in the row is cut off (fonts differ between themes),
         -- hovering shows it in full.
         row:SetScript("OnEnter", function(self)
@@ -365,6 +369,7 @@ local function RefreshList()
     filters.sortKey = sort and sort.key or nil
     filters.sortAscending = sort and sort.ascending or false
     local list = ns.Roster.Filter(filters)
+    roster.shown = list
     roster.scrollBox:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
     roster.count:SetFormattedText("%d shown", #list)
     -- "Mains only" changes nothing until someone links or declares alts: say why.
@@ -789,6 +794,7 @@ local function RefreshDetail()
         detail.sub:SetText("")
         for _, f in ipairs(DETAIL_FIELDS) do detail.values[f.key]:SetText("") end
         detail.whisper:Disable()
+        detail.groupInvite:Disable()
         detail.remove:Disable()
         ns.Secure.SetFrameShown(detail.notes, false)
         detail.linkAlt:Disable()
@@ -815,6 +821,7 @@ local function RefreshDetail()
     v.note:SetText(e.note ~= "" and e.note or "—")
     v.officerNote:SetText(e.officerNote ~= "" and e.officerNote or "—")
     detail.whisper:SetEnabled(e.online and not e.isSelf)
+    detail.groupInvite:SetEnabled(ns.Group.Invitable(e) and ns.Group.CanInvite())
     detail.remove:SetEnabled(ns.Secure.CanRemove(e) and not InCombatLockdown())
     -- Only offered when the player could actually edit one of this member's notes.
     local canEditNote = e.isSelf or (CanEditPublicNote and CanEditPublicNote())
@@ -2148,6 +2155,63 @@ ns.On("PLAYER_REGEN_DISABLED", function()
 end)
 
 -------------------------------------------------------------------------------
+-- Group invites (Group.lua): one member, or everyone the roster shows.
+-------------------------------------------------------------------------------
+local function InviteTooltip(e)
+    if not ns.Group.CanInvite() then return "Only the group leader or a raid assistant can invite." end
+    if not e then return nil end
+    if e.isSelf then return "That's you." end
+    if not e.online then return "Offline." end
+    if ns.Group.InGroup(e.name) then return "Already in your group." end
+    return nil
+end
+
+function UI.InviteAllShown()
+    local list = roster.shown or {}
+    local n = ns.Group.CountInvitable(list)
+    if n == 0 then
+        ns.Print("nobody shown can be invited (they're offline or already in your group).")
+        return
+    end
+    StaticPopupDialogs.GUILDGUARDIAN_INVITE_ALL = StaticPopupDialogs.GUILDGUARDIAN_INVITE_ALL or {
+        text = "%s",
+        button1 = YES, button2 = NO,
+        OnAccept = function() ns.Group.InviteMany(roster.shown or {}) end,
+        timeout = 0, whileDead = true, hideOnEscape = true,
+    }
+    local text = n == 1 and "Invite the 1 online member shown to your group?"
+        or ("Invite the %d online members shown to your group?"):format(n)
+    if n + math.max(GetNumGroupMembers and GetNumGroupMembers() or 0, 1) > 5 then
+        text = text .. "\n\nThat's more than a party holds: once someone accepts, the group becomes a raid "
+            .. "and the rest are invited (up to 40)."
+    end
+    StaticPopup_Show("GUILDGUARDIAN_INVITE_ALL", text)
+end
+
+-- Joining or leaving a group changes who can be invited.
+ns.On("GROUP_ROSTER_UPDATE", function()
+    if frame and frame:IsShown() and detail.groupInvite then RefreshDetail() end
+end)
+
+function UI.OpenMemberMenu(owner, e)
+    if not e then return end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle(e.name)
+        local invite = root:CreateButton("Invite to group", function() ns.Group.Invite(e) end)
+        invite:SetEnabled(ns.Group.Invitable(e) and ns.Group.CanInvite())
+        local whisper = root:CreateButton(WHISPER or "Whisper", function()
+            local tell = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
+            if tell then tell(e.name) end
+        end)
+        whisper:SetEnabled(e.online and not e.isSelf)
+        root:CreateDivider()
+        local n = ns.Group.CountInvitable(roster.shown or {})
+        local all = root:CreateButton(("Invite everyone shown who's online (%d)…"):format(n), UI.InviteAllShown)
+        all:SetEnabled(n > 0 and ns.Group.CanInvite())
+    end)
+end
+
+-------------------------------------------------------------------------------
 -- Roster page
 -------------------------------------------------------------------------------
 -- Collapses or restores the detail panel. The secure buttons live in it, and
@@ -2384,9 +2448,26 @@ local function BuildRosterPage(page)
     d:SetPoint("BOTTOMRIGHT", -10, 10)
     detail.frame = d
 
+    detail.groupInvite = Button(d, "Invite to group", 110, function()
+        local e = selectedGUID and ns.Roster.byGUID[selectedGUID]
+        if e then ns.Group.Invite(e) end
+    end)
+    detail.groupInvite:SetPoint("TOPRIGHT", -10, -10)
+    detail.groupInvite:SetMotionScriptsWhileDisabled(true)
+    detail.groupInvite:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Invite to your party or raid", 1, 1, 1)
+        local why = InviteTooltip(selectedGUID and ns.Roster.byGUID[selectedGUID])
+        if why then GameTooltip:AddLine(why, 1, 0.3, 0.3, true) end
+        GameTooltip:AddLine("Right-click a roster row to invite everyone shown at once, for example "
+            .. "after filtering by role.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    detail.groupInvite:SetScript("OnLeave", GameTooltip_Hide)
+
     detail.name = Label(d, "GameFontNormalLarge")
     detail.name:SetPoint("TOPLEFT", 12, -12)
-    detail.name:SetPoint("RIGHT", -12, 0)
+    detail.name:SetPoint("RIGHT", detail.groupInvite, "LEFT", -8, 0)
     detail.sub = Label(d, "GameFontHighlightSmall")
     detail.sub:SetPoint("TOPLEFT", detail.name, "BOTTOMLEFT", 0, -4)
 

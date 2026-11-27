@@ -68,6 +68,11 @@ I. **[Built 2026-11-26, 0.4.0-beta.1]** **Roles** (Ric): Tank / Healer / DPS
    Role (multi-select), optional Role column. Forever's Feral Combat
    counts as DPS.
 
+J. **[Built 2026-11-26, 0.4.0-beta.1]** **Group invites** (Ric): "Invite to
+   group" in the details and a roster right-click menu (Invite, Whisper,
+   "Invite everyone shown who's online"). Batches send 4, convert to a raid
+   on the first accept, then fill to 40 (`Group.lua`, `tools/test-group.lua`).
+
 ## From Guild Manager (Ric's favorite addon; `GuildManager-0.9.1.zip`)
 
 Ideas only; GG builds its own versions. Its raid log, attendance and soft

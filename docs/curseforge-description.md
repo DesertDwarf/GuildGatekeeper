@@ -23,6 +23,11 @@ It works without anyone else in the guild installing it. Guildmates who also run
 - Every member is counted as Tank, Healer, or DPS from their class and spec.
 - Filter the roster by one or more roles, for example to find online healers when building a group or raid.
 
+### Group invites
+
+- Invite a member to your party or raid from their details, or by right-clicking them on the roster.
+- Invite everyone the roster shows who's online in one go. Past a party's 5, the group becomes a raid as soon as someone accepts, and the rest are invited (up to 40).
+
 ### Charts
 
 - Members per class, role, spec, or profession, with Online only, Mains only, and Max level.

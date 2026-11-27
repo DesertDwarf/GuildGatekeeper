@@ -22,6 +22,7 @@ Declared.lua
 Comms.lua
 Inspect.lua
 Tooltips.lua
+Group.lua
 Ranks.lua
 Secure.lua
 Widgets.lua

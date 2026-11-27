@@ -66,6 +66,10 @@ WHAT TO TRY
 - Roles: Tank, Healer, or DPS, from each member's class and spec. Filter
   > Role picks one or more roles on the roster (handy for building a group
   or raid), and there's an optional Role column.
+- Group invites: "Invite to group" in a member's details, or right-click
+  a roster row. "Invite everyone shown who's online" invites the whole
+  filtered list (for example online healers); past 4 people the group
+  becomes a raid once someone accepts.
 - Charts: how many members play each class, role, spec, or profession, with
   "Online only", "Mains only", and "Max level" toggles. Click a bar to
   see those members on the roster.
