@@ -22,6 +22,8 @@ Guild management for members and officers: a fuller roster with alts, charts, an
 
 ## Description
 
+(Also in `curseforge-description.md` on its own, for copying.)
+
 **ALPHA TEST BUILD.** Guild Guardian is still being built and tested. Expect rough edges, and please report anything odd in the comments (a screenshot and what you clicked help a lot). Turn on Lua error popups while testing: `/console scriptErrors 1`, or install BugTabs.
 
 Guild Guardian is a guild management window for World of Warcraft. It works for every member of a guild, and gives officers and Guild Masters extra tools.
