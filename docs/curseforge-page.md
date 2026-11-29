@@ -1,6 +1,6 @@
 # CurseForge project page: text to paste
 
-Written 2026-11-26 for the first public beta (0.4.0-beta.1). Update the
+Written 2026-11-26 for the first public beta (0.4.0-beta.1); approved 2026-11-29. Update the
 "What's new" and "Known limits" parts with each upload.
 
 ---
@@ -102,17 +102,7 @@ Guildmates who run Guild Gatekeeper can share their spec, item level, and profes
 - Renaming ranks opens Blizzard's rank panel.
 - The bank copy is only as fresh as your last bank visit, and isn't shared between players.
 
-## Changelog for this upload (0.4.0-beta.1)
+## Changelog for each upload
 
-First public beta.
-
-- New name: Guild Gatekeeper (testers knew it as Guild Guardian; another addon already has that name). If you tested the old one, delete its GuildGuardian folder. Its settings and audit history don't carry over; alt links come back from guildmates who run it.
-
-- Group invites: invite one member, or everyone shown who's online (becomes a raid past 5).
-- Roles: Tank, Healer, and DPS from class and spec. A Roles chart, specs grouped by role on the Specs chart, a Role filter on the roster, and an optional Role column.
-
-- Inactive page: players away 14 to 180 days, alts under their main, with Remove.
-- Guildmate tooltips: rank and main/alt, plus spec and item level when known.
-- Getting started page, opened the first time you open Guild Gatekeeper.
-- Characters without a guild see a short explanation instead of empty pages.
-- Bank: notes tabs that this character's rank can't view.
+Paste that version's section from `CHANGELOG.md` (repo root) into the
+Changelog field, with the editor set to Markdown.

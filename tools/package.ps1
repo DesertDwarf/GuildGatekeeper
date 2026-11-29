@@ -1,5 +1,5 @@
 # Builds a shareable zip of the addon: .release\GuildGatekeeper-<version>.zip
-# The zip contains one GuildGatekeeper\ folder (TOC, Lua files, Media, TESTERS.txt),
+# The zip contains one GuildGatekeeper\ folder (TOC, Lua files, Media, TESTERS.txt, CHANGELOG.md),
 # ready to unzip into Interface\AddOns. Run from anywhere:
 #   powershell -NoProfile -File tools\package.ps1
 $ErrorActionPreference = 'Stop'
@@ -17,6 +17,7 @@ New-Item -ItemType Directory -Force -Path $target | Out-Null
 
 Copy-Item (Join-Path $addon '*.toc'), (Join-Path $addon '*.lua'), (Join-Path $addon '*.xml') -Destination $target
 Copy-Item (Join-Path $repo 'docs\TESTERS.txt') -Destination $target
+Copy-Item (Join-Path $repo 'CHANGELOG.md') -Destination $target
 New-Item -ItemType Directory -Force -Path (Join-Path $target 'Media') | Out-Null
 Copy-Item (Join-Path $addon 'Media\*.tga') -Destination (Join-Path $target 'Media')
 

@@ -1,0 +1,22 @@
+# Changelog
+
+Each version's section is what goes in CurseForge's Changelog field (Markdown)
+when uploading that version.
+
+## 0.4.0-beta.2 (2026-11-29)
+
+- New logo: the window badge, minimap button, and AddOns list icon.
+- Specs chart: the Tank, Healer, and DPS headings stand out from the specs under them.
+
+## 0.4.0-beta.1 (2026-11-27)
+
+First public beta.
+
+- New name: Guild Gatekeeper. Testers knew it as Guild Guardian, but another addon already has that name. If you tested the old one, delete its GuildGuardian folder. Its settings and audit history don't carry over; alt links come back from guildmates who run it.
+- Group invites: invite one member, or everyone shown who's online (becomes a raid past 5).
+- Roles: Tank, Healer, and DPS from class and spec. A Roles chart, specs grouped by role on the Specs chart, a Role filter on the roster, and an optional Role column.
+- Inactive page: players away 14 to 180 days, alts under their main, with Remove.
+- Guildmate tooltips: rank and main/alt, plus spec and item level when known.
+- Getting started page, opened the first time you open Guild Gatekeeper.
+- Characters without a guild see a short explanation instead of empty pages.
+- Bank: notes tabs that this character's rank can't view.

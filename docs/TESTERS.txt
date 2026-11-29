@@ -1,4 +1,4 @@
-Guild Gatekeeper - beta test build 0.4.0-beta.1
+Guild Gatekeeper - beta test build 0.4.0-beta.2
 =============================================
 
 Thanks for helping test! This build works in WoW: Forever and in retail.
