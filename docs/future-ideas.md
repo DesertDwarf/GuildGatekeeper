@@ -82,7 +82,7 @@ J. **[Built 2026-11-26, 0.4.0-beta.1]** **Group invites** (Ric): "Invite to
 Ideas only; GG builds its own versions. Its raid log, attendance and soft
 reserves are left out on purpose: they're its core and Ric already uses it.
 
-1. **Shared gear.** GG users share equipped items over comms, so gear shows
+1. **[Built 2026-11-29, 0.4.0-beta.2; comms G1]** **Shared gear.** GG users share equipped items over comms, so gear shows
    without inspect range. Extends the stored inspect gear (`members[guid].inspected.items`).
 2. **Character-sheet gear view.** Items laid out like the character sheet,
    per-item item level, missing enchants flagged. Fuller version of the

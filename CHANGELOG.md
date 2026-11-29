@@ -10,6 +10,7 @@ when uploading that version.
 - Officer ranks: the Guild Master's "Alt linking" rank on the Ranks page is now "Officer ranks". Officers link alts, and the Guild Master can make the Audit log and the Inactive page officers-only. Synced to everyone who runs Guild Gatekeeper.
 - Roster export: "Export the list shown…" in the Columns menu, the right-click menu, or `/gg export`. The list as filtered and sorted, with the columns shown, as a table for Discord or as CSV for a spreadsheet.
 - Mains in guild chat: a message from an alt starts with its main's name in gray, for example "[Alty]: (Desertdwarf) hi". Guild and officer chat; on by default, with a setting to turn it off.
+- Shared gear: guildmates who share also send their equipped items, so hovering "Spec & item level" in their details lists their gear without inspecting them. Whichever is newer, shared or inspected, is shown.
 
 ## 0.4.0-beta.1 (2026-11-27)
 

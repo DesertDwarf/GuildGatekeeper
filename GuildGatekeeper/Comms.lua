@@ -3,6 +3,7 @@
 -- What travels (prefix "GGuard", fields separated by ";"):
 --   S1;ver;specID;specName;ilvl;prof1;prof2   self report (only if sharing is on)
 --                                             profN = "name:rank:max" or "-"
+--   G1;slot:itemID,slot:itemID,...            equipped gear (sent right after S1)
 --   H1;ver                                    hello from a player who doesn't share
 --   T1;order;rankName;ts                      GM's officer rank (links alts)
 --   P1;page,page|-;ts                         GM's officers-only pages
@@ -167,9 +168,27 @@ local function BuildSelfReport()
         ProfessionField(p1), ProfessionField(p2) }, ";")
 end
 
+-- Equipped gear as item IDs by slot (like inspect), or nil if nothing.
+local function BuildGear()
+    local parts = {}
+    for slot = 1, 19 do
+        local ok, id = pcall(GetInventoryItemID, "player", slot)
+        id = ok and ns.Safe(id)
+        if type(id) == "number" and id > 0 then parts[#parts + 1] = slot .. ":" .. id end
+    end
+    return #parts > 0 and ("G1;" .. table.concat(parts, ",")) or nil
+end
+
+-- The self report, then the gear (receivers attach the gear to the report).
+local function SendSelf(channel, target)
+    Send(BuildSelfReport(), channel, target)
+    local gear = BuildGear()
+    if gear then Send(gear, channel, target) end
+end
+
 function Comms.BroadcastSelf()
     if not (IsInGuild() and Comms.IsSharing()) then return end
-    Send(BuildSelfReport(), "GUILD")
+    SendSelf("GUILD")
     Comms.stats.lastSelfSend = time()
 end
 
@@ -225,12 +244,29 @@ local function StoreReport(entry, parts)
     end
     local m = g.members[entry.guid] or {}
     m.name = entry.name
+    local old = m.reported
     m.reported = {
         ver = parts[2], specID = specID, specName = specName,
         ilvl = tonumber(parts[5]), profs = table.concat(profs, " · "), ts = GetServerTime(),
+        items = old and old.items, gearTs = old and old.gearTs,   -- G1 follows with fresh gear
     }
     g.members[entry.guid] = m
 end
+
+-- "slot:id,slot:id" -> { [slot] = id }, or nil if malformed.
+local function ParseGear(text)
+    if type(text) ~= "string" or text == "" or #text > 240 then return nil end
+    local items, n = {}, 0
+    for pair in text:gmatch("[^,]+") do
+        local slot, id = pair:match("^(%d+):(%d+)$")
+        slot, id = tonumber(slot), tonumber(id)
+        if not (slot and id and slot >= 1 and slot <= 19 and id > 0 and id < 10000000) then return nil end
+        items[slot] = id
+        n = n + 1
+    end
+    return n > 0 and items or nil
+end
+Comms.ParseGear = ParseGear
 
 -- May this sender change alt links?
 local function CanSendLinks(entry)
@@ -270,7 +306,7 @@ local function AnswerHello(sender)
     if greeted[sender] then return end
     greeted[sender] = true
     if Comms.IsSharing() then
-        Later(1, 8, function() Send(BuildSelfReport(), "WHISPER", sender) end)
+        Later(1, 8, function() SendSelf("WHISPER", sender) end)
     end
     Later(3, 12, function()
         SendThreshold("WHISPER", sender)
@@ -312,6 +348,17 @@ handlers.S1 = function(parts, entry, sender, channel)
     StoreReport(entry, parts)
     RefreshSoon()
     if channel == "GUILD" then AnswerHello(sender) end
+end
+
+handlers.G1 = function(parts, entry)
+    local g = ns.GuildData()
+    local m = g and g.members[entry.guid]
+    local r = m and m.reported
+    if not r then return end   -- gear belongs to a report (S1 comes first)
+    local items = ParseGear(parts[2])
+    if not items then return end
+    r.items, r.gearTs = items, GetServerTime()
+    RefreshSoon()
 end
 
 handlers.H1 = function(_, _, sender, channel)
@@ -462,7 +509,7 @@ end
 local function AskConsent()
     if not IsInGuild() or ns.db.settings.shareData ~= nil then return end
     StaticPopupDialogs.GUILDGATEKEEPER_SHARE = StaticPopupDialogs.GUILDGATEKEEPER_SHARE or {
-        text = "Guild Gatekeeper\n\nShare your character's spec, item level, and profession levels "
+        text = "Guild Gatekeeper\n\nShare your character's spec, item level, gear, and profession levels "
             .. "with guildmates who also run Guild Gatekeeper?\n\n"
             .. "Either way, you'll still see what other guildmates share.\n\n"
             .. "You can change this later under Settings.",

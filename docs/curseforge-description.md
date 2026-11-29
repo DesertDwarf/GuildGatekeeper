@@ -60,7 +60,7 @@ It works without anyone else in the guild installing it. Guildmates who also run
 
 ### Sharing (optional)
 
-Guildmates who run Guild Gatekeeper can share their spec, item level, and profession levels with each other, so officers see them without inspecting. Each player chooses whether to share; Guild Gatekeeper asks once.
+Guildmates who run Guild Gatekeeper can share their spec, item level, gear, and profession levels with each other, so officers see them without inspecting. Each player chooses whether to share; Guild Gatekeeper asks once.
 
 ### Getting around
 

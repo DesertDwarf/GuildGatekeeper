@@ -26,7 +26,7 @@ local function BuildPage(_, parent, yOffset)
     local hasSkinAPI = EllesmereUI.RegisterSkin and true or false
 
     _, h = W:SectionHeader(parent, "GUILD DATA", y); y = y - h
-    _, h = W:Toggle(parent, "Share my spec, item level, and profession levels", y,
+    _, h = W:Toggle(parent, "Share my spec, item level, gear, and professions", y,
         function() return ns.Comms.IsSharing() end,
         function(v) ns.Comms.SetSharing(v) end,
         "Only guildmates who also run Guild Gatekeeper receive it. Turning this off stops new updates; "

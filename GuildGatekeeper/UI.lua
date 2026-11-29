@@ -690,17 +690,22 @@ local function GearOf(e)
         end
         return next(items) and items or nil, nil
     end
-    local i = e.inspected
-    return i and i.items, i and i.ts
+    -- Shared (G1) or inspected, whichever is newer.
+    local r, i = e.reported, e.inspected
+    local shared = r and r.items and { r.items, r.gearTs or r.ts, "Shared" }
+    local seen = i and i.items and { i.items, i.ts, "Inspected" }
+    local pick = shared and seen and ((shared[2] or 0) >= (seen[2] or 0) and shared or seen) or shared or seen
+    if not pick then return nil end
+    return pick[1], pick[2], pick[3]
 end
 
 local gearPending = false
 local function ShowGearTooltip(owner, e)
-    local items, ts = GearOf(e)
+    local items, ts, source = GearOf(e)
     if not items then return end
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:SetText(e.isSelf and "Your gear" or (e.name .. "'s gear"), 1, 1, 1)
-    if ts then GameTooltip:AddLine("Inspected " .. date("%Y-%m-%d %H:%M", ts), 0.6, 0.6, 0.6) end
+    if ts then GameTooltip:AddLine((source or "Inspected") .. " " .. date("%Y-%m-%d %H:%M", ts), 0.6, 0.6, 0.6) end
     local loading = false
     for _, s in ipairs(GEAR_SLOTS) do
         local id = items[s[1]]
@@ -1860,7 +1865,7 @@ local function BuildSettingsPage(page)
     share.Text:ClearAllPoints()
     share.Text:SetPoint("LEFT", share, "RIGHT", 4, 0)
     share.Text:SetFontObject("GameFontHighlight")
-    share.Text:SetText("Share my character's spec, item level, and profession levels")
+    share.Text:SetText("Share my character's spec, item level, gear, and profession levels")
     share:SetScript("OnClick", function(self)
         ns.Comms.SetSharing(self:GetChecked())
         UI.RefreshSettings()
@@ -3011,7 +3016,7 @@ local function GuideSteps()
     local users = CountGGUsers()
     Add(users > 0, "Ask guildmates to install it",
         (users == 1 and "1 guildmate runs Guild Gatekeeper. " or (users .. " guildmates run Guild Gatekeeper. "))
-        .. "With more of them, you see their spec, item level, and profession levels without inspecting, "
+        .. "With more of them, you see their spec, item level, gear, and profession levels without inspecting, "
         .. "alt links stay in sync between officers, and the GG column shows who has it.")
     Add(ns.Comms.IsSharing(), "Share your spec and item level",
         "Lets guildmates who run Guild Gatekeeper see them. You see what others share either way.",

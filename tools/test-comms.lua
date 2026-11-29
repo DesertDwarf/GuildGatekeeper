@@ -244,6 +244,22 @@ check("message", Declared.Message():find("M1;" .. OFF.guid .. ";", 1, true) == 1
 check("broadcast on change", anySent(drain(), "^M1;", nil))
 check("own record", ME.declaredMain == OFF.guid)
 
+-- Shared gear (G1): attached to the sender's report, kept when a new S1 arrives.
+receive("G1;1:19019,16:12345", "Manny Member")
+check("gear stored", g.members[MEM.guid].reported.items[16] == 12345 and g.members[MEM.guid].reported.gearTs)
+receive("S1;0.2.0-dev;70;Retribution;60;-;-", "Manny Member")
+check("gear kept across reports", g.members[MEM.guid].reported.items[1] == 19019)
+receive("G1;1:19019,99:5", "Manny Member")
+check("bad slot rejects the message", g.members[MEM.guid].reported.items[99] == nil and g.members[MEM.guid].reported.items[16] == 12345)
+receive("G1;1:1", "Grand Master")
+check("gear without a report ignored", not (g.members[GM.guid] and g.members[GM.guid].reported))
+stub("GetInventoryItemID", function(_, slot) return ({ [1] = 111, [16] = 222 })[slot] end)
+drain()
+Comms.BroadcastSelf()
+out = drain()
+check("gear follows the self report", out[1].text:find("^S1;") and out[2] and out[2].text == "G1;1:111,16:222")
+stub("GetInventoryItemID", nil)
+
 -- Officers-only pages (P1): only from the GM; newer wins; hidden below the officer rank.
 receive("P1;audit;9000", "Olive Officer")
 check("officer can't set pages", not Alts.OfficersOnly("audit"))
