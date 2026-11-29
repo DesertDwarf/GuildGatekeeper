@@ -1010,6 +1010,9 @@ end
 -------------------------------------------------------------------------------
 local chartsUI = {}
 local CHART_ROW_HEIGHT = 28
+-- Role headers on the Specs chart: a little taller, with a gap above (except
+-- the first), so each role reads as its own section.
+local CHART_HEADER_HEIGHT, CHART_HEADER_GAP = 32, 12
 local CHART_LABEL_WIDTH = 170
 local CHART_COUNT_WIDTH = 90
 local PROFESSION_COLOR = { 0.9, 0.75, 0.3 }
@@ -1108,15 +1111,18 @@ end
 
 local function InitChartRow(row, d)
     if not row.bar then
+        -- Role header band: tinted in the role's color, with a rule on top.
+        row.band = row:CreateTexture(nil, "BACKGROUND", nil, -2)
+        row.band:SetPoint("BOTTOMLEFT")
+        row.band:SetPoint("BOTTOMRIGHT")
+        row.rule = row:CreateTexture(nil, "BORDER")
+        row.rule:SetPoint("BOTTOMLEFT", row.band, "TOPLEFT")
+        row.rule:SetPoint("BOTTOMRIGHT", row.band, "TOPRIGHT")
+        row.rule:SetHeight(1)
         row.icon = row:CreateTexture(nil, "ARTWORK")
-        row.icon:SetSize(20, 20)
-        row.icon:SetPoint("LEFT", 6, 0)
         row.name = Label(row, "GameFontNormal")
-        row.name:SetPoint("LEFT", 34, 0)
         row.name:SetWidth(CHART_LABEL_WIDTH - 40)
         row.track = row:CreateTexture(nil, "BACKGROUND")
-        row.track:SetPoint("LEFT", CHART_LABEL_WIDTH, 0)
-        row.track:SetPoint("RIGHT", -CHART_COUNT_WIDTH, 0)
         row.track:SetHeight(18)
         row.track:SetColorTexture(1, 1, 1, 0.05)
         row.bar = row:CreateTexture(nil, "ARTWORK")
@@ -1126,7 +1132,7 @@ local function InitChartRow(row, d)
         row.count = Label(row, "GameFontHighlight")
         row.count:SetPoint("LEFT", row.track, "RIGHT", 10, 0)
         local hl = row:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
+        hl:SetAllPoints(row.band)
         hl:SetColorTexture(1, 1, 1, 0.06)
         row:SetScript("OnSizeChanged", LayoutChartBar)
         row:SetScript("OnClick", function(self) if self.data then UI.ShowOnRoster(self.data) end end)
@@ -1159,9 +1165,24 @@ local function InitChartRow(row, d)
         cr, cg, cb = color.r, color.g, color.b
     end
     -- Specs grouped by role: specs sit indented under their role's header.
+    -- Everything is centered in the band (the row minus the gap above it).
     local indent = d.indent and 16 or 0
-    row.icon:SetPoint("LEFT", 6 + indent, 0)
-    row.name:SetPoint("LEFT", 34 + indent, 0)
+    local band = d.header and CHART_HEADER_HEIGHT or CHART_ROW_HEIGHT
+    local dy = (band - (d.header and not d.first and band + CHART_HEADER_GAP or band)) / 2
+    row.band:SetHeight(band)
+    row.band:SetShown(d.header and true or false)
+    row.rule:SetShown(d.header and true or false)
+    if d.header then
+        row.band:SetColorTexture(cr, cg, cb, 0.14)
+        row.rule:SetColorTexture(cr, cg, cb, 0.6)
+    end
+    local size = d.header and 24 or 20
+    row.icon:SetSize(size, size)
+    row.icon:SetPoint("LEFT", 6 + indent, dy)
+    row.name:SetPoint("LEFT", 34 + indent, dy)
+    row.track:ClearAllPoints()
+    row.track:SetPoint("LEFT", CHART_LABEL_WIDTH, dy)
+    row.track:SetPoint("RIGHT", -CHART_COUNT_WIDTH, dy)
     row.name:SetFontObject(d.header and "GameFontNormalLarge" or "GameFontNormal")
     if roleInfo or d.header then SetRoleIcon(row.icon, d.role) else SetClassIcon(row.icon, d.classFile) end
     row.name:SetText(d.label)
@@ -1181,7 +1202,10 @@ function UI.RefreshCharts()
     chartsUI.maxCB.Text:SetText(top and ("Max level (%d)"):format(top) or "Max level")
 
     local list, total, known = ns.Stats.Counts(ns.Roster.members, mode, ChartOptions())
-    if mode == "spec" then list = ns.Stats.GroupByRole(list) end
+    if mode == "spec" then
+        list = ns.Stats.GroupByRole(list)
+        if list[1] then list[1].first = true end   -- no gap above the first role
+    end
     local max, headerMax = 0, 0
     for _, r in ipairs(list) do
         if r.header then
@@ -1276,7 +1300,10 @@ local function BuildChartsPage(page)
     bar:SetPoint("TOPLEFT", box, "TOPRIGHT", 6, 0)
     bar:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", 6, 0)
     local view = CreateScrollBoxListLinearView()
-    view:SetElementExtent(CHART_ROW_HEIGHT)
+    view:SetElementExtentCalculator(function(_, d)
+        if not d.header then return CHART_ROW_HEIGHT end
+        return d.first and CHART_HEADER_HEIGHT or CHART_HEADER_HEIGHT + CHART_HEADER_GAP
+    end)
     view:SetElementInitializer("Button", InitChartRow)
     ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, view)
     Skin("ScrollBar", bar)
