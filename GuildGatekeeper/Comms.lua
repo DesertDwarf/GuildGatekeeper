@@ -76,6 +76,8 @@ local function EntryForSender(sender)
     return fallback
 end
 
+Comms.EntryForSender = EntryForSender   -- also used for chat (ChatMains.lua)
+
 -- Our own GUILD broadcasts echo back to us. Identify ourselves by the roster
 -- entry (isSelf / GUID), not by name: the name check alone missed Ric's
 -- two-word character on Forever (2026-11-12) and GG answered itself.

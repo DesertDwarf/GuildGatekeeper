@@ -1832,6 +1832,7 @@ function UI.RefreshSettings()
     settingsUI.mainDD:GenerateMenu()
     if ns.Minimap then settingsUI.minimap:SetChecked(ns.Minimap.IsShown()) end
     settingsUI.tooltips:SetChecked(ns.Tooltips.IsEnabled())
+    settingsUI.chatMains:SetChecked(ns.ChatMains.IsEnabled())
     local hasEUI = (EllesmereUI and EllesmereUI.RegisterSkin) and true or false
     settingsUI.eui:SetChecked(hasEUI and ns.db.settings.useEllesmere ~= false)
     settingsUI.eui:SetEnabled(hasEUI)
@@ -1996,8 +1997,30 @@ local function BuildSettingsPage(page)
     Skin("Checkbox", tips)
     settingsUI.tooltips = tips
 
+    local chat = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+    chat:SetSize(24, 24)
+    chat:SetPoint("TOPLEFT", tips, "BOTTOMLEFT", 0, -8)
+    chat.Text:ClearAllPoints()
+    chat.Text:SetPoint("LEFT", chat, "RIGHT", 4, 0)
+    chat.Text:SetFontObject("GameFontHighlight")
+    chat.Text:SetText("Show mains' names in guild chat")
+    chat:SetScript("OnClick", function(self)
+        ns.ChatMains.SetEnabled(self:GetChecked())
+        if ns.EUIOptions then ns.EUIOptions.Refresh() end
+    end)
+    chat:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Show mains' names in guild chat", 1, 1, 1)
+        GameTooltip:AddLine("A message from an alt starts with its main's name in gray, for example "
+            .. "\"[Alty]: (Desertdwarf) hi\". Guild and officer chat; only you see it.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    chat:SetScript("OnLeave", GameTooltip_Hide)
+    Skin("Checkbox", chat)
+    settingsUI.chatMains = chat
+
     local windowHeader = Label(page, "GameFontNormalLarge", "Window")
-    windowHeader:SetPoint("TOPLEFT", tips, "BOTTOMLEFT", 4, -28)
+    windowHeader:SetPoint("TOPLEFT", chat, "BOTTOMLEFT", 4, -28)
     local scaleLabel = Label(page, "GameFontHighlight", "Window size:")
     scaleLabel:SetPoint("TOPLEFT", windowHeader, "BOTTOMLEFT", 0, -16)
     local scaleDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")

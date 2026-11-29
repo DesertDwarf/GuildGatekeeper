@@ -93,6 +93,11 @@ local function BuildPage(_, parent, yOffset)
         "Hovering a guildmate's character shows their rank, whether it's a main or an alt, "
         .. "and their spec and item level when Guild Gatekeeper knows them."); y = y - h
 
+    _, h = W:Toggle(parent, "Show mains' names in guild chat", y,
+        function() return ns.ChatMains.IsEnabled() end,
+        function(v) ns.ChatMains.SetEnabled(v); ns.UI.RefreshSettings() end,
+        "A message from an alt starts with its main's name in gray. Guild and officer chat; only you see it."); y = y - h
+
     _, h = W:SectionHeader(parent, "WINDOW", y); y = y - h
     local scaleValues, scaleOrder = {}, {}
     for _, pct in ipairs(ns.UI.SCALES) do
