@@ -98,7 +98,7 @@ reserves are left out on purpose: they're its core and Ric already uses it.
 ## GG's own (officer focus)
 
 6. **[Built 2026-11-24, alpha.4]** **Guildmate tooltips.** Hovering a guildmate shows rank and "Alt of X".
-7. **Main names in guild chat.** e.g. `[Alty] (Desertdwarf Beast): hi`.
+7. **[Built 2026-11-29, 0.4.0-beta.2; shown before the message, not after the name]** **Main names in guild chat.** e.g. `[Alty] (Desertdwarf Beast): hi`.
 8. **[Built 2026-11-24, alpha.4; with Remove…]** **Inactivity report.** Members offline more than N days, by rank, with
    alts counted under their main.
 9. **Promotion suggestions.** GM-defined rules ("Member after 14 days and
