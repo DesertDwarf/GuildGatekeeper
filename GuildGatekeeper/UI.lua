@@ -564,6 +564,8 @@ local function OpenColumnsMenu(owner)
             end
         end
         root:CreateDivider()
+        root:CreateButton("Export the list shown…", function() UI.ExportShown() end)
+        root:CreateDivider()
         root:CreateTitle("Drag column headers to reorder")
         root:CreateButton("Reset column order", function()
             ns.db.settings.columnOrder = nil
@@ -2186,6 +2188,84 @@ local function BuildActionDialog(name, title, height)
     return d
 end
 
+-------------------------------------------------------------------------------
+-- Export: the roster list as shown (its filters, search, sort, and columns),
+-- as text to copy into Discord or a spreadsheet (Export.lua formats it).
+-------------------------------------------------------------------------------
+local exportDialog
+
+local function ExportColumns()
+    local cols = { { key = "name", label = "Name" } }
+    for _, col in ipairs(MovableColumns()) do
+        if ColumnShown(col) then cols[#cols + 1] = { key = col.key, label = col.label } end
+    end
+    return cols
+end
+
+local function FillExport()
+    local d = exportDialog
+    local fmt = ns.db.settings.exportFormat or "table"
+    local text, n = ns.Export.Build(roster.shown or {}, ExportColumns(), CellText, fmt)
+    d.text = text
+    d.edit:SetText(text)
+    d.edit:SetCursorPosition(0)
+    d.edit:HighlightText()
+    d.edit:SetFocus()
+    local note = fmt == "table" and "  Discord allows 2,000 characters per message (more with Nitro)." or ""
+    d.prompt:SetText(("%d member%s, with the columns the roster shows. Press Ctrl+C to copy.%s"):format(
+        n, n == 1 and "" or "s", note))
+    d.format:GenerateMenu()
+end
+
+local function BuildExportDialog()
+    local d = BuildActionDialog("GuildGatekeeperExportDialog", "Export the roster", 440)
+    d:SetWidth(640)
+    d.cancel:SetText(CLOSE or "Close")
+
+    d.format = CreateFrame("DropdownButton", nil, d, "WowStyle1DropdownTemplate")
+    d.format:SetWidth(170)
+    d.format:SetPoint("BOTTOMLEFT", 14, 14)
+    d.format:SetupMenu(function(_, root)
+        for _, f in ipairs(ns.Export.FORMATS) do
+            root:CreateRadio(f.label,
+                function(key) return (ns.db.settings.exportFormat or "table") == key end,
+                function(key) ns.db.settings.exportFormat = key ~= "table" and key or nil; FillExport() end, f.key)
+        end
+    end)
+    Skin("Dropdown", d.format)
+
+    local box = CreateFrame("Frame", nil, d, "InsetFrameTemplate")
+    Skin("Inset", box)
+    box:SetPoint("TOPLEFT", 12, -62)
+    box:SetPoint("BOTTOMRIGHT", -12, 46)
+    local scroll = CreateFrame("ScrollFrame", nil, box, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 8, -6)
+    scroll:SetPoint("BOTTOMRIGHT", -28, 6)
+    local edit = CreateFrame("EditBox", nil, scroll)
+    edit:SetMultiLine(true)
+    edit:SetAutoFocus(false)
+    edit:SetFontObject(ChatFontNormal or GameFontHighlightSmall)
+    edit:SetWidth(570)
+    edit:SetScript("OnEscapePressed", function() d:Hide() end)
+    -- Read-only: typing puts the export back.
+    edit:SetScript("OnTextChanged", function(self, userInput)
+        if userInput and d.text then self:SetText(d.text); self:HighlightText() end
+    end)
+    edit:SetScript("OnMouseUp", function(self) self:HighlightText() end)
+    scroll:SetScrollChild(edit)
+    box:EnableMouse(true)
+    box:SetScript("OnMouseDown", function() edit:SetFocus(); edit:HighlightText() end)
+    d.edit = edit
+    exportDialog = d
+end
+
+function UI.ExportShown()
+    if not frame then return end
+    if not exportDialog then BuildExportDialog() end
+    exportDialog:Show()
+    FillExport()
+end
+
 local function BuildRemoveDialog()
     local d = BuildActionDialog("GuildGatekeeperRemoveDialog", "Remove from the guild", 150)
     d.confirm = ns.Secure.CreateMacroButton("GuildGatekeeperRemoveButton", d, "Remove", 90, function()
@@ -2303,6 +2383,7 @@ function UI.OpenMemberMenu(owner, e)
             local all = root:CreateButton(("Invite everyone shown who's online (%d)…"):format(n), UI.InviteAllShown)
             all:SetEnabled(n > 0 and ns.Group.CanInvite())
         end
+        root:CreateButton("Export the list shown…", function() UI.ExportShown() end)
     end)
 end
 

@@ -112,6 +112,9 @@ SlashCmdList.GUILDGATEKEEPER = function(msg)
         ns.UI.Show("settings")
     elseif msg == "reset" then
         ns.UI.ResetWindow()
+    elseif msg == "export" then
+        ns.UI.Show("roster")
+        ns.UI.ExportShown()
     else
         ns.UI.Toggle()
     end

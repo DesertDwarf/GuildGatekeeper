@@ -105,7 +105,7 @@ reserves are left out on purpose: they're its core and Ric already uses it.
    level 20"); GG lists who qualifies; promoting stays one secure click each.
 10. **Bank sharing between officers.** Officers see the bank copy without
     visiting (large data over comms; needs batching).
-11. **Roster export.** Copy-paste text box for Discord or spreadsheets.
+11. **[Built 2026-11-29, 0.4.0-beta.2]** **Roster export.** Copy-paste text box for Discord or spreadsheets.
 
 ## Suggested first picks
 
