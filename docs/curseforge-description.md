@@ -1,4 +1,6 @@
-**BETA TEST BUILD.** Guild Gatekeeper is still being built and tested. Expect rough edges, and please report anything odd in the comments (a screenshot and what you clicked help a lot). Turn on Lua error popups while testing: `/console scriptErrors 1`, or install BugTabs.
+**BETA TEST BUILD.** Guild Gatekeeper is still being built and tested. Expect rough edges.
+
+**Found a bug?** Type `/gg bug` in game (or Settings > "Report a bug…"). It gathers your version, client, and any recent Guild Gatekeeper errors; copy that into a report on the [issue tracker](https://github.com/DesertDwarf/GuildGatekeeper-issues/issues), or into a comment here, with what you clicked and what happened. Ideas are welcome there too.
 
 Guild Gatekeeper is a guild management window for World of Warcraft. It works for every member of a guild, and gives officers and Guild Masters extra tools.
 

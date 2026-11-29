@@ -1936,6 +1936,16 @@ local function BuildSettingsPage(page)
     mainNote:SetWidth(420)
     mainNote:SetWordWrap(true)
 
+    local bugHeader = Label(page, "GameFontNormalLarge", "Problems?")
+    bugHeader:SetPoint("TOPLEFT", mainNote, "BOTTOMLEFT", 0, -28)
+    local bug = Button(page, "Report a bug…", 130, function() UI.ShowBugReport() end)
+    bug:SetPoint("TOPLEFT", bugHeader, "BOTTOMLEFT", -2, -12)
+    local bugNote = Label(page, "GameFontDisableSmall",
+        "Gathers your version, client, and any recent Guild Gatekeeper errors to paste into a report. Also: /gg bug")
+    bugNote:SetPoint("TOPLEFT", bug, "BOTTOMLEFT", 2, -6)
+    bugNote:SetWidth(420)
+    bugNote:SetWordWrap(true)
+
     -- Appearance
     -- Right column: Appearance and Window.
     local appearance = Label(page, "GameFontNormalLarge", "Appearance")
@@ -2230,15 +2240,50 @@ local function ExportColumns()
     return cols
 end
 
-local function FillExport()
-    local d = exportDialog
-    local fmt = ns.db.settings.exportFormat or "table"
-    local text, n = ns.Export.Build(roster.shown or {}, ExportColumns(), CellText, fmt)
+-- A window with read-only text to copy (Ctrl+C): the export and /gg bug.
+local function SetCopyText(d, text)
     d.text = text
     d.edit:SetText(text)
     d.edit:SetCursorPosition(0)
     d.edit:HighlightText()
     d.edit:SetFocus()
+end
+
+local function BuildCopyDialog(name, title, bottomSpace)
+    local d = BuildActionDialog(name, title, 440)
+    d:SetWidth(640)
+    d.cancel:SetText(CLOSE or "Close")
+    local box = CreateFrame("Frame", nil, d, "InsetFrameTemplate")
+    Skin("Inset", box)
+    box:SetPoint("TOPLEFT", 12, -62)
+    box:SetPoint("BOTTOMRIGHT", -12, bottomSpace or 46)
+    local scroll = CreateFrame("ScrollFrame", nil, box, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 8, -6)
+    scroll:SetPoint("BOTTOMRIGHT", -28, 6)
+    local edit = CreateFrame("EditBox", nil, scroll)
+    edit:SetMultiLine(true)
+    edit:SetAutoFocus(false)
+    edit:SetFontObject(ChatFontNormal or GameFontHighlightSmall)
+    edit:SetWidth(570)
+    edit:SetScript("OnEscapePressed", function() d:Hide() end)
+    -- Read-only: typing puts the text back.
+    edit:SetScript("OnTextChanged", function(self, userInput)
+        if userInput and d.text then self:SetText(d.text); self:HighlightText() end
+    end)
+    edit:SetScript("OnMouseUp", function(self) self:HighlightText() end)
+    scroll:SetScrollChild(edit)
+    box:EnableMouse(true)
+    box:SetScript("OnMouseDown", function() edit:SetFocus(); edit:HighlightText() end)
+    d.edit = edit
+    d.SetCopyText = SetCopyText
+    return d
+end
+
+local function FillExport()
+    local d = exportDialog
+    local fmt = ns.db.settings.exportFormat or "table"
+    local text, n = ns.Export.Build(roster.shown or {}, ExportColumns(), CellText, fmt)
+    d:SetCopyText(text)
     local note = fmt == "table" and "  Discord allows 2,000 characters per message (more with Nitro)." or ""
     d.prompt:SetText(("%d member%s, with the columns the roster shows. Press Ctrl+C to copy.%s"):format(
         n, n == 1 and "" or "s", note))
@@ -2246,9 +2291,7 @@ local function FillExport()
 end
 
 local function BuildExportDialog()
-    local d = BuildActionDialog("GuildGatekeeperExportDialog", "Export the roster", 440)
-    d:SetWidth(640)
-    d.cancel:SetText(CLOSE or "Close")
+    local d = BuildCopyDialog("GuildGatekeeperExportDialog", "Export the roster")
 
     d.format = CreateFrame("DropdownButton", nil, d, "WowStyle1DropdownTemplate")
     d.format:SetWidth(170)
@@ -2262,28 +2305,6 @@ local function BuildExportDialog()
     end)
     Skin("Dropdown", d.format)
 
-    local box = CreateFrame("Frame", nil, d, "InsetFrameTemplate")
-    Skin("Inset", box)
-    box:SetPoint("TOPLEFT", 12, -62)
-    box:SetPoint("BOTTOMRIGHT", -12, 46)
-    local scroll = CreateFrame("ScrollFrame", nil, box, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 8, -6)
-    scroll:SetPoint("BOTTOMRIGHT", -28, 6)
-    local edit = CreateFrame("EditBox", nil, scroll)
-    edit:SetMultiLine(true)
-    edit:SetAutoFocus(false)
-    edit:SetFontObject(ChatFontNormal or GameFontHighlightSmall)
-    edit:SetWidth(570)
-    edit:SetScript("OnEscapePressed", function() d:Hide() end)
-    -- Read-only: typing puts the export back.
-    edit:SetScript("OnTextChanged", function(self, userInput)
-        if userInput and d.text then self:SetText(d.text); self:HighlightText() end
-    end)
-    edit:SetScript("OnMouseUp", function(self) self:HighlightText() end)
-    scroll:SetScrollChild(edit)
-    box:EnableMouse(true)
-    box:SetScript("OnMouseDown", function() edit:SetFocus(); edit:HighlightText() end)
-    d.edit = edit
     exportDialog = d
 end
 
@@ -2292,6 +2313,19 @@ function UI.ExportShown()
     if not exportDialog then BuildExportDialog() end
     exportDialog:Show()
     FillExport()
+end
+
+-- /gg bug: details to paste into a bug report (BugReport.lua gathers them).
+local bugDialog
+function UI.ShowBugReport()
+    if not frame then return end
+    if not bugDialog then
+        bugDialog = BuildCopyDialog("GuildGatekeeperBugDialog", "Report a bug")
+    end
+    bugDialog.prompt:SetText("Press Ctrl+C to copy this, then paste it into your bug report, with what you "
+        .. "clicked and what happened. Report at " .. ns.BugReport.URL)
+    bugDialog:Show()
+    bugDialog:SetCopyText(ns.BugReport.Text(frame:IsShown() and ns.cdb.section or nil))
 end
 
 local function BuildRemoveDialog()
