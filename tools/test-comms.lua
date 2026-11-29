@@ -244,4 +244,24 @@ check("message", Declared.Message():find("M1;" .. OFF.guid .. ";", 1, true) == 1
 check("broadcast on change", anySent(drain(), "^M1;", nil))
 check("own record", ME.declaredMain == OFF.guid)
 
+-- Officers-only pages (P1): only from the GM; newer wins; hidden below the officer rank.
+receive("P1;audit;9000", "Olive Officer")
+check("officer can't set pages", not Alts.OfficersOnly("audit"))
+receive("P1;audit,bogus;9000", "Grand Master")
+check("GM pages accepted", Alts.OfficersOnly("audit") and not Alts.OfficersOnly("inactive"))
+check("officer still sees it", not Alts.PageHidden("audit"))
+Roster.myRankOrder = 4
+check("hidden below the officer rank", Alts.PageHidden("audit") and not Alts.PageHidden("inactive"))
+Roster.myRankOrder = 3
+receive("P1;-;8000", "Grand Master")
+check("older pages ignored", Alts.OfficersOnly("audit"))
+isGM = true
+drain()
+Alts.SetOfficersOnly("inactive", true)
+check("GM change broadcast", anySent(drain(), "^P1;audit,inactive;%d+$", nil))
+Alts.SetOfficersOnly("audit", false)
+check("GM can clear", not Alts.OfficersOnly("audit") and Alts.PagesMessage():find("^P1;inactive;") ~= nil)
+check("GM never hidden", not Alts.PageHidden("inactive"))
+isGM = false
+
 print(("all %d checks passed"):format(pass))

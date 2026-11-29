@@ -41,7 +41,7 @@ It works without anyone else in the guild installing it. Guildmates who also run
 ### Alts and mains
 
 - Officers link alts to mains. The links stay in sync between officers who run Guild Gatekeeper.
-- The Guild Master picks which ranks may link alts.
+- The Guild Master picks which ranks count as officers in Guild Gatekeeper: officers link alts, and the Audit log and Inactive page can be made officers-only.
 - Every player can declare their own main. Officers see it as a hint next to that player's alts.
 
 ### Roles

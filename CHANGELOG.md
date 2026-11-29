@@ -7,6 +7,7 @@ when uploading that version.
 
 - New logo: the window badge, minimap button, and AddOns list icon.
 - Specs chart: the Tank, Healer, and DPS headings stand out from the specs under them.
+- Officer ranks: the Guild Master's "Alt linking" rank on the Ranks page is now "Officer ranks". Officers link alts, and the Guild Master can make the Audit log and the Inactive page officers-only. Synced to everyone who runs Guild Gatekeeper.
 
 ## 0.4.0-beta.1 (2026-11-27)
 

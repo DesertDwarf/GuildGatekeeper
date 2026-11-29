@@ -125,6 +125,67 @@ function Alts.CanLink()
     return (CanGuildPromote and CanGuildPromote()) or false
 end
 
+-------------------------------------------------------------------------------
+-- Officer ranks: the same GM-chosen rank ("this rank and higher") counts as
+-- officers in GG. Officers link alts; the GM can also make some pages
+-- officers-only (synced like the rank, P1 in Comms.lua). This only tidies
+-- GG's own window: the data is recorded on every player's computer anyway,
+-- and Blizzard's permissions (promote, remove, officer notes) are unchanged.
+-------------------------------------------------------------------------------
+Alts.OFFICER_PAGES = { "audit", "inactive" }
+local PAGE_OK = { audit = true, inactive = true }
+Alts.onPages = nil   -- function(): set by Comms.lua to share the GM's change
+
+function Alts.IsOfficer() return Alts.CanLink() end
+
+function Alts.OfficersOnly(key)
+    local g = GuildTable()
+    local p = g and g.officerPages
+    return (p and p.pages and p.pages[key]) == true
+end
+
+-- Whether a page is hidden from this player.
+function Alts.PageHidden(key)
+    return Alts.OfficersOnly(key) and not Alts.IsOfficer()
+end
+
+function Alts.SetOfficersOnly(key, on)
+    local g = GuildTable()
+    if not (g and PAGE_OK[key] and IsGuildLeader()) then return end
+    local pages = {}
+    for k, v in pairs(g.officerPages and g.officerPages.pages or {}) do pages[k] = v end
+    pages[key] = on and true or nil
+    g.officerPages = { pages = pages, ts = math.max(GetServerTime(), (g.officerPages and g.officerPages.ts or 0) + 1) }
+    if Alts.onPages then Alts.onPages() end
+    Notify()
+end
+
+-- "P1;audit,inactive;ts" (or "P1;-;ts"); nil until the GM has chosen.
+function Alts.PagesMessage()
+    local g = GuildTable()
+    local p = g and g.officerPages
+    if not p then return nil end
+    local keys = {}
+    for _, k in ipairs(Alts.OFFICER_PAGES) do
+        if p.pages[k] then keys[#keys + 1] = k end
+    end
+    return ("P1;%s;%d"):format(#keys > 0 and table.concat(keys, ",") or "-", p.ts or 0)
+end
+
+-- From the GM via comms. Newer wins; unknown page names are ignored.
+function Alts.ApplyRemotePages(list, ts)
+    local g = GuildTable()
+    if not g then return false end
+    if g.officerPages and (g.officerPages.ts or 0) >= ts then return false end
+    local pages = {}
+    for k in (list or ""):gmatch("[^,]+") do
+        if PAGE_OK[k] then pages[k] = true end
+    end
+    g.officerPages = { pages = pages, ts = ts }
+    Notify()
+    return true
+end
+
 -- Rank order is stored with the rank's name at save time. If the GM reorders
 -- ranks, follow the name; if the name is gone (renamed/deleted), keep the
 -- order and flag it so the Ranks page can warn.

@@ -4,7 +4,8 @@
 --   S1;ver;specID;specName;ilvl;prof1;prof2   self report (only if sharing is on)
 --                                             profN = "name:rank:max" or "-"
 --   H1;ver                                    hello from a player who doesn't share
---   T1;order;rankName;ts                      GM's alt-link minimum rank
+--   T1;order;rankName;ts                      GM's officer rank (links alts)
+--   P1;page,page|-;ts                         GM's officers-only pages
 --   D1;count;newestTs                         alt-link digest (whisper)
 --   Q1                                        "send me all alt links" (whisper)
 --   L1;altGUID;mainGUID;ts / U1;altGUID;ts    one alt link / unlink record
@@ -18,7 +19,7 @@
 --
 -- Trust: anyone can send on this prefix. Reports are display-only ("shared by
 -- addon"); alt-link records are accepted only from the GM or from ranks at or
--- above the GM's threshold; T1 only from the GM (rank 1).
+-- above the GM's threshold; T1 and P1 only from the GM (rank 1).
 local _, ns = ...
 
 local Comms = {}
@@ -257,6 +258,12 @@ local function SendThreshold(channel, target)
     Send(("T1;%d;%s;%d"):format(order, Clean(name), t.ts or 0), channel, target)
 end
 
+local function SendPages(channel, target)
+    if not IsGuildLeader() then return end
+    local msg = ns.Alts.PagesMessage()
+    if msg then Send(msg, channel, target) end
+end
+
 local function AnswerHello(sender)
     if greeted[sender] then return end
     greeted[sender] = true
@@ -265,6 +272,7 @@ local function AnswerHello(sender)
     end
     Later(3, 12, function()
         SendThreshold("WHISPER", sender)
+        SendPages("WHISPER", sender)
         SendDigest(sender)
         local declared = ns.Declared.Message()
         if declared then Send(declared, "WHISPER", sender) end
@@ -313,6 +321,13 @@ handlers.T1 = function(parts, entry)
     local order, name, ts = tonumber(parts[2]), parts[3], tonumber(parts[4])
     if not (order and ts and name and name ~= "") then return end
     if ns.Alts.ApplyRemoteThreshold(order, name, ts) then RefreshSoon() end
+end
+
+handlers.P1 = function(parts, entry)
+    if entry.rankOrder ~= 1 then return end
+    local ts = tonumber(parts[3])
+    if not (ts and parts[2]) then return end
+    if ns.Alts.ApplyRemotePages(parts[2] ~= "-" and parts[2] or "", ts) then RefreshSoon() end
 end
 
 handlers.D1 = function(parts, _, sender)
@@ -437,6 +452,9 @@ ns.Declared.OnChange(function()
 end)
 ns.Alts.onThreshold = function()
     SendThreshold("GUILD")
+end
+ns.Alts.onPages = function()
+    SendPages("GUILD")
 end
 
 local function AskConsent()

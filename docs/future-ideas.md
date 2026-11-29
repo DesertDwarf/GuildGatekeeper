@@ -9,7 +9,11 @@ These come before the numbered ideas below.
 
 A. **[Built 2026-11-21]** **Version number in the window**, at the bottom of the sidebar (`ns.version`
    from the TOC). Small.
-B. **Guild Master picks which ranks get GG's higher-level permissions.**
+B. **[Built 2026-11-29, 0.4.0-beta.2]** **Guild Master picks which ranks get GG's higher-level permissions.**
+   Built as "Officer ranks" (the alt-link rank, renamed) plus GM checkboxes making
+   the Audit log and Inactive page officers-only (`Alts.OfficersOnly`, comms P1).
+   Blizzard-gated actions (promote, remove, invite, officer notes) stay Blizzard's.
+   Original note:
    Generalize the alt-linking rank (Ranks page dropdown, synced as T1, GM-only)
    into a permissions setting: "this rank and higher" can do officer-level
    things in GG. First decide which features sit behind it (alt linking

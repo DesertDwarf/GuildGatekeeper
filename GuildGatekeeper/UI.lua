@@ -752,7 +752,7 @@ end
 local function LinkPermissionText()
     local order, name = ns.Alts.Threshold()
     if order then
-        return ("Linking alts is limited to %s and higher ranks."):format(name)
+        return ("Linking alts is limited to officers (%s and higher ranks)."):format(name)
     end
     return "Linking alts is limited to members who can promote, until the Guild Master picks a rank on the Ranks page."
 end
@@ -906,11 +906,19 @@ local function RefreshRanks()
     if changed then
         ranksUI.linkHint:SetText("|cffff5555That rank was renamed or removed. Please pick again.|r")
     elseif order then
-        ranksUI.linkHint:SetText(rankName .. " and every rank above it can link alts.")
+        ranksUI.linkHint:SetText(rankName .. " and every rank above it are officers in Guild Gatekeeper: "
+            .. "they can link alts, and see the pages ticked below.")
     elseif IsGuildLeader() then
-        ranksUI.linkHint:SetText("Pick the lowest rank allowed to link alts. Until then, members who can promote may link.")
+        ranksUI.linkHint:SetText("Pick the lowest rank that counts as an officer in Guild Gatekeeper. "
+            .. "Until then, members who can promote are officers.")
     else
-        ranksUI.linkHint:SetText("Chosen by the Guild Master. Until then, members who can promote may link.")
+        ranksUI.linkHint:SetText("Chosen by the Guild Master. Until then, members who can promote are officers.")
+    end
+    local gm = IsInGuild() and IsGuildLeader()
+    for _, cb in ipairs(ranksUI.pageChecks) do
+        cb:SetChecked(ns.Alts.OfficersOnly(cb.key))
+        cb:SetEnabled(gm)
+        cb.Text:SetFontObject(gm and "GameFontHighlight" or "GameFontDisable")
     end
     if not IsInGuild() then
         ranksUI.info:SetText("You're not in a guild.")
@@ -930,8 +938,8 @@ local function BuildRanksPage(page)
     ranksUI.rows = {}
     for i = 1, ns.Ranks.MaxRanks() do
         local row = CreateFrame("Frame", nil, inset)
-        row:SetSize(590, 30)
-        row:SetPoint("TOPLEFT", 12, -8 - (i - 1) * 34)
+        row:SetSize(590, 28)
+        row:SetPoint("TOPLEFT", 12, -8 - (i - 1) * 31)
         row.index = Label(row, "GameFontNormal")
         row.index:SetPoint("LEFT", 0, 0)
         row.index:SetWidth(24)
@@ -964,9 +972,10 @@ local function BuildRanksPage(page)
         ranksUI.rows[i] = row
     end
 
-    -- Alt-linking permission: the GM picks the lowest rank allowed to link.
-    local linkLabel = Label(inset, "GameFontNormal", "Alt linking:")
-    linkLabel:SetPoint("BOTTOMLEFT", 12, 20)
+    -- Officer ranks: the GM picks the lowest rank that counts as an officer
+    -- in GG (links alts, sees officers-only pages).
+    local linkLabel = Label(inset, "GameFontNormal", "Officer ranks:")
+    linkLabel:SetPoint("BOTTOMLEFT", 12, 50)
     local dd = CreateFrame("DropdownButton", nil, inset, "WowStyle1DropdownTemplate")
     dd:SetWidth(170)
     dd:SetPoint("LEFT", linkLabel, "RIGHT", 10, 0)
@@ -985,6 +994,41 @@ local function BuildRanksPage(page)
     ranksUI.linkHint:SetPoint("LEFT", dd, "RIGHT", 12, 0)
     ranksUI.linkHint:SetPoint("RIGHT", inset, "RIGHT", -12, 0)
     ranksUI.linkHint:SetWordWrap(true)
+
+    -- Pages the GM can make officers-only.
+    local pagesLabel = Label(inset, "GameFontNormal", "Officers only:")
+    pagesLabel:SetPoint("BOTTOMLEFT", 12, 18)
+    ranksUI.pageChecks = {}
+    local prev
+    for _, def in ipairs({ { "audit", "Audit log" }, { "inactive", "Inactive page" } }) do
+        local cb = CreateFrame("CheckButton", nil, inset, "UICheckButtonTemplate")
+        cb:SetSize(24, 24)
+        if prev then
+            cb:SetPoint("LEFT", prev.Text, "RIGHT", 18, 0)
+        else
+            cb:SetPoint("LEFT", dd, "LEFT", -4, 0)
+            cb:SetPoint("TOP", pagesLabel, "TOP", 0, 5)
+        end
+        cb.key = def[1]
+        cb.Text:ClearAllPoints()
+        cb.Text:SetPoint("LEFT", cb, "RIGHT", 4, 0)
+        cb.Text:SetText(def[2])
+        cb:SetMotionScriptsWhileDisabled(true)
+        cb:SetScript("OnClick", function(self) ns.Alts.SetOfficersOnly(self.key, self:GetChecked()) end)
+        cb:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(def[2] .. ": officers only", 1, 1, 1)
+            GameTooltip:AddLine("Hides this page in Guild Gatekeeper from ranks below the officer rank. "
+                .. "It only tidies their window: Blizzard's own guild log and roster still show the same things.",
+                nil, nil, nil, true)
+            if not IsGuildLeader() then GameTooltip:AddLine("Only the Guild Master can change this.", 1, 0.3, 0.3, true) end
+            GameTooltip:Show()
+        end)
+        cb:SetScript("OnLeave", GameTooltip_Hide)
+        Skin("Checkbox", cb)
+        ranksUI.pageChecks[#ranksUI.pageChecks + 1] = cb
+        prev = cb
+    end
 
     ranksUI.add = Button(page, "Add rank", 110, function() ns.Ranks.Add() end)
     ranksUI.add:SetPoint("BOTTOMLEFT", 12, 12)
@@ -2872,8 +2916,9 @@ local function GuideSteps()
         "Log in once on each of your characters, then pick your main in Settings. Officers see it as a hint "
         .. "next to your alts.", "Settings", "settings")
     if IsInGuild() and IsGuildLeader() then
-        Add(ns.Alts.Threshold() ~= nil, "Choose who may link alts",
-            "On the Ranks page, pick the lowest rank allowed to link alts. Until then, members who can promote may.",
+        Add(ns.Alts.Threshold() ~= nil, "Choose your officer ranks",
+            "On the Ranks page, pick the lowest rank that counts as an officer: officers link alts, and you can "
+            .. "make the Audit log and Inactive page officers-only. Until then, members who can promote are officers.",
             "Ranks", "ranks")
     end
     if ns.Alts.CanLink() then
@@ -2953,9 +2998,9 @@ local SECTIONS = {
     { key = "noguild", label = "Guild", noGuild = true },
     { key = "roster", label = "Roster" },
     { key = "charts", label = "Charts" },
-    { key = "inactive", label = "Inactive" },
+    { key = "inactive", label = "Inactive", officer = true },
     { key = "ranks",  label = "Ranks" },
-    { key = "audit",  label = "Audit log" },
+    { key = "audit",  label = "Audit log", officer = true },
     { key = "bank",   label = "Bank" },
     { key = "settings", label = "Settings", always = true },
     { key = "guide", label = "Getting started" },
@@ -2964,7 +3009,18 @@ local SECTIONS = {
 local function SectionVisible(sec)
     if sec.always then return true end
     local inGuild = IsInGuild() and true or false
+    if sec.officer and inGuild and ns.Alts.PageHidden(sec.key) then return false end
     return (sec.noGuild == true) ~= inGuild
+end
+
+-- Which pages are hidden right now; the sidebar is laid out again only when
+-- this changes (officers-only pages, or this player's rank).
+local function HiddenSignature()
+    local out = {}
+    for _, sec in ipairs(SECTIONS) do
+        if not SectionVisible(sec) then out[#out + 1] = sec.key end
+    end
+    return table.concat(out, ",")
 end
 local NAV_ROW_HEIGHT = 28
 -- Guild header: the guild crest exactly as Blizzard's Guild & Communities
@@ -3439,9 +3495,17 @@ end)
 
 -- Alt changes reach the roster list/detail through Roster.Reannotate; the
 -- Ranks page (threshold picker) and the link dialog refresh here.
+local lastHidden
 ns.Alts.OnChange(function()
     if frame and frame:IsShown() then RefreshRanks() end
     RefreshLinkDialog()
+    if frame then
+        local sig = HiddenSignature()
+        if sig ~= lastHidden then
+            lastHidden = sig
+            UI.ApplyGuildState()
+        end
+    end
 end)
 ns.Roster.OnChange(RefreshLinkDialog)
 ns.Comms.onSettingChanged = function()
