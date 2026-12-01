@@ -197,6 +197,74 @@ local function SavePosition()
     UI.docked = false
 end
 
+-- Ctrl + mouse wheel over the window steps Window size up or down (as
+-- BlizzMove does), keeping the top-left corner where it is on screen.
+function UI.StepScale(delta)
+    if not frame or InCombatLockdown() or UI.compact or UI.docked then return end
+    local old, i = UI.GetScale(), 1
+    for n, pct in ipairs(UI.SCALES) do
+        if pct <= old then i = n end
+    end
+    local new = UI.SCALES[math.max(1, math.min(#UI.SCALES, i + (delta > 0 and 1 or -1)))]
+    if new == old then return end
+    local left, top = frame:GetLeft(), frame:GetTop()
+    ns.db.settings.scale = new ~= 100 and new or nil
+    frame:SetScale(new / 100)
+    if left and top then
+        frame:ClearAllPoints()
+        frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * old / new, top * old / new)
+    end
+    SavePosition()
+    UI.RefreshSettings()
+end
+
+-- Is the mouse over GG's window, with nothing else on top of it there?
+-- (`skip` is the wheel-capture frame below, which isn't "on top".)
+local function MouseOverWindow(skip)
+    if not frame:IsShown() or not frame:IsMouseOver() then return false end
+    local focus
+    if GetMouseFoci then
+        for _, f in ipairs(GetMouseFoci()) do
+            if f ~= skip then focus = f break end
+        end
+    elseif GetMouseFocus then
+        focus = GetMouseFocus()
+        if focus == skip then focus = nil end
+    end
+    while focus do
+        if focus == frame then return true end
+        focus = focus:GetParent()
+    end
+    return false
+end
+
+-- Lists and other children take the wheel before the window can, and a
+-- frame's wheel doesn't pass on to its parent. So, like BlizzMove, a
+-- screen-wide frame above everything takes the wheel, but only while Ctrl is
+-- held over the window; at all other times the wheel works as usual.
+local function BuildWheelScaling()
+    local capture = CreateFrame("Frame")
+    capture:SetAllPoints(UIParent)
+    capture:SetFrameStrata("TOOLTIP")
+    capture:SetFrameLevel(9000)
+    capture:EnableMouseWheel(false)
+    capture:Hide()
+    local function Check()
+        capture:EnableMouseWheel(IsControlKeyDown() and not InCombatLockdown()
+            and not UI.compact and not UI.docked and MouseOverWindow(capture))
+    end
+    capture:SetScript("OnUpdate", Check)
+    capture:SetScript("OnMouseWheel", function(_, delta)
+        UI.StepScale(delta)
+        Check()
+    end)
+    capture:SetScript("OnHide", function(self) self:EnableMouseWheel(false) end)
+    -- Only runs while GG's window is open. (Call after the window's own
+    -- SetScript("OnShow"), which would replace these hooks.)
+    frame:HookScript("OnShow", function() capture:Show() end)
+    frame:HookScript("OnHide", function() capture:Hide() end)
+end
+
 -------------------------------------------------------------------------------
 -- Roster list: columns, rows (pooled by the ScrollBox), header, sorting,
 -- and sideways scrolling
@@ -2049,7 +2117,7 @@ local function BuildSettingsPage(page)
     end)
     Skin("Dropdown", scaleDD)
     settingsUI.scaleDD = scaleDD
-    local scaleNote = Label(page, "GameFontDisableSmall", "Makes the whole window, text included, larger or smaller.")
+    local scaleNote = Label(page, "GameFontDisableSmall", "The whole window, text included. Shortcut: Ctrl + scroll over it.")
     scaleNote:SetPoint("TOPLEFT", scaleLabel, "BOTTOMLEFT", 0, -12)
 
     local reset = Button(page, "Reset window size and position", 230, function() UI.ResetWindow() end)
@@ -3556,6 +3624,7 @@ local function Build()
         end
     end)
 
+    BuildWheelScaling()
     UI.RestorePosition()
     UI.ApplyGuildState()
 end

@@ -3,6 +3,11 @@
 Each version's section is what goes in CurseForge's Changelog field (Markdown)
 when uploading that version.
 
+## Unreleased
+
+- Window size shortcut: hold Ctrl and scroll the mouse wheel over the window to make it larger or smaller (the Window size steps, 80% to 150%). The top-left corner stays put. Not in combat.
+- The window's logo badge no longer hides behind the frame's border with Blizzard's default look.
+
 ## 0.4.0-beta.2 (2026-11-29)
 
 - New logo: the window badge, minimap button, and AddOns list icon.

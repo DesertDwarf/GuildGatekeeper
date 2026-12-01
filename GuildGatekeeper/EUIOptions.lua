@@ -107,7 +107,7 @@ local function BuildPage(_, parent, yOffset)
     _, h = W:Dropdown(parent, "Window size", y, scaleValues,
         function() return ns.UI.GetScale() end,
         function(v) ns.UI.SetScale(v) end, scaleOrder,
-        "Makes the whole Guild Gatekeeper window, text included, larger or smaller."); y = y - h
+        "Makes the whole Guild Gatekeeper window, text included, larger or smaller. Shortcut: hold Ctrl and scroll over the window."); y = y - h
     _, h = W:WideButton(parent, "Reset window size and position", y, function() ns.UI.ResetWindow() end, 320); y = y - h
     _, h = W:WideButton(parent, "Open Guild Gatekeeper", y, function()
         -- EUI's options window sits above GG; close it so GG isn't hidden behind.
