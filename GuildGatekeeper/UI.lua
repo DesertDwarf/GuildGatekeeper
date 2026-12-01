@@ -3450,7 +3450,11 @@ local function Build()
     local badge = CreateFrame("Frame", nil, frame)
     badge:SetSize(80, 80)
     badge:SetPoint("CENTER", frame, "TOPLEFT", 18, -18)
-    badge:SetFrameLevel(frame:GetFrameLevel() + 30)
+    -- Above the window's border too: Blizzard's template gives its NineSlice
+    -- a fixed high frame level (skins like EllesmereUI replace it), so a
+    -- level relative to the window alone ends up under the border.
+    local borderLevel = frame.NineSlice and frame.NineSlice:GetFrameLevel() or 0
+    badge:SetFrameLevel(math.max(frame:GetFrameLevel() + 30, borderLevel + 10))
     badge.tex = badge:CreateTexture(nil, "ARTWORK")
     badge.tex:SetAllPoints()
     badge.tex:SetTexture(ns.LOGO)
