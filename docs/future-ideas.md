@@ -53,7 +53,7 @@ F. **[Built 2026-11-24, alpha.4]** **Getting started / first-run guide** (Ric, 2
    until alts are linked or other members install it. A short first-run panel
    (or a "Getting started" sidebar entry) explaining what fills in when, and
    empty states that say why (the "(no alts linked yet)" hint is a start).
-G. **Text size separate from window size** (kayDANGER). 0.3.0-alpha.2 adds a
+G. **[Skipped 2026-11-30, Ric]** **Text size separate from window size** (kayDANGER). 0.3.0-alpha.2 adds a
    Window size setting that scales everything; a font-only option would need
    GG's own font objects.
 
