@@ -33,4 +33,17 @@ try {
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $_.FullName, "GuildGatekeeper/$rel") | Out-Null
     }
 } finally { $archive.Dispose() }
+
+# Leave only the new zip in .release so an older build can't be uploaded by
+# mistake: older zips and staging folders move to .release\archive (moved, not deleted).
+$archiveDir = Join-Path $release 'archive'
+New-Item -ItemType Directory -Force -Path $archiveDir | Out-Null
+Get-ChildItem -LiteralPath $release | Where-Object {
+    $_.FullName -ne $zip -and $_.FullName -ne $archiveDir -and
+    (($_.PSIsContainer -and $_.Name -like 'stage-*') -or (-not $_.PSIsContainer -and $_.Extension -eq '.zip'))
+} | ForEach-Object {
+    $dest = Join-Path $archiveDir $_.Name
+    if (Test-Path -LiteralPath $dest) { $dest = Join-Path $archiveDir ("{0}-{1}{2}" -f $_.BaseName, $stamp, $_.Extension) }
+    Move-Item -LiteralPath $_.FullName -Destination $dest
+}
 Write-Output $zip
