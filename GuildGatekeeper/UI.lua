@@ -187,7 +187,9 @@ function UI.ResetWindow()
     end
     if UI.compact then UI.ExitCompact() end
     ns.cdb.window = {}
+    ns.db.settings.scale = nil          -- Window size back to 100% too
     UI.RestorePosition()
+    UI.RefreshSettings()
 end
 
 local function SavePosition()
@@ -198,7 +200,7 @@ local function SavePosition()
 end
 
 -- Ctrl + mouse wheel over the window steps Window size up or down (as
--- BlizzMove does), keeping the top-left corner where it is on screen.
+-- BlizzMove does), keeping the window's center where it is on screen.
 function UI.StepScale(delta)
     if not frame or InCombatLockdown() or UI.compact or UI.docked then return end
     local old, i = UI.GetScale(), 1
@@ -207,12 +209,14 @@ function UI.StepScale(delta)
     end
     local new = UI.SCALES[math.max(1, math.min(#UI.SCALES, i + (delta > 0 and 1 or -1)))]
     if new == old then return end
-    local left, top = frame:GetLeft(), frame:GetTop()
+    -- Offsets are in the window's own scale, so convert to keep the
+    -- center at the same spot on screen.
+    local cx, cy = frame:GetCenter()
     ns.db.settings.scale = new ~= 100 and new or nil
     frame:SetScale(new / 100)
-    if left and top then
+    if cx and cy then
         frame:ClearAllPoints()
-        frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * old / new, top * old / new)
+        frame:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx * old / new, cy * old / new)
     end
     SavePosition()
     UI.RefreshSettings()
