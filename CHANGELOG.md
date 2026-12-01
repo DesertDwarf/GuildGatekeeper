@@ -3,7 +3,7 @@
 Each version's section is what goes in CurseForge's Changelog field (Markdown)
 when uploading that version.
 
-## Unreleased
+## 0.4.0-beta.3 (2026-11-30)
 
 - Window size shortcut: hold Ctrl and scroll the mouse wheel over the window to make it larger or smaller (the Window size steps, 80% to 150%). The window stays centered on the same spot. Not in combat. "Reset window size and position" (and `/gg reset`) now puts Window size back to 100% too.
 - The window's logo badge no longer hides behind the frame's border with Blizzard's default look.
