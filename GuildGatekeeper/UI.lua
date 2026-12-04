@@ -3314,16 +3314,24 @@ local function BuildRulesDialog()
 
     -- While it's open, GG's window behind it is dimmed (and can't be
     -- clicked), so the dialog stands out from the window it belongs to.
+    -- The shade sits just under the logo, which sticks out past the window,
+    -- and the logo is darkened by the same amount itself, so it dims whole.
+    local DIM = 0.75
     local shade = CreateFrame("Frame", nil, frame)
     shade:SetAllPoints(frame)
-    shade:SetFrameLevel((UI.badge and UI.badge:GetFrameLevel() or frame:GetFrameLevel() + 30) + 5)
+    shade:SetFrameLevel(UI.badge and UI.badge:GetFrameLevel() - 1 or frame:GetFrameLevel() + 30)
     shade:EnableMouse(true)
     local dim = shade:CreateTexture(nil, "BACKGROUND")
     dim:SetAllPoints()
-    dim:SetColorTexture(0, 0, 0, 0.6)
+    dim:SetColorTexture(0, 0, 0, DIM)
     shade:Hide()
-    d:SetScript("OnShow", function() shade:Show() end)
-    d:SetScript("OnHide", function() shade:Hide() end)
+    local function SetDimmed(on)
+        shade:SetShown(on)
+        local v = on and (1 - DIM) or 1
+        if UI.badge then UI.badge.tex:SetVertexColor(v, v, v) end
+    end
+    d:SetScript("OnShow", function() SetDimmed(true) end)
+    d:SetScript("OnHide", function() SetDimmed(false) end)
 
     local textWidth = RULES_WIDTH - 32
     d.intro = Label(d, "GameFontHighlight",
