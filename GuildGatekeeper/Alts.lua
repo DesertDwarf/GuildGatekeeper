@@ -132,8 +132,10 @@ end
 -- GG's own window: the data is recorded on every player's computer anyway,
 -- and Blizzard's permissions (promote, remove, officer notes) are unchanged.
 -------------------------------------------------------------------------------
-Alts.OFFICER_PAGES = { "audit", "inactive" }
-local PAGE_OK = { audit = true, inactive = true }
+-- (The Inactive list moved to the Management page, which is always
+-- officers-only; an "inactive" key from an older GM's client is ignored.)
+Alts.OFFICER_PAGES = { "audit" }
+local PAGE_OK = { audit = true }
 Alts.onPages = nil   -- function(): set by Comms.lua to share the GM's change
 
 function Alts.IsOfficer() return Alts.CanLink() end
@@ -160,7 +162,7 @@ function Alts.SetOfficersOnly(key, on)
     Notify()
 end
 
--- "P1;audit,inactive;ts" (or "P1;-;ts"); nil until the GM has chosen.
+-- "P1;audit;ts" (or "P1;-;ts"); nil until the GM has chosen.
 function Alts.PagesMessage()
     local g = GuildTable()
     local p = g and g.officerPages

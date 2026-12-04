@@ -263,21 +263,24 @@ stub("GetInventoryItemID", nil)
 -- Officers-only pages (P1): only from the GM; newer wins; hidden below the officer rank.
 receive("P1;audit;9000", "Olive Officer")
 check("officer can't set pages", not Alts.OfficersOnly("audit"))
-receive("P1;audit,bogus;9000", "Grand Master")
-check("GM pages accepted", Alts.OfficersOnly("audit") and not Alts.OfficersOnly("inactive"))
+receive("P1;audit,inactive,bogus;9000", "Grand Master")
+check("GM pages accepted; old and unknown keys ignored", Alts.OfficersOnly("audit")
+    and not Alts.OfficersOnly("inactive") and not Alts.OfficersOnly("bogus"))
 check("officer still sees it", not Alts.PageHidden("audit"))
 Roster.myRankOrder = 4
-check("hidden below the officer rank", Alts.PageHidden("audit") and not Alts.PageHidden("inactive"))
+check("hidden below the officer rank", Alts.PageHidden("audit"))
 Roster.myRankOrder = 3
 receive("P1;-;8000", "Grand Master")
 check("older pages ignored", Alts.OfficersOnly("audit"))
 isGM = true
 drain()
 Alts.SetOfficersOnly("inactive", true)
-check("GM change broadcast", anySent(drain(), "^P1;audit,inactive;%d+$", nil))
+check("old inactive key can't be set", not Alts.OfficersOnly("inactive"))
 Alts.SetOfficersOnly("audit", false)
-check("GM can clear", not Alts.OfficersOnly("audit") and Alts.PagesMessage():find("^P1;inactive;") ~= nil)
-check("GM never hidden", not Alts.PageHidden("inactive"))
+check("GM can clear, and it's broadcast", not Alts.OfficersOnly("audit")
+    and anySent(drain(), "^P1;%-;%d+$", nil))
+Alts.SetOfficersOnly("audit", true)
+check("GM never hidden", not Alts.PageHidden("audit"))
 isGM = false
 
 -- Promotion rules (R1): only from the GM; newer wins; malformed lists are dropped.

@@ -986,7 +986,7 @@ local function RefreshRanks()
         ranksUI.linkHint:SetText("|cffff5555That rank was renamed or removed. Please pick again.|r")
     elseif order then
         ranksUI.linkHint:SetText(rankName .. " and every rank above it are officers in Guild Gatekeeper: "
-            .. "they can link alts, and see the pages ticked below.")
+            .. "they can link alts and see the Management page.")
     elseif IsGuildLeader() then
         ranksUI.linkHint:SetText("Pick the lowest rank that counts as an officer in Guild Gatekeeper. "
             .. "Until then, members who can promote are officers.")
@@ -1079,7 +1079,7 @@ local function BuildRanksPage(page)
     pagesLabel:SetPoint("BOTTOMLEFT", 12, 18)
     ranksUI.pageChecks = {}
     local prev
-    for _, def in ipairs({ { "audit", "Audit log" }, { "inactive", "Inactive page" } }) do
+    for _, def in ipairs({ { "audit", "Audit log" } }) do
         local cb = CreateFrame("CheckButton", nil, inset, "UICheckButtonTemplate")
         cb:SetSize(24, 24)
         if prev then
@@ -2905,7 +2905,7 @@ ns.On("PLAYER_REGEN_ENABLED", function()
 end)
 
 -------------------------------------------------------------------------------
--- Inactive page: players whose characters have all been offline at least N
+-- Inactive (a tab of the Management page): players whose characters have all been offline at least N
 -- days, each main followed by its alts (Stats.Inactive). Remove… uses the
 -- same confirmation as the roster's details.
 -------------------------------------------------------------------------------
@@ -3182,7 +3182,7 @@ local function InitMgmtRow(row, d)
     row.selectedTex:SetShown(e.guid == mgmtUI.selected)
 end
 
-function UI.RefreshManagement()
+local function RefreshPromotions()
     if not mgmtUI.box then return end
     local now = GetServerTime()
     local list = ns.Promotions.Suggestions(ns.Roster.members, now)
@@ -3358,8 +3358,8 @@ function UI.OpenRulesDialog()
     rulesDialog:Show()
 end
 
-local function BuildManagementPage(page)
-    local title = Label(page, "GameFontNormalLarge", "Promotion suggestions")
+local function BuildPromotionsView(page)
+    local title = Label(page, "GameFontHighlight", "Members who meet the Guild Master's guidelines")
     title:SetPoint("LEFT", page, "TOPLEFT", 18, -44)
 
     -- Secure, so anchored to the page frame itself (never to regions).
@@ -3408,6 +3408,86 @@ local function BuildManagementPage(page)
 end
 
 -------------------------------------------------------------------------------
+-- Management page: Promotions and Inactive, as two tabs. Each view is its
+-- own frame, shifted down below the tabs. Both views hold protected buttons
+-- (Promote; Remove… opens a dialog), so switching waits until combat ends.
+-------------------------------------------------------------------------------
+local MGMT_VIEWS = {
+    { key = "promotions", label = "Promotions" },
+    { key = "inactive", label = "Inactive" },
+}
+local MGMT_TAB_HEIGHT = 30
+
+local function MgmtView()
+    local v = ns.cdb.mgmtView
+    return (v == "inactive" or v == "promotions") and v or "promotions"
+end
+
+function UI.RefreshManagement()
+    if not mgmtUI.views then return end
+    local view = MgmtView()
+    for _, t in ipairs(mgmtUI.tabs) do
+        local on = t.key == view
+        t.bar:SetShown(on)
+        if on then t.label:SetTextColor(1, 0.82, 0) else t.label:SetTextColor(0.62, 0.62, 0.62) end
+    end
+    if not InCombatLockdown() then
+        for key, f in pairs(mgmtUI.views) do f:SetShown(key == view) end
+    end
+    if view == "inactive" then UI.RefreshInactive() else RefreshPromotions() end
+end
+
+function UI.SetManagementView(key)
+    if InCombatLockdown() then
+        ns.Print("Management tabs can't be switched during combat.")
+        return
+    end
+    ns.cdb.mgmtView = key
+    UI.RefreshManagement()
+end
+
+local function BuildManagementPage(page)
+    mgmtUI.tabs, mgmtUI.views = {}, {}
+    local prev
+    for _, v in ipairs(MGMT_VIEWS) do
+        local t = CreateFrame("Button", nil, page)
+        t:SetHeight(24)
+        t.key = v.key
+        t.label = t:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        t.label:SetPoint("CENTER", 0, 1)
+        t.label:SetText(v.label)
+        t:SetWidth(t.label:GetStringWidth() + 28)
+        if prev then t:SetPoint("LEFT", prev, "RIGHT", 4, 0) else t:SetPoint("LEFT", page, "TOPLEFT", 10, -44) end
+        t.bar = t:CreateTexture(nil, "ARTWORK")
+        t.bar:SetPoint("BOTTOMLEFT", 6, 0)
+        t.bar:SetPoint("BOTTOMRIGHT", -6, 0)
+        t.bar:SetHeight(2)
+        t.bar:SetColorTexture(1, 0.82, 0, 1)
+        local hl = t:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.05)
+        t:SetScript("OnClick", function(self) UI.SetManagementView(self.key) end)
+        mgmtUI.tabs[#mgmtUI.tabs + 1] = t
+        prev = t
+
+        local f = CreateFrame("Frame", nil, page)
+        f:SetPoint("TOPLEFT", 0, -MGMT_TAB_HEIGHT)
+        f:SetPoint("BOTTOMRIGHT")
+        f:Hide()
+        mgmtUI.views[v.key] = f
+    end
+    local line = page:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(1, 1, 1, 0.08)
+    line:SetHeight(1)
+    line:SetPoint("TOPLEFT", page, "TOPLEFT", 10, -57)
+    line:SetPoint("TOPRIGHT", page, "TOPRIGHT", -10, -57)
+
+    BuildPromotionsView(mgmtUI.views.promotions)
+    BuildInactivePage(mgmtUI.views.inactive)
+    mgmtUI.views[MgmtView()]:Show()
+end
+
+-------------------------------------------------------------------------------
 -- Getting started page: a short checklist with live status. Opens by itself
 -- the first time the window is shown.
 -------------------------------------------------------------------------------
@@ -3429,7 +3509,7 @@ local function GuideSteps()
         steps[#steps + 1] = { done = done, title = title, text = text, button = buttonText, section = section }
     end
     Add(true, "Guild Gatekeeper is ready",
-        "Roster, Charts, Inactive, Ranks, and the Audit log work right away, even if nobody else in the guild "
+        "Roster, Charts, Management, Ranks, and the Audit log work right away, even if nobody else in the guild "
         .. "runs Guild Gatekeeper.")
     local users = CountGGUsers()
     Add(users > 0, "Ask guildmates to install it",
@@ -3444,13 +3524,13 @@ local function GuideSteps()
         .. "next to your alts.", "Settings", "settings")
     if IsInGuild() and IsGuildLeader() then
         Add(ns.Alts.Threshold() ~= nil, "Choose your officer ranks",
-            "On the Ranks page, pick the lowest rank that counts as an officer: officers link alts, and you can "
-            .. "make the Audit log and Inactive page officers-only. Until then, members who can promote are officers.",
+            "On the Ranks page, pick the lowest rank that counts as an officer: officers link alts and see the "
+            .. "Management page, and you can make the Audit log officers-only. Until then, members who can promote are officers.",
             "Ranks", "ranks")
     end
     if ns.Alts.CanLink() then
         Add(UI.AnyAlts(), "Link alts to their mains",
-            "Select a member on the Roster, then \"Link alt…\". \"Mains only\", the Charts, and the Inactive page "
+            "Select a member on the Roster, then \"Link alt…\". \"Mains only\", the Charts, and the Inactive list "
             .. "then count each player once.", "Roster", "roster")
     end
     local bank = ns.Bank.Data()
@@ -3525,7 +3605,6 @@ local SECTIONS = {
     { key = "noguild", label = "Guild", noGuild = true },
     { key = "roster", label = "Roster" },
     { key = "charts", label = "Charts" },
-    { key = "inactive", label = "Inactive", officer = true },
     { key = "management", label = "Management", officerAlways = true },
     { key = "ranks",  label = "Ranks" },
     { key = "audit",  label = "Audit log", officer = true },
@@ -3667,6 +3746,11 @@ local function AccentColor()
 end
 
 local function SelectSection(key)
+    -- The Inactive page is now a tab of Management.
+    if key == "inactive" then
+        if not InCombatLockdown() then ns.cdb.mgmtView = "inactive" end
+        key = "management"
+    end
     -- A page this character can't use (no guild, or no longer guildless)
     -- falls back to the first entry the sidebar shows.
     local want
@@ -3694,7 +3778,6 @@ local function SelectSection(key)
         UI.RefreshAudit()
     elseif key == "bank" then UI.RefreshBank()
     elseif key == "charts" then UI.RefreshCharts()
-    elseif key == "inactive" then UI.RefreshInactive()
     elseif key == "management" then UI.RefreshManagement()
     elseif key == "guide" then UI.RefreshGuide()
     else RefreshList(); RefreshDetail() end
@@ -3919,7 +4002,6 @@ local function Build()
     BuildSettingsPage(pages.settings)
     BuildNoGuildPage(pages.noguild)
     BuildChartsPage(pages.charts)
-    BuildInactivePage(pages.inactive)
     BuildManagementPage(pages.management)
     BuildGuidePage(pages.guide)
     BuildAuditPage(pages.audit)
@@ -3934,7 +4016,6 @@ local function Build()
         RefreshDetail()
         RefreshRanks()
         if pages.charts:IsShown() then UI.RefreshCharts() end
-        if pages.inactive:IsShown() then UI.RefreshInactive() end
         if pages.management:IsShown() then UI.RefreshManagement() end
         if pages.guide:IsShown() then UI.RefreshGuide() end
         UI.ApplyGuildState()
@@ -4013,7 +4094,6 @@ ns.Roster.OnChange(function()
         RefreshDetail()
         if pages.charts and pages.charts:IsShown() then UI.RefreshCharts() end
         if pages.ranks and pages.ranks:IsShown() then RefreshRanks() end
-        if pages.inactive and pages.inactive:IsShown() then UI.RefreshInactive() end
         if pages.management and pages.management:IsShown() then UI.RefreshManagement() end
         if pages.guide and pages.guide:IsShown() then UI.RefreshGuide() end
     end
