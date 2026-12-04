@@ -3310,6 +3310,8 @@ local function BuildRulesDialog()
     if d.SetTitle then d:SetTitle("Promotion guidelines")
     elseif d.TitleContainer then d.TitleContainer.TitleText:SetText("Promotion guidelines") end
     table.insert(UISpecialFrames, "GuildGatekeeperRulesDialog")
+    -- New frames start shown; hide it so the first Show() runs OnShow (the dim).
+    d:Hide()
     rulesDialog = d
 
     -- While it's open, GG's window behind it is dimmed (and can't be
