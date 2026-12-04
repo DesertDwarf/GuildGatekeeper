@@ -3179,6 +3179,8 @@ local function InitMgmtRow(row, d)
     c.since:SetText(SinceText(d.days, d.source))
     c.seen:SetText(e.online and "|cff40ff40online|r" or (e.lastOnline or ""))
     c.note:SetText(e.note ~= "" and e.note or (e.officerNote ~= "" and ("|cffaaaaaa" .. e.officerNote .. "|r") or ""))
+    local alpha = e.online and 1 or 0.6   -- offline dimmed, as on the roster
+    for _, fs in pairs(c) do fs:SetAlpha(alpha) end
     row.selectedTex:SetShown(e.guid == mgmtUI.selected)
 end
 
