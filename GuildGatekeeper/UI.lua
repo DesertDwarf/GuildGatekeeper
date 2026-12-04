@@ -1113,12 +1113,24 @@ local function BuildRanksPage(page)
     ranksUI.add:SetPoint("BOTTOMLEFT", 12, 12)
     ranksUI.rename = Button(page, "Rename / permissions…", 170, function() ns.Ranks.OpenBlizzardPanel() end)
     ranksUI.rename:SetPoint("LEFT", ranksUI.add, "RIGHT", 8, 0)
+    ranksUI.rename:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Rename ranks and set permissions", 1, 1, 1)
+        GameTooltip:AddLine("Opens Blizzard's rank panel, where ranks are renamed and each rank's permissions "
+            .. "are set. Addons aren't allowed to change these themselves.", nil, nil, nil, true)
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("To let a rank edit officer notes: pick the rank, then tick the permissions "
+            .. "to view and to edit officer notes.", 1, 0.82, 0, true)
+        GameTooltip:Show()
+    end)
+    ranksUI.rename:SetScript("OnLeave", GameTooltip_Hide)
     ranksUI.info = Label(page, "GameFontNormalSmall")
     ranksUI.info:SetPoint("BOTTOMRIGHT", -16, 18)
     ranksUI.info:SetJustifyH("RIGHT")
 
     local hint = Label(page, "GameFontDisableSmall",
-        "Renaming ranks is only allowed in Blizzard's rank panel; the button opens it with this window docked beside it.")
+        "Renaming ranks and their permissions (such as who can edit officer notes) are only changed in Blizzard's "
+        .. "rank panel; \"Rename / permissions…\" opens it with this window docked beside it.")
     hint:SetPoint("TOPLEFT", 14, -36)
     hint:SetPoint("RIGHT", -14, 0)
     hint:SetWordWrap(true)
