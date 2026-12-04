@@ -20,6 +20,7 @@ Roster.lua
 Stats.lua
 Alts.lua
 Declared.lua
+Promotions.lua
 Comms.lua
 Inspect.lua
 Tooltips.lua

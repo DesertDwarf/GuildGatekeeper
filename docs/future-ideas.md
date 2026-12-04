@@ -101,7 +101,7 @@ reserves are left out on purpose: they're its core and Ric already uses it.
 7. **[Built 2026-11-29, 0.4.0-beta.2; shown before the message, not after the name]** **Main names in guild chat.** e.g. `[Alty] (Desertdwarf Beast): hi`.
 8. **[Built 2026-11-24, alpha.4; with Remove…]** **Inactivity report.** Members offline more than N days, by rank, with
    alts counted under their main.
-9. **Promotion suggestions.** GM-defined rules ("Member after 14 days and
+9. **[Built 2026-12-04, needs in-game test; Management page]** **Promotion suggestions.** GM-defined rules ("Member after 14 days and
    level 20"); GG lists who qualifies; promoting stays one secure click each.
 10. **Bank sharing between officers.** Officers see the bank copy without
     visiting (large data over comms; needs batching).

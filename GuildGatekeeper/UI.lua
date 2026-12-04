@@ -1450,6 +1450,7 @@ local AUDIT_COLORS = {
     invite = "ff66bbff", join = "ff66bbff",
     link = "ffd6a6ff", unlink = "ffd6a6ff", setmain = "ffd6a6ff",
     ["rank-add"] = "ffffd100", ["rank-delete"] = "ffffd100", ["rank-move"] = "ffffd100", ["link-rank"] = "ffffd100",
+    ["promo-rules"] = "ffffd100",
 }
 local AUDIT_COLUMNS = { when = 140, event = 100, source = 110 }
 
@@ -3096,6 +3097,317 @@ ns.On("PLAYER_REGEN_DISABLED", UpdateInactiveRemove)
 ns.On("PLAYER_REGEN_ENABLED", UpdateInactiveRemove)
 
 -------------------------------------------------------------------------------
+-- Management page (officers only): promotion suggestions from the Guild
+-- Master's guidelines (Promotions.lua). Promote is a secure button with its
+-- own selection (Secure.CreatePromoteButton), one rank per click.
+-------------------------------------------------------------------------------
+local mgmtUI = {}
+local MGMT_COLUMNS = {
+    { key = "name", label = "Name", width = 180 },
+    { key = "level", label = "Lvl", width = 40 },
+    { key = "rank", label = "Promote to", width = 220 },
+    { key = "since", label = "In the guild", width = 110 },
+    { key = "seen", label = "Last seen", width = 80 },
+    { key = "note", label = "Note", width = 0 },   -- the rest
+}
+
+local function LayoutMgmtCells(cells)
+    local x = 6
+    for _, col in ipairs(MGMT_COLUMNS) do
+        local c = cells[col.key]
+        c:ClearAllPoints()
+        c:SetPoint("LEFT", x, 0)
+        if col.width > 0 then
+            c:SetWidth(col.width - 8)
+            x = x + col.width
+        else
+            c:SetPoint("RIGHT", -6, 0)
+        end
+    end
+end
+
+-- "21 days" from a logged join; "21+ days" when counted from the first time
+-- GG saw them (they may have been in the guild longer).
+local function SinceText(days, source)
+    if not days then return "|cffaaaaaaunknown|r" end
+    local text = days == 1 and "1 day" or (days .. " days")
+    if source == "seen" then text = days .. "+ day" .. (days == 1 and "" or "s") end
+    return text
+end
+
+local function MgmtSelect(e)
+    mgmtUI.selected = e and e.guid or nil
+    mgmtUI.selectedRank = e and e.rankOrder or nil
+    ns.Secure.ArmGroup(mgmtUI.promote, e)
+    if mgmtUI.box then
+        mgmtUI.box:ForEachFrame(function(r)
+            r.selectedTex:SetShown(r.data and r.data.e.guid == mgmtUI.selected)
+        end)
+    end
+end
+
+local function InitMgmtRow(row, d)
+    if not row.cells then
+        row.cells = {}
+        for _, col in ipairs(MGMT_COLUMNS) do row.cells[col.key] = Label(row) end
+        LayoutMgmtCells(row.cells)
+        RowHighlight(row)
+        row.selectedTex = row:CreateTexture(nil, "BACKGROUND")
+        row.selectedTex:SetAllPoints()
+        row.selectedTex:SetColorTexture(0.3, 0.6, 1, 0.25)
+        row:SetScript("OnClick", function(self) MgmtSelect(self.data.e) end)
+        row:SetScript("OnEnter", function(self)
+            local s = self.data
+            GameTooltip:SetOwner(self, "ANCHOR_CURSOR_RIGHT")
+            GameTooltip:SetText(s.e.name, 1, 1, 1)
+            GameTooltip:AddLine("Meets the guideline for " .. (s.e.rankName or "this rank") .. ".", nil, nil, nil, true)
+            if s.source == "joined" then
+                GameTooltip:AddLine(("Joined %s (Audit log)."):format(date("%b %d, %Y", s.since)), nil, nil, nil, true)
+            elseif s.source == "seen" then
+                GameTooltip:AddLine(("Guild Gatekeeper first saw them on %s. They may have joined earlier."):format(
+                    date("%b %d, %Y", s.since)), nil, nil, nil, true)
+            end
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", GameTooltip_Hide)
+    end
+    row.data = d
+    local e, c = d.e, row.cells
+    c.name:SetText(ClassColored(e.name, e.classFile))
+    c.level:SetText(e.level or "")
+    c.rank:SetText((e.rankName or "?") .. "  |cffaaaaaa→|r  " .. (GuildControlGetRankName(d.to) or "?"))
+    c.since:SetText(SinceText(d.days, d.source))
+    c.seen:SetText(e.online and "|cff40ff40online|r" or (e.lastOnline or ""))
+    c.note:SetText(e.note ~= "" and e.note or (e.officerNote ~= "" and ("|cffaaaaaa" .. e.officerNote .. "|r") or ""))
+    row.selectedTex:SetShown(e.guid == mgmtUI.selected)
+end
+
+function UI.RefreshManagement()
+    if not mgmtUI.box then return end
+    local now = GetServerTime()
+    local list = ns.Promotions.Suggestions(ns.Roster.members, now)
+    for _, s in ipairs(list) do s.since = ns.Promotions.Since(s.e) end
+    -- A member promoted (or otherwise moved) since being selected is
+    -- deselected, so a second click can't promote them again by accident.
+    local sel = mgmtUI.selected and ns.Roster.byGUID[mgmtUI.selected]
+    if mgmtUI.selected and (not sel or sel.rankOrder ~= mgmtUI.selectedRank) then MgmtSelect(nil) end
+    mgmtUI.box:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
+    mgmtUI.count:SetText(#list == 1 and "1 suggestion" or (#list .. " suggestions"))
+    ns.Secure.SetGroupShown(mgmtUI.promote, CanGuildPromote and CanGuildPromote() or false)
+
+    local _, lost = ns.Promotions.Rules()
+    local empty
+    if #ns.Roster.members == 0 then
+        empty = "The guild roster hasn't loaded yet."
+    elseif not ns.Promotions.HasRules() then
+        empty = IsGuildLeader() and "No promotion guidelines yet. Click Guidelines… to set them."
+            or "The Guild Master hasn't set promotion guidelines yet."
+    elseif #list == 0 then
+        empty = "Nobody meets the guidelines right now."
+    end
+    mgmtUI.empty:SetText(empty or "")
+    mgmtUI.empty:SetShown(empty ~= nil)
+    mgmtUI.warning:SetText(#lost > 0
+        and "|cffff5555A guideline's rank was renamed or removed. Open Guidelines… to set it again.|r" or "")
+end
+
+-------------------------------------------------------------------------------
+-- Guidelines dialog: one row per rank that can be promoted (rank 3 and
+-- lower). The Guild Master edits; officers see them read-only.
+-------------------------------------------------------------------------------
+local rulesDialog
+
+local function NumberBox(parent)
+    local b = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+    b:SetSize(44, 20)
+    b:SetAutoFocus(false)
+    b:SetNumeric(true)
+    b:SetMaxLetters(3)
+    b:SetJustifyH("CENTER")
+    b:SetScript("OnEnterPressed", b.ClearFocus)
+    b:SetScript("OnEscapePressed", b.ClearFocus)
+    Skin("EditBox", b)
+    return b
+end
+
+local RULE_FIELDS = { "days", "level", "online" }
+
+local function RefreshRulesDialog()
+    local d = rulesDialog
+    local gm = IsInGuild() and IsGuildLeader()
+    local rules = ns.Promotions.Rules()
+    local num = ns.Roster.numRanks ~= 0 and ns.Roster.numRanks or (GuildControlGetNumRanks() or 0)
+    local shown = 0
+    for i, row in ipairs(d.rows) do
+        local order = i + 2
+        local name = order <= num and GuildControlGetRankName(order)
+        row:SetShown(name ~= nil)
+        if name then
+            shown = shown + 1
+            row.order = order
+            local r = rules[order]
+            row.check:SetChecked(r ~= nil)
+            row.check:SetEnabled(gm)
+            row.label:SetText(name .. "  |cffaaaaaa→|r  " .. (GuildControlGetRankName(order - 1) or "?"))
+            for _, k in ipairs(RULE_FIELDS) do
+                row[k]:SetText(tostring(r and r[k] or (k == "days" and 14 or 0)))
+                if gm then row[k]:Enable() else row[k]:Disable() end
+                row[k]:SetTextColor(1, 1, 1, gm and 1 or 0.5)
+            end
+        end
+    end
+    d.none:SetShown(shown == 0)
+    d.save:SetShown(gm)
+    d.cancel:SetText(gm and (CANCEL or "Cancel") or (CLOSE or "Close"))
+    d.byline:SetText(gm and "Leave a number at 0 for no requirement."
+        or "Set by the Guild Master. Only the Guild Master can change them.")
+    d:SetHeight(196 + math.max(shown, 1) * 30)
+end
+
+local function SaveRulesDialog()
+    local out = {}
+    for _, row in ipairs(rulesDialog.rows) do
+        if row:IsShown() and row.check:GetChecked() then
+            local r = {}
+            for _, k in ipairs(RULE_FIELDS) do r[k] = tonumber(row[k]:GetText()) or 0 end
+            out[row.order] = r
+        end
+    end
+    if ns.Promotions.SetRules(out) then rulesDialog:Hide() end
+end
+
+local function BuildRulesDialog()
+    local d = CreateFrame("Frame", "GuildGatekeeperRulesDialog", UIParent, "ButtonFrameTemplate")
+    ButtonFrameTemplate_HidePortrait(d)
+    d.Inset:Hide()
+    d:SetSize(600, 300)
+    d:SetPoint("CENTER", 0, 80)
+    d:SetFrameStrata("DIALOG")
+    d:SetToplevel(true)
+    d:SetClampedToScreen(true)
+    d:SetMovable(true)
+    d:EnableMouse(true)
+    d:RegisterForDrag("LeftButton")
+    d:SetScript("OnDragStart", d.StartMoving)
+    d:SetScript("OnDragStop", d.StopMovingOrSizing)
+    if d.SetTitle then d:SetTitle("Promotion guidelines")
+    elseif d.TitleContainer then d.TitleContainer.TitleText:SetText("Promotion guidelines") end
+    table.insert(UISpecialFrames, "GuildGatekeeperRulesDialog")
+    rulesDialog = d
+
+    local intro = Label(d, "GameFontHighlight",
+        "Members who meet these guidelines are listed on the Management page as suggestions. They're only "
+        .. "guidelines: Guild Gatekeeper never promotes anyone by itself, and officers who can promote may "
+        .. "promote anyone they choose, whether or not they're listed.")
+    intro:SetPoint("TOPLEFT", 16, -34)
+    intro:SetPoint("RIGHT", -16, 0)
+    intro:SetWordWrap(true)
+    d.byline = Label(d, "GameFontDisableSmall")
+    d.byline:SetPoint("TOPLEFT", intro, "BOTTOMLEFT", 0, -8)
+
+    local X = { label = 44, days = 290, level = 390, online = 490 }
+    local headers = { { "label", "Suggest promoting" }, { "days", "Days in guild" },
+        { "level", "Level" }, { "online", "Online within" } }
+    for _, h in ipairs(headers) do
+        local fs = Label(d, "GameFontNormalSmall", h[2])
+        fs:SetPoint("TOPLEFT", d.byline, "BOTTOMLEFT", X[h[1]] - 16 + (h[1] == "label" and 0 or -14), -16)
+    end
+    local onlineNote = Label(d, "GameFontDisableSmall", "(days)")
+    onlineNote:SetPoint("TOPLEFT", d.byline, "BOTTOMLEFT", X.online - 16 + 64, -16)
+
+    d.rows = {}
+    for i = 1, (ns.Ranks.MaxRanks() - 2) do
+        local row = CreateFrame("Frame", nil, d)
+        row:SetSize(560, 26)
+        row:SetPoint("TOPLEFT", d.byline, "BOTTOMLEFT", -4, -34 - (i - 1) * 30)
+        row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+        row.check:SetSize(24, 24)
+        row.check:SetPoint("LEFT", 0, 0)
+        Skin("Checkbox", row.check)
+        row.label = Label(row, "GameFontHighlight")
+        row.label:SetPoint("LEFT", 28, 0)
+        row.label:SetWidth(220)
+        for _, k in ipairs(RULE_FIELDS) do
+            row[k] = NumberBox(row)
+            row[k]:SetPoint("LEFT", X[k] - 12, 0)
+        end
+        d.rows[i] = row
+    end
+    d.none = Label(d, "GameFontDisable", "This guild has no ranks that can be promoted by an officer.")
+    d.none:SetPoint("TOPLEFT", d.byline, "BOTTOMLEFT", 0, -40)
+
+    local note = Label(d, "GameFontDisableSmall",
+        "Days in guild counts from the join in the Audit log, or else from the day Guild Gatekeeper first "
+        .. "saw the member. Shared with everyone who runs Guild Gatekeeper; officers see the suggestions.")
+    note:SetPoint("BOTTOMLEFT", 16, 44)
+    note:SetPoint("RIGHT", -16, 0)
+    note:SetWordWrap(true)
+
+    d.cancel = Button(d, CANCEL or "Cancel", 90, function() d:Hide() end)
+    d.cancel:SetPoint("BOTTOMRIGHT", -12, 12)
+    d.save = Button(d, SAVE or "Save", 90, SaveRulesDialog)
+    d.save:SetPoint("RIGHT", d.cancel, "LEFT", -8, 0)
+
+    Skin("Shell", d)
+    Skin("CloseButton", d.CloseButton)
+end
+
+function UI.OpenRulesDialog()
+    if not rulesDialog then BuildRulesDialog() end
+    RefreshRulesDialog()
+    rulesDialog:Show()
+end
+
+local function BuildManagementPage(page)
+    local title = Label(page, "GameFontNormalLarge", "Promotion suggestions")
+    title:SetPoint("LEFT", page, "TOPLEFT", 18, -44)
+
+    -- Secure, so anchored to the page frame itself (never to regions).
+    mgmtUI.promote = ns.Secure.CreatePromoteButton("GuildGatekeeperMgmtPromoteButton", page, "TOPRIGHT", -12, -32)
+    Skin("Button", mgmtUI.promote.promote, true)
+
+    local rules = Button(page, "Guidelines…", 110, function() UI.OpenRulesDialog() end)
+    rules:SetPoint("TOPRIGHT", page, "TOPRIGHT", -130, -32)
+    rules:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Promotion guidelines", 1, 1, 1)
+        GameTooltip:AddLine(IsGuildLeader() and "Set how long, what level, and how recently online a member "
+            .. "of each rank should be before they're suggested here."
+            or "See the Guild Master's guidelines.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    rules:SetScript("OnLeave", GameTooltip_Hide)
+
+    mgmtUI.count = Label(page, "GameFontNormalSmall")
+    mgmtUI.count:SetJustifyH("RIGHT")
+    mgmtUI.count:SetPoint("RIGHT", rules, "LEFT", -12, 0)
+
+    local inset = MakeListInset(page)
+    local header = CreateFrame("Frame", nil, inset)
+    header:SetPoint("TOPLEFT", 4, -2)
+    header:SetPoint("TOPRIGHT", -22, -2)
+    header:SetHeight(18)
+    local cells = {}
+    for _, col in ipairs(MGMT_COLUMNS) do cells[col.key] = Label(header, "GameFontNormalSmall", col.label) end
+    LayoutMgmtCells(cells)
+    mgmtUI.box = MakeScrollList(inset, InitMgmtRow)
+
+    mgmtUI.empty = Label(inset, "GameFontDisable")
+    mgmtUI.empty:SetPoint("CENTER")
+    mgmtUI.empty:Hide()
+
+    local hint = Label(page, "GameFontDisableSmall",
+        "Suggestions only, from the Guild Master's guidelines. Promote anyone you think is ready, listed or not. "
+        .. "Select a member, then Promote moves them up one rank.")
+    hint:SetPoint("TOPLEFT", inset, "BOTTOMLEFT", 6, -4)
+    hint:SetPoint("RIGHT", inset, "RIGHT", -6, 0)
+    mgmtUI.warning = Label(page, "GameFontNormalSmall")
+    mgmtUI.warning:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", 0, -3)
+    mgmtUI.warning:SetPoint("RIGHT", inset, "RIGHT", -6, 0)
+    inset:SetPoint("BOTTOMRIGHT", -10, 40)
+end
+
+-------------------------------------------------------------------------------
 -- Getting started page: a short checklist with live status. Opens by itself
 -- the first time the window is shown.
 -------------------------------------------------------------------------------
@@ -3214,6 +3526,7 @@ local SECTIONS = {
     { key = "roster", label = "Roster" },
     { key = "charts", label = "Charts" },
     { key = "inactive", label = "Inactive", officer = true },
+    { key = "management", label = "Management", officerAlways = true },
     { key = "ranks",  label = "Ranks" },
     { key = "audit",  label = "Audit log", officer = true },
     { key = "bank",   label = "Bank" },
@@ -3225,6 +3538,7 @@ local function SectionVisible(sec)
     if sec.always then return true end
     local inGuild = IsInGuild() and true or false
     if sec.officer and inGuild and ns.Alts.PageHidden(sec.key) then return false end
+    if sec.officerAlways and inGuild and not ns.Alts.IsOfficer() then return false end
     return (sec.noGuild == true) ~= inGuild
 end
 
@@ -3381,6 +3695,7 @@ local function SelectSection(key)
     elseif key == "bank" then UI.RefreshBank()
     elseif key == "charts" then UI.RefreshCharts()
     elseif key == "inactive" then UI.RefreshInactive()
+    elseif key == "management" then UI.RefreshManagement()
     elseif key == "guide" then UI.RefreshGuide()
     else RefreshList(); RefreshDetail() end
 end
@@ -3605,6 +3920,7 @@ local function Build()
     BuildNoGuildPage(pages.noguild)
     BuildChartsPage(pages.charts)
     BuildInactivePage(pages.inactive)
+    BuildManagementPage(pages.management)
     BuildGuidePage(pages.guide)
     BuildAuditPage(pages.audit)
     BuildBankPage(pages.bank)
@@ -3619,6 +3935,7 @@ local function Build()
         RefreshRanks()
         if pages.charts:IsShown() then UI.RefreshCharts() end
         if pages.inactive:IsShown() then UI.RefreshInactive() end
+        if pages.management:IsShown() then UI.RefreshManagement() end
         if pages.guide:IsShown() then UI.RefreshGuide() end
         UI.ApplyGuildState()
         -- First time ever (in a guild): start on Getting started.
@@ -3697,12 +4014,19 @@ ns.Roster.OnChange(function()
         if pages.charts and pages.charts:IsShown() then UI.RefreshCharts() end
         if pages.ranks and pages.ranks:IsShown() then RefreshRanks() end
         if pages.inactive and pages.inactive:IsShown() then UI.RefreshInactive() end
+        if pages.management and pages.management:IsShown() then UI.RefreshManagement() end
         if pages.guide and pages.guide:IsShown() then UI.RefreshGuide() end
     end
 end)
 
 ns.Audit.OnChange(function()
     if frame and frame:IsShown() and pages.audit and pages.audit:IsShown() then UI.RefreshAudit() end
+    if frame and frame:IsShown() and pages.management and pages.management:IsShown() then UI.RefreshManagement() end
+end)
+
+ns.Promotions.OnChange(function()
+    if frame and frame:IsShown() and pages.management and pages.management:IsShown() then UI.RefreshManagement() end
+    if rulesDialog and rulesDialog:IsShown() then RefreshRulesDialog() end
 end)
 
 ns.Bank.OnChange(function()
@@ -3715,19 +4039,26 @@ end)
 
 -- Alt changes reach the roster list/detail through Roster.Reannotate; the
 -- Ranks page (threshold picker) and the link dialog refresh here.
+-- Officers-only pages and this player's rank (roster) decide which pages
+-- show; lay the sidebar out again only when that changes.
 local lastHidden
+local function CheckHiddenPages()
+    if not frame then return end
+    local sig = HiddenSignature()
+    if sig ~= lastHidden then
+        lastHidden = sig
+        UI.ApplyGuildState()
+    end
+end
 ns.Alts.OnChange(function()
     if frame and frame:IsShown() then RefreshRanks() end
     RefreshLinkDialog()
-    if frame then
-        local sig = HiddenSignature()
-        if sig ~= lastHidden then
-            lastHidden = sig
-            UI.ApplyGuildState()
-        end
-    end
+    CheckHiddenPages()
 end)
-ns.Roster.OnChange(RefreshLinkDialog)
+ns.Roster.OnChange(function()
+    RefreshLinkDialog()
+    CheckHiddenPages()
+end)
 ns.Comms.onSettingChanged = function()
     UI.RefreshSettings()
     if frame and frame:IsShown() then RefreshDetail() end

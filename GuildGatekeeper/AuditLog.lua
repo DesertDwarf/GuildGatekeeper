@@ -40,7 +40,7 @@ end
 -- GG's own records
 -------------------------------------------------------------------------------
 -- kind: "link", "unlink", "setmain", "rank-add", "rank-delete", "rank-move",
--- "link-rank". fields: target, main, rank, direction.
+-- "link-rank", "promo-rules". fields: target, main, rank, direction.
 function Audit.Add(kind, fields)
     local log = Store()
     if not log then return end
@@ -188,7 +188,7 @@ Audit.CATEGORIES = {
 
 local CATEGORY_OF = {
     promote = "ranks", demote = "ranks", ["rank-add"] = "ranks", ["rank-delete"] = "ranks",
-    ["rank-move"] = "ranks", ["link-rank"] = "ranks",
+    ["rank-move"] = "ranks", ["link-rank"] = "ranks", ["promo-rules"] = "ranks",
     invite = "members", join = "members", remove = "members", quit = "members",
     link = "alts", unlink = "alts", setmain = "alts",
 }
@@ -197,7 +197,7 @@ local LABELS = {
     promote = "Promote", demote = "Demote", invite = "Invite", join = "Join",
     remove = "Removed", quit = "Left", link = "Alt linked", unlink = "Alt unlinked",
     setmain = "New main", ["rank-add"] = "Rank added", ["rank-delete"] = "Rank deleted",
-    ["rank-move"] = "Rank moved", ["link-rank"] = "Linking rank",
+    ["rank-move"] = "Rank moved", ["link-rank"] = "Linking rank", ["promo-rules"] = "Promotion rules",
 }
 
 local function Q(name) return name or "someone" end
@@ -217,6 +217,9 @@ function Audit.Describe(e)
     if k == "rank-delete" then return ("%s deleted the rank %s"):format(Q(e.who), Q(e.rank)) end
     if k == "rank-move" then return ("%s moved the rank %s %s"):format(Q(e.who), Q(e.rank), e.direction or "") end
     if k == "link-rank" then return ("%s let %s and higher ranks link alts"):format(Q(e.who), Q(e.rank)) end
+    if k == "promo-rules" then
+        return ("%s changed the promotion guidelines (%d rank%s)"):format(Q(e.who), e.count or 0, e.count == 1 and "" or "s")
+    end
     return k
 end
 

@@ -7,6 +7,7 @@
 --   H1;ver                                    hello from a player who doesn't share
 --   T1;order;rankName;ts                      GM's officer rank (links alts)
 --   P1;page,page|-;ts                         GM's officers-only pages
+--   R1;ts;order,days,level,online|...|-       GM's promotion rules (Promotions.lua)
 --   D1;count;newestTs                         alt-link digest (whisper)
 --   Q1                                        "send me all alt links" (whisper)
 --   L1;altGUID;mainGUID;ts / U1;altGUID;ts    one alt link / unlink record
@@ -20,7 +21,7 @@
 --
 -- Trust: anyone can send on this prefix. Reports are display-only ("shared by
 -- addon"); alt-link records are accepted only from the GM or from ranks at or
--- above the GM's threshold; T1 and P1 only from the GM (rank 1).
+-- above the GM's threshold; T1, P1 and R1 only from the GM (rank 1).
 local _, ns = ...
 
 local Comms = {}
@@ -302,6 +303,12 @@ local function SendPages(channel, target)
     if msg then Send(msg, channel, target) end
 end
 
+local function SendRules(channel, target)
+    if not IsGuildLeader() then return end
+    local msg = ns.Promotions.Message()
+    if msg then Send(msg, channel, target) end
+end
+
 local function AnswerHello(sender)
     if greeted[sender] then return end
     greeted[sender] = true
@@ -311,6 +318,7 @@ local function AnswerHello(sender)
     Later(3, 12, function()
         SendThreshold("WHISPER", sender)
         SendPages("WHISPER", sender)
+        SendRules("WHISPER", sender)
         SendDigest(sender)
         local declared = ns.Declared.Message()
         if declared then Send(declared, "WHISPER", sender) end
@@ -377,6 +385,13 @@ handlers.P1 = function(parts, entry)
     local ts = tonumber(parts[3])
     if not (ts and parts[2]) then return end
     if ns.Alts.ApplyRemotePages(parts[2] ~= "-" and parts[2] or "", ts) then RefreshSoon() end
+end
+
+handlers.R1 = function(parts, entry)
+    if entry.rankOrder ~= 1 then return end
+    local ts = tonumber(parts[2])
+    if not (ts and parts[3]) then return end
+    ns.Promotions.ApplyRemote(ts, parts[3])
 end
 
 handlers.D1 = function(parts, _, sender)
@@ -504,6 +519,9 @@ ns.Alts.onThreshold = function()
 end
 ns.Alts.onPages = function()
     SendPages("GUILD")
+end
+ns.Promotions.onRules = function()
+    SendRules("GUILD")
 end
 
 local function AskConsent()

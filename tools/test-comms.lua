@@ -69,7 +69,7 @@ local ns = {
     version = "0.2.0-dev",
     db = { settings = { shareData = true } },
 }
-for _, f in ipairs({ "Roster", "Alts", "Declared", "Comms", "Inspect" }) do
+for _, f in ipairs({ "Roster", "Alts", "Declared", "Promotions", "Comms", "Inspect" }) do
     assert(loadfile("../GuildGatekeeper/" .. f .. ".lua"))("GuildGatekeeper", ns)
 end
 local Roster, Alts, Comms = ns.Roster, ns.Alts, ns.Comms
@@ -278,6 +278,31 @@ check("GM change broadcast", anySent(drain(), "^P1;audit,inactive;%d+$", nil))
 Alts.SetOfficersOnly("audit", false)
 check("GM can clear", not Alts.OfficersOnly("audit") and Alts.PagesMessage():find("^P1;inactive;") ~= nil)
 check("GM never hidden", not Alts.PageHidden("inactive"))
+isGM = false
+
+-- Promotion rules (R1): only from the GM; newer wins; malformed lists are dropped.
+local P = ns.Promotions
+receive("R1;9100;4,14,20,7", "Olive Officer")
+check("officer can't set rules", not P.HasRules())
+receive("R1;9100;4,14,20,7|2,1,1,1", "Grand Master")
+check("rule for rank 2 (promotes to GM) rejects the list", not P.HasRules())
+receive("R1;9100;4,14,20,7", "Grand Master")
+local rules = P.Rules()
+check("GM rules accepted, named from our ranks", rules[4] and rules[4].name == "Member" and rules[4].days == 14
+    and rules[4].level == 20 and rules[4].online == 7)
+receive("R1;9000;3,1,1,1", "Grand Master")
+check("older rules ignored", P.Rules()[3] == nil and P.Rules()[4] ~= nil)
+isGM = true
+drain()
+P.SetRules({ [3] = { days = 30, level = 0, online = 0 }, [4] = { days = 14, level = 20, online = 7 } })
+check("GM rules broadcast", anySent(drain(), "^R1;%d+;3,30,0,0|4,14,20,7$", nil))
+local NEW = member("Player-1-0009", "Newt Newcomer", 4)
+Roster.members[#Roster.members + 1] = NEW
+Roster.byGUID[NEW.guid] = NEW
+receive("H1;0.2.0-dev", "Newt Newcomer")
+check("rules sent to a new GG user", anySent(drain(), "^R1;%d+;3,30,0,0|4,14,20,7$", "Newt Newcomer"))
+P.SetRules({})
+check("GM can clear the rules", not P.HasRules() and P.Message():find("^R1;%d+;%-$") ~= nil)
 isGM = false
 
 print(("all %d checks passed"):format(pass))

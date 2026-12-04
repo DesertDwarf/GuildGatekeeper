@@ -3,6 +3,10 @@
 -- run from a secure macro button (Ric's tests T11/T11b, 2026-11-11). One click
 -- moves one member one rank. The buttons are created once at PLAYER_LOGIN and
 -- their attributes only change out of combat.
+--
+-- Buttons come in groups, each pointed at its own member: the roster details'
+-- Promote/Demote pair, and the Management page's Promote button. Only one
+-- change is in flight at a time, across all groups.
 local _, ns = ...
 
 local Secure = {}
@@ -13,11 +17,11 @@ local CONFIRM_TIMEOUT = 15   -- give up waiting after this
 local MAX_NAME_BYTES = (Constants and Constants.ChatFrameConstants
     and Constants.ChatFrameConstants.MaxCharacterNameBytes) or 48
 
-local promote, demote, overlay
-local wantShown = true   -- hidden for players who can neither promote nor demote
-local selected          -- roster entry currently armed
-local pending           -- { guid, kind, from, expect, timer }
-local armAfterCombat = false
+-- group: { promote, demote (optional), overlay, selected (entry), wantShown, armAfterCombat }
+local groups = {}
+local details            -- the roster details group (Secure.Create)
+local detailsEntry       -- selected before the details buttons exist
+local pending            -- { guid, kind, from, expect, timer }
 local awaitingRoster = false -- after a timeout: stay disabled until fresh roster data
 
 Secure.status = ""
@@ -70,36 +74,45 @@ end
 -------------------------------------------------------------------------------
 -- Arming
 -------------------------------------------------------------------------------
-local function Disarm()
+local function Disarm(g)
     if InCombatLockdown() then return end
-    promote:SetAttribute("macrotext", nil)
-    demote:SetAttribute("macrotext", nil)
-    promote:Disable()
-    demote:Disable()
+    g.promote:SetAttribute("macrotext", nil)
+    g.promote:Disable()
+    if g.demote then
+        g.demote:SetAttribute("macrotext", nil)
+        g.demote:Disable()
+    end
 end
 
--- Points the buttons at `entry` (or clears them when nil). Out of combat only.
-function Secure.Arm(entry)
+-- Points a group's buttons at `entry` (or clears them when nil). Out of combat only.
+function Secure.ArmGroup(g, entry)
+    if not g then return end
     -- A new selection clears the last result ("Demoted X…"). Roster refreshes
     -- re-arm the same member and keep it; an in-flight change keeps its status.
-    local previousGUID = selected and selected.guid
-    selected = entry
+    local previousGUID = g.selected and g.selected.guid
+    g.selected = entry
     if not pending and (entry and entry.guid) ~= previousGUID then SetStatus("") end
-    if not promote then return end
     if InCombatLockdown() then
-        armAfterCombat = true
+        g.armAfterCombat = true
         return
     end
     if pending or awaitingRoster then return end   -- stay disabled until confirmed
     if not entry or not Secure.IsSafeMacroName(entry.name) then
-        Disarm()
+        Disarm(g)
         return
     end
     -- Never quote the name: /gpromote passes the text verbatim (quoted = no-op).
-    promote:SetAttribute("macrotext", "/gpromote " .. entry.name)
-    demote:SetAttribute("macrotext", "/gdemote " .. entry.name)
-    promote:SetEnabled(Secure.CanPromote(entry))
-    demote:SetEnabled(Secure.CanDemote(entry))
+    g.promote:SetAttribute("macrotext", "/gpromote " .. entry.name)
+    g.promote:SetEnabled(Secure.CanPromote(entry))
+    if g.demote then
+        g.demote:SetAttribute("macrotext", "/gdemote " .. entry.name)
+        g.demote:SetEnabled(Secure.CanDemote(entry))
+    end
+end
+
+-- The roster details' buttons.
+function Secure.Arm(entry)
+    if details then Secure.ArmGroup(details, entry) else detailsEntry = entry end
 end
 
 -------------------------------------------------------------------------------
@@ -153,15 +166,17 @@ end
 local PROMOTE_PATTERN = PatternFromFormat(ERR_GUILD_PROMOTE_SSS) or "^(.+) has promoted (.+) to (.+)%.$"
 local DEMOTE_PATTERN = PatternFromFormat(ERR_GUILD_DEMOTE_SSS) or "^(.+) has demoted (.+) to (.+)%.$"
 
-local function OnClicked(kind, button, down)
+local function OnClicked(g, kind, button, down)
     if down then return end        -- only the up phase is registered; belt-and-braces
-    local entry = selected
+    local entry = g.selected
     if not entry or not entry.rankOrder then return end
     local expect = entry.rankOrder + (kind == "promote" and -1 or 1)
     pending = { guid = entry.guid, name = entry.name, kind = kind, from = entry.rankOrder, expect = expect }
     if not InCombatLockdown() then
-        promote:Disable()
-        demote:Disable()
+        for _, other in ipairs(groups) do
+            other.promote:Disable()
+            if other.demote then other.demote:Disable() end
+        end
     end
     SetStatus(kind == "promote" and "Promoting…" or "Demoting…")
     ns.Roster.RequestServerUpdate(true)
@@ -186,9 +201,8 @@ ns.Roster.OnChange(function()
         return
     end
     awaitingRoster = false
-    if selected then
-        local fresh = ns.Roster.byGUID[selected.guid]
-        Secure.Arm(fresh)
+    for _, g in ipairs(groups) do
+        if g.selected then Secure.ArmGroup(g, ns.Roster.byGUID[g.selected.guid]) end
     end
 end)
 
@@ -209,26 +223,31 @@ end)
 -------------------------------------------------------------------------------
 -- Shows or hides the Promote/Demote buttons. Protected frames can't be shown
 -- or hidden in combat, so a change requested then is applied afterwards.
+function Secure.SetGroupShown(g, show)
+    if not g then return end
+    g.wantShown = show and true or false
+    if InCombatLockdown() then return end
+    g.promote:SetShown(g.wantShown)
+    if g.demote then g.demote:SetShown(g.wantShown) end
+end
+
 function Secure.SetShown(show)
-    wantShown = show and true or false
-    if not promote or InCombatLockdown() then return end
-    promote:SetShown(wantShown)
-    demote:SetShown(wantShown)
+    Secure.SetGroupShown(details, show)
 end
 
 ns.On("PLAYER_REGEN_DISABLED", function()
-    if overlay then overlay:SetShown(wantShown) end
+    for _, g in ipairs(groups) do g.overlay:SetShown(g.wantShown) end
 end)
 
 ns.On("PLAYER_REGEN_ENABLED", function()
-    if overlay then overlay:Hide() end
-    if promote then
-        promote:SetShown(wantShown)
-        demote:SetShown(wantShown)
-    end
-    if armAfterCombat then
-        armAfterCombat = false
-        Secure.Arm(selected and ns.Roster.byGUID[selected.guid] or selected)
+    for _, g in ipairs(groups) do
+        g.overlay:Hide()
+        g.promote:SetShown(g.wantShown)
+        if g.demote then g.demote:SetShown(g.wantShown) end
+        if g.armAfterCombat then
+            g.armAfterCombat = false
+            Secure.ArmGroup(g, g.selected and ns.Roster.byGUID[g.selected.guid] or g.selected)
+        end
     end
 end)
 
@@ -386,7 +405,7 @@ ns.On("PLAYER_REGEN_ENABLED", UpdateInvite)
 
 -- Construction (called once from UI build at PLAYER_LOGIN, out of combat)
 -------------------------------------------------------------------------------
-local function MakeButton(name, parent, label, kind)
+local function MakeButton(g, name, parent, label, kind)
     local b = CreateFrame("Button", name, parent, "SecureActionButtonTemplate, UIPanelButtonTemplate")
     b:SetSize(110, 24)
     b:SetText(label)
@@ -394,26 +413,18 @@ local function MakeButton(name, parent, label, kind)
     b:RegisterForClicks("LeftButtonUp")
     -- Required: without it, addon buttons act on the DOWN phase (ActionButtonUseKeyDown).
     b:SetAttribute("useOnKeyDown", false)
-    b:SetScript("PostClick", function(_, button, down) OnClicked(kind, button, down) end)
+    b:SetScript("PostClick", function(_, button, down) OnClicked(g, kind, button, down) end)
     b:Disable()
     return b
 end
 
--- `parent` is the detail panel FRAME. Protected frames may only anchor to
--- frames, never to regions such as font strings ("Cannot anchor protected
--- frames to regions", found in-game 2026-11-11). The buttons sit at a fixed
--- offset from the panel's bottom-left, so text changes can never move them.
-function Secure.Create(parent, x, y)
-    promote = MakeButton("GuildGatekeeperPromoteButton", parent, "Promote", "promote")
-    demote = MakeButton("GuildGatekeeperDemoteButton", parent, "Demote", "demote")
-    promote:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", x, y)
-    demote:SetPoint("LEFT", promote, "RIGHT", 8, 0)
-
-    -- Insecure overlay, anchored to the panel (not to the buttons).
-    overlay = CreateFrame("Frame", nil, parent)
-    overlay:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", x - 2, y - 2)
-    overlay:SetSize(232, 28)
-    overlay:SetFrameLevel(promote:GetFrameLevel() + 5)
+-- Insecure "Locked (combat)" cover, anchored to the parent frame (never to
+-- the protected buttons, which would make it protected too).
+local function MakeOverlay(parent, point, x, y, width)
+    local overlay = CreateFrame("Frame", nil, parent)
+    overlay:SetPoint(point, parent, point, x, y)
+    overlay:SetSize(width, 28)
+    overlay:SetFrameLevel(parent:GetFrameLevel() + 20)
     overlay:EnableMouse(true)    -- swallows clicks while locked
     local bg = overlay:CreateTexture(nil, "OVERLAY")
     bg:SetAllPoints()
@@ -422,6 +433,34 @@ function Secure.Create(parent, x, y)
     text:SetPoint("CENTER")
     text:SetText("Locked (combat)")
     overlay:SetShown(InCombatLockdown())
+    return overlay
+end
 
-    return promote, demote
+-- `parent` is the detail panel FRAME. Protected frames may only anchor to
+-- frames, never to regions such as font strings ("Cannot anchor protected
+-- frames to regions", found in-game 2026-11-11). The buttons sit at a fixed
+-- offset from the panel's bottom-left, so text changes can never move them.
+function Secure.Create(parent, x, y)
+    local g = { wantShown = true }
+    g.promote = MakeButton(g, "GuildGatekeeperPromoteButton", parent, "Promote", "promote")
+    g.demote = MakeButton(g, "GuildGatekeeperDemoteButton", parent, "Demote", "demote")
+    g.promote:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", x, y)
+    g.demote:SetPoint("LEFT", g.promote, "RIGHT", 8, 0)
+    g.overlay = MakeOverlay(parent, "BOTTOMLEFT", x - 2, y - 2, 232)
+    groups[#groups + 1] = g
+    details = g
+    if detailsEntry then Secure.ArmGroup(g, detailsEntry) end
+    return g.promote, g.demote
+end
+
+-- A Promote button with its own selection (Secure.ArmGroup), placed at
+-- `point` of `parent` with offsets x, y. Returns the group.
+function Secure.CreatePromoteButton(name, parent, point, x, y)
+    local g = { wantShown = true }
+    g.promote = MakeButton(g, name, parent, "Promote", "promote")
+    g.promote:SetPoint(point, parent, point, x, y)
+    g.overlay = MakeOverlay(parent, point, x + (point:find("RIGHT") and 2 or -2),
+        y + (point:find("TOP") and 2 or (point:find("BOTTOM") and -2 or 0)), 114)
+    groups[#groups + 1] = g
+    return g
 end

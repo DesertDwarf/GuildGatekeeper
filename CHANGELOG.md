@@ -3,6 +3,11 @@
 Each version's section is what goes in CurseForge's Changelog field (Markdown)
 when uploading that version.
 
+## Unreleased
+
+- Management page (officers only): promotion suggestions. The Guild Master sets guidelines per rank under "Guidelines…": days in the guild, level, and how recently online. Members who meet them are listed, and Promote moves the selected member up one rank. They're only suggestions: Guild Gatekeeper never promotes anyone by itself, and officers can promote whoever they choose. Guidelines are synced to everyone who runs Guild Gatekeeper.
+- Days in the guild come from joins in the Audit log, or else from the day Guild Gatekeeper first saw the member (shown as "21+ days"), since WoW doesn't tell addons when someone joined.
+
 ## 0.4.0-beta.3 (2026-11-30)
 
 - Window size shortcut: hold Ctrl and scroll the mouse wheel over the window to make it larger or smaller (the Window size steps, 80% to 150%). The window stays centered on the same spot. Not in combat. "Reset window size and position" (and `/gg reset`) now puts Window size back to 100% too.

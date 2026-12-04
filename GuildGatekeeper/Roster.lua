@@ -220,6 +220,7 @@ function Roster.SaveCache()
     for _, e in ipairs(Roster.members) do
         local m = g.members[e.guid] or {}
         m.name, m.classID, m.level = e.name, e.classID, e.level
+        m.firstSeen = m.firstSeen or now   -- "in the guild since", when no join is logged (Promotions.lua)
         if e.online then m.lastSeen = now end
         g.members[e.guid] = m
     end
