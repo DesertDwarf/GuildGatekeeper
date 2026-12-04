@@ -3232,18 +3232,29 @@ end
 
 local RULE_FIELDS = { "days", "level", "online" }
 
+-- Layout (x from the dialog's left edge): checkbox and rank names, then
+-- one number box per column, each header centered over its boxes.
+local RULES_WIDTH = 540
+local RULE_COLUMNS = {
+    { key = "days", label = "Days in guild", x = 300 },
+    { key = "level", label = "Min. level", x = 390 },
+    { key = "online", label = "Max days offline", x = 480 },
+}
+local RULE_ROW = 30
+
 local function RefreshRulesDialog()
     local d = rulesDialog
     local gm = IsInGuild() and IsGuildLeader()
     local rules = ns.Promotions.Rules()
-    local num = ns.Roster.numRanks ~= 0 and ns.Roster.numRanks or (GuildControlGetNumRanks() or 0)
-    local shown = 0
+    local num = GuildControlGetNumRanks() or 0
+    local shown, last = 0, nil
     for i, row in ipairs(d.rows) do
         local order = i + 2
-        local name = order <= num and GuildControlGetRankName(order)
+        local name = order <= num and GuildControlGetRankName(order) or nil
+        if name == "" or ns.IsSecret(name) then name = nil end
         row:SetShown(name ~= nil)
         if name then
-            shown = shown + 1
+            shown, last = shown + 1, row
             row.order = order
             local r = rules[order]
             row.check:SetChecked(r ~= nil)
@@ -3259,9 +3270,15 @@ local function RefreshRulesDialog()
     d.none:SetShown(shown == 0)
     d.save:SetShown(gm)
     d.cancel:SetText(gm and (CANCEL or "Cancel") or (CLOSE or "Close"))
-    d.byline:SetText(gm and "Leave a number at 0 for no requirement."
+    d.byline:SetText(gm and "Tick the ranks to suggest promotions for. Leave a number at 0 for no requirement."
         or "Set by the Guild Master. Only the Guild Master can change them.")
-    d:SetHeight(196 + math.max(shown, 1) * 30)
+
+    -- The footer note sits under the last row; the height follows the content.
+    d.note:ClearAllPoints()
+    d.note:SetPoint("TOPLEFT", last or d.none, "BOTTOMLEFT", last and 4 or 0, -14)
+    local rowsHeight = shown > 0 and shown * RULE_ROW or 30
+    d:SetHeight(math.ceil(34 + d.intro:GetStringHeight() + 8 + d.byline:GetStringHeight() + 16 + 14 + 6
+        + rowsHeight + 14 + d.note:GetStringHeight() + 16 + 22 + 14))
 end
 
 local function SaveRulesDialog()
@@ -3280,8 +3297,8 @@ local function BuildRulesDialog()
     local d = CreateFrame("Frame", "GuildGatekeeperRulesDialog", UIParent, "ButtonFrameTemplate")
     ButtonFrameTemplate_HidePortrait(d)
     d.Inset:Hide()
-    d:SetSize(600, 300)
-    d:SetPoint("CENTER", 0, 80)
+    d:SetSize(RULES_WIDTH, 300)
+    d:SetPoint("CENTER", 0, 60)
     d:SetFrameStrata("DIALOG")
     d:SetToplevel(true)
     d:SetClampedToScreen(true)
@@ -3295,53 +3312,70 @@ local function BuildRulesDialog()
     table.insert(UISpecialFrames, "GuildGatekeeperRulesDialog")
     rulesDialog = d
 
-    local intro = Label(d, "GameFontHighlight",
+    -- While it's open, GG's window behind it is dimmed (and can't be
+    -- clicked), so the dialog stands out from the window it belongs to.
+    local shade = CreateFrame("Frame", nil, frame)
+    shade:SetAllPoints(frame)
+    shade:SetFrameLevel((UI.badge and UI.badge:GetFrameLevel() or frame:GetFrameLevel() + 30) + 5)
+    shade:EnableMouse(true)
+    local dim = shade:CreateTexture(nil, "BACKGROUND")
+    dim:SetAllPoints()
+    dim:SetColorTexture(0, 0, 0, 0.6)
+    shade:Hide()
+    d:SetScript("OnShow", function() shade:Show() end)
+    d:SetScript("OnHide", function() shade:Hide() end)
+
+    local textWidth = RULES_WIDTH - 32
+    d.intro = Label(d, "GameFontHighlight",
         "Members who meet these guidelines are listed on the Management page as suggestions. They're only "
         .. "guidelines: Guild Gatekeeper never promotes anyone by itself, and officers who can promote may "
         .. "promote anyone they choose, whether or not they're listed.")
-    intro:SetPoint("TOPLEFT", 16, -34)
-    intro:SetPoint("RIGHT", -16, 0)
-    intro:SetWordWrap(true)
+    d.intro:SetPoint("TOPLEFT", 16, -34)
+    d.intro:SetWidth(textWidth)
+    d.intro:SetWordWrap(true)
     d.byline = Label(d, "GameFontDisableSmall")
-    d.byline:SetPoint("TOPLEFT", intro, "BOTTOMLEFT", 0, -8)
+    d.byline:SetPoint("TOPLEFT", d.intro, "BOTTOMLEFT", 0, -8)
+    d.byline:SetWidth(textWidth)
+    d.byline:SetWordWrap(true)
 
-    local X = { label = 44, days = 290, level = 390, online = 490 }
-    local headers = { { "label", "Suggest promoting" }, { "days", "Days in guild" },
-        { "level", "Level" }, { "online", "Online within" } }
-    for _, h in ipairs(headers) do
-        local fs = Label(d, "GameFontNormalSmall", h[2])
-        fs:SetPoint("TOPLEFT", d.byline, "BOTTOMLEFT", X[h[1]] - 16 + (h[1] == "label" and 0 or -14), -16)
+    local header = CreateFrame("Frame", nil, d)
+    header:SetSize(RULES_WIDTH, 14)
+    header:SetPoint("TOPLEFT", d.byline, "BOTTOMLEFT", -16, -16)   -- byline sits 16 in from the edge
+    local first = Label(header, "GameFontNormalSmall", "Promote from  →  to")
+    first:SetPoint("LEFT", 44, 0)
+    for _, col in ipairs(RULE_COLUMNS) do
+        local fs = Label(header, "GameFontNormalSmall", col.label)
+        fs:SetJustifyH("CENTER")
+        fs:SetWidth(88)
+        fs:SetPoint("CENTER", header, "LEFT", col.x, 0)
     end
-    local onlineNote = Label(d, "GameFontDisableSmall", "(days)")
-    onlineNote:SetPoint("TOPLEFT", d.byline, "BOTTOMLEFT", X.online - 16 + 64, -16)
 
     d.rows = {}
     for i = 1, (ns.Ranks.MaxRanks() - 2) do
         local row = CreateFrame("Frame", nil, d)
-        row:SetSize(560, 26)
-        row:SetPoint("TOPLEFT", d.byline, "BOTTOMLEFT", -4, -34 - (i - 1) * 30)
+        row:SetSize(RULES_WIDTH - 24, 26)
+        row:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 12, -6 - (i - 1) * RULE_ROW)
         row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
         row.check:SetSize(24, 24)
         row.check:SetPoint("LEFT", 0, 0)
         Skin("Checkbox", row.check)
         row.label = Label(row, "GameFontHighlight")
-        row.label:SetPoint("LEFT", 28, 0)
-        row.label:SetWidth(220)
-        for _, k in ipairs(RULE_FIELDS) do
-            row[k] = NumberBox(row)
-            row[k]:SetPoint("LEFT", X[k] - 12, 0)
+        row.label:SetPoint("LEFT", 32, 0)
+        row.label:SetWidth(RULE_COLUMNS[1].x - 12 - 32 - 30)
+        for _, col in ipairs(RULE_COLUMNS) do
+            row[col.key] = NumberBox(row)
+            row[col.key]:SetPoint("CENTER", row, "LEFT", col.x - 12, 0)
         end
         d.rows[i] = row
     end
     d.none = Label(d, "GameFontDisable", "This guild has no ranks that can be promoted by an officer.")
-    d.none:SetPoint("TOPLEFT", d.byline, "BOTTOMLEFT", 0, -40)
+    d.none:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 16, -10)
 
-    local note = Label(d, "GameFontDisableSmall",
-        "Days in guild counts from the join in the Audit log, or else from the day Guild Gatekeeper first "
-        .. "saw the member. Shared with everyone who runs Guild Gatekeeper; officers see the suggestions.")
-    note:SetPoint("BOTTOMLEFT", 16, 44)
-    note:SetPoint("RIGHT", -16, 0)
-    note:SetWordWrap(true)
+    d.note = Label(d, "GameFontDisableSmall",
+        "Days in guild count from the member's join in the Audit log, or else from the day Guild Gatekeeper "
+        .. "first saw them. Shared with everyone who runs Guild Gatekeeper; officers see the suggestions.")
+    d.note:SetWidth(textWidth)
+    d.note:SetWordWrap(true)
 
     d.cancel = Button(d, CANCEL or "Cancel", 90, function() d:Hide() end)
     d.cancel:SetPoint("BOTTOMRIGHT", -12, 12)
