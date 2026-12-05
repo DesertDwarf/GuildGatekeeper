@@ -2917,6 +2917,217 @@ ns.On("PLAYER_REGEN_ENABLED", function()
 end)
 
 -------------------------------------------------------------------------------
+-- Professions page: every profession with how many guildmates have it
+-- (including the ones nobody has), and who has the selected one
+-- (Stats.Crafters). Skill levels come from sharing; Blizzard's roster
+-- lists names only.
+-------------------------------------------------------------------------------
+local craftUI = {}
+local CRAFT_LIST_WIDTH = 210
+local CRAFT_COLUMNS = {
+    { key = "name", label = "Name", width = 180 },
+    { key = "level", label = "Lvl", width = 40 },
+    { key = "skill", label = "Skill", width = 80 },
+    { key = "seen", label = "Last seen", width = 90 },
+    { key = "note", label = "Note", width = 0 },   -- the rest
+}
+
+local function LayoutCraftCells(cells)
+    local x = 6
+    for _, col in ipairs(CRAFT_COLUMNS) do
+        local c = cells[col.key]
+        c:ClearAllPoints()
+        c:SetPoint("LEFT", x, 0)
+        if col.width > 0 then
+            c:SetWidth(col.width - 8)
+            x = x + col.width
+        else
+            c:SetPoint("RIGHT", -6, 0)
+        end
+    end
+end
+
+local function CraftSelected()
+    return craftUI.selected and ns.Roster.byGUID[craftUI.selected]
+end
+
+local function UpdateCraftWhisper()
+    local e = CraftSelected()
+    if craftUI.whisper then craftUI.whisper:SetEnabled(e ~= nil and e.online and not e.isSelf) end
+end
+
+local function InitCraftProfessionRow(row, r)
+    if not row.label then
+        row.label = Label(row, "GameFontHighlight")
+        row.label:SetPoint("LEFT", 8, 0)
+        row.count = Label(row, "GameFontHighlightSmall")
+        row.count:SetPoint("RIGHT", -8, 0)
+        row.count:SetJustifyH("RIGHT")
+        RowHighlight(row)
+        row.selectedTex = row:CreateTexture(nil, "BACKGROUND")
+        row.selectedTex:SetAllPoints()
+        row.selectedTex:SetColorTexture(0.3, 0.6, 1, 0.25)
+        row:SetScript("OnClick", function(self)
+            ns.cdb.craftProfession = self.data.name
+            craftUI.selected = nil
+            UI.RefreshProfessions()
+        end)
+    end
+    row.data = r
+    row.label:SetText(r.name)
+    if r.total == 0 then
+        row.label:SetTextColor(0.6, 0.6, 0.6)
+        row.count:SetText("|cffcc6666nobody|r")
+    else
+        row.label:SetTextColor(1, 1, 1)
+        row.count:SetText(r.shown == r.total and tostring(r.total) or (r.shown .. " / " .. r.total))
+    end
+    row.selectedTex:SetShown(r.name == craftUI.profession)
+end
+
+local function InitCraftMemberRow(row, d)
+    if not row.cells then
+        row.cells = {}
+        for _, col in ipairs(CRAFT_COLUMNS) do row.cells[col.key] = Label(row) end
+        LayoutCraftCells(row.cells)
+        RowHighlight(row)
+        row.selectedTex = row:CreateTexture(nil, "BACKGROUND")
+        row.selectedTex:SetAllPoints()
+        row.selectedTex:SetColorTexture(0.3, 0.6, 1, 0.25)
+        row:SetScript("OnClick", function(self)
+            craftUI.selected = self.data.e.guid
+            craftUI.members:ForEachFrame(function(r)
+                r.selectedTex:SetShown(r.data and r.data.e.guid == craftUI.selected)
+            end)
+            UpdateCraftWhisper()
+        end)
+        row:SetScript("OnDoubleClick", function(self)
+            local e = self.data.e
+            local tell = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
+            if tell and e.online and not e.isSelf then tell(e.name) end
+        end)
+    end
+    row.data = d
+    local e, c = d.e, row.cells
+    local main = e.mainGUID and ns.Roster.byGUID[e.mainGUID]
+    c.name:SetText(ClassColored(e.name, e.classFile) .. (main and ("  |cff8a8a8a(" .. main.name .. ")|r") or ""))
+    c.level:SetText(e.level or "")
+    if d.skill then
+        c.skill:SetText(d.max and (d.skill .. "/" .. d.max) or tostring(d.skill))
+    else
+        c.skill:SetText("|cff8a8a8a—|r")
+    end
+    c.seen:SetText(e.online and "|cff40ff40online|r" or (e.lastOnline or ""))
+    c.note:SetText(e.note ~= "" and e.note or "")
+    local alpha = e.online and 1 or 0.6   -- offline dimmed, as on the roster
+    for _, fs in pairs(c) do fs:SetAlpha(alpha) end
+    row.selectedTex:SetShown(e.guid == craftUI.selected)
+end
+
+function UI.RefreshProfessions()
+    if not craftUI.list then return end
+    local onlineOnly = ns.db.settings.craftOnlineOnly and true or false
+    craftUI.online:SetChecked(onlineOnly)
+    local rows = ns.Stats.Crafters(ns.Roster.members, { onlineOnly = onlineOnly })
+    local current, firstWithAny
+    for _, r in ipairs(rows) do
+        r.shown = #r.members
+        if r.name == ns.cdb.craftProfession then current = r end
+        if not firstWithAny and r.total > 0 then firstWithAny = r end
+    end
+    current = current or firstWithAny or rows[1]
+    craftUI.profession = current and current.name
+    craftUI.list:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants.RetainScrollPosition)
+
+    local members = current and current.members or {}
+    if craftUI.selected and not CraftSelected() then craftUI.selected = nil end
+    craftUI.members:SetDataProvider(CreateDataProvider(members), ScrollBoxConstants.RetainScrollPosition)
+    local covered, none = 0, 0
+    for _, r in ipairs(rows) do
+        if r.total > 0 then covered = covered + 1 else none = none + 1 end
+    end
+    craftUI.count:SetText(("%d professions covered · %d by nobody"):format(covered, none))
+
+    local empty
+    if #ns.Roster.members == 0 then
+        empty = "The guild roster hasn't loaded yet."
+    elseif current and current.total == 0 then
+        empty = ("Nobody in the guild has %s."):format(current.name)
+    elseif current and #members == 0 then
+        empty = ("Nobody with %s is online."):format(current.name)
+    end
+    craftUI.empty:SetText(empty or "")
+    craftUI.empty:SetShown(empty ~= nil)
+    UpdateCraftWhisper()
+end
+
+local function BuildProfessionsPage(page)
+    local online = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+    online:SetSize(24, 24)
+    online:SetPoint("LEFT", page, "TOPLEFT", 14, -44)
+    online.Text:ClearAllPoints()
+    online.Text:SetPoint("LEFT", online, "RIGHT", 4, 0)
+    online.Text:SetText("Online only")
+    online:SetScript("OnClick", function(self)
+        ns.db.settings.craftOnlineOnly = self:GetChecked() or nil
+        UI.RefreshProfessions()
+    end)
+    online:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Online only", 1, 1, 1)
+        GameTooltip:AddLine("Lists only members who are online now, to find someone who can craft right away. "
+            .. "The counts show online / everyone.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    online:HookScript("OnLeave", GameTooltip_Hide)
+    Skin("Checkbox", online)
+    craftUI.online = online
+
+    craftUI.whisper = Button(page, WHISPER or "Whisper", 90, function()
+        local e = CraftSelected()
+        local tell = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
+        if e and tell then tell(e.name) end
+    end)
+    craftUI.whisper:SetPoint("RIGHT", page, "TOPRIGHT", -12, -44)
+    craftUI.count = Label(page, "GameFontNormalSmall")
+    craftUI.count:SetJustifyH("RIGHT")
+    craftUI.count:SetPoint("RIGHT", craftUI.whisper, "LEFT", -12, 0)
+
+    local left = MakeListInset(page)
+    left:ClearAllPoints()
+    left:SetPoint("TOPLEFT", 10, -62)
+    left:SetPoint("BOTTOMLEFT", 10, 26)
+    left:SetWidth(CRAFT_LIST_WIDTH)
+    local lh = Label(left, "GameFontNormalSmall", "Profession")
+    lh:SetPoint("TOPLEFT", 12, -5)
+    local lc = Label(left, "GameFontNormalSmall", "Members")
+    lc:SetPoint("TOPRIGHT", -30, -5)
+    craftUI.list = MakeScrollList(left, InitCraftProfessionRow)
+
+    local right = MakeListInset(page)
+    right:ClearAllPoints()
+    right:SetPoint("TOPLEFT", left, "TOPRIGHT", 6, 0)
+    right:SetPoint("BOTTOMRIGHT", -10, 26)
+    local header = CreateFrame("Frame", nil, right)
+    header:SetPoint("TOPLEFT", 4, -2)
+    header:SetPoint("TOPRIGHT", -22, -2)
+    header:SetHeight(18)
+    local cells = {}
+    for _, col in ipairs(CRAFT_COLUMNS) do cells[col.key] = Label(header, "GameFontNormalSmall", col.label) end
+    LayoutCraftCells(cells)
+    craftUI.members = MakeScrollList(right, InitCraftMemberRow)
+    craftUI.empty = Label(right, "GameFontDisable")
+    craftUI.empty:SetPoint("CENTER")
+    craftUI.empty:Hide()
+
+    local hint = Label(page, "GameFontDisableSmall",
+        "Skill levels show for you and for guildmates who share with Guild Gatekeeper; Blizzard's roster "
+        .. "lists profession names only. Alts show their main in gray. Double-click to whisper.")
+    hint:SetPoint("TOPLEFT", left, "BOTTOMLEFT", 6, -4)
+    hint:SetPoint("RIGHT", right, "RIGHT", -6, 0)
+end
+
+-------------------------------------------------------------------------------
 -- Inactive (a tab of the Management page): players whose characters have all been offline at least N
 -- days, each main followed by its alts (Stats.Inactive). Remove… uses the
 -- same confirmation as the roster's details.
@@ -3663,6 +3874,7 @@ local SECTIONS = {
     { key = "noguild", label = "Guild", noGuild = true },
     { key = "roster", label = "Roster" },
     { key = "charts", label = "Charts" },
+    { key = "professions", label = "Professions" },
     { key = "management", label = "Management", officerAlways = true },
     { key = "ranks",  label = "Ranks" },
     { key = "audit",  label = "Audit log", officer = true },
@@ -3836,6 +4048,7 @@ local function SelectSection(key)
         UI.RefreshAudit()
     elseif key == "bank" then UI.RefreshBank()
     elseif key == "charts" then UI.RefreshCharts()
+    elseif key == "professions" then UI.RefreshProfessions()
     elseif key == "management" then UI.RefreshManagement()
     elseif key == "guide" then UI.RefreshGuide()
     else RefreshList(); RefreshDetail() end
@@ -4060,6 +4273,7 @@ local function Build()
     BuildSettingsPage(pages.settings)
     BuildNoGuildPage(pages.noguild)
     BuildChartsPage(pages.charts)
+    BuildProfessionsPage(pages.professions)
     BuildManagementPage(pages.management)
     BuildGuidePage(pages.guide)
     BuildAuditPage(pages.audit)
@@ -4074,6 +4288,7 @@ local function Build()
         RefreshDetail()
         RefreshRanks()
         if pages.charts:IsShown() then UI.RefreshCharts() end
+        if pages.professions:IsShown() then UI.RefreshProfessions() end
         if pages.management:IsShown() then UI.RefreshManagement() end
         if pages.guide:IsShown() then UI.RefreshGuide() end
         UI.ApplyGuildState()
@@ -4151,6 +4366,7 @@ ns.Roster.OnChange(function()
         RefreshList()
         RefreshDetail()
         if pages.charts and pages.charts:IsShown() then UI.RefreshCharts() end
+        if pages.professions and pages.professions:IsShown() then UI.RefreshProfessions() end
         if pages.ranks and pages.ranks:IsShown() then RefreshRanks() end
         if pages.management and pages.management:IsShown() then UI.RefreshManagement() end
         if pages.guide and pages.guide:IsShown() then UI.RefreshGuide() end

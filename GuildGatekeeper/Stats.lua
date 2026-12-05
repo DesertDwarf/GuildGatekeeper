@@ -23,16 +23,101 @@ function Stats.TopLevel(members)
     return top > 0 and top or nil
 end
 
--- "Mining 120/150 · Tailoring" -> { "Mining", "Tailoring" }
-function Stats.ProfessionNames(text)
+-------------------------------------------------------------------------------
+-- Professions
+-------------------------------------------------------------------------------
+-- The primary professions of this client. Forever has vanilla content (its
+-- interface number is below 20000), so no Inscription or Jewelcrafting.
+local VANILLA_PROFESSIONS = { "Alchemy", "Blacksmithing", "Enchanting", "Engineering", "Herbalism",
+    "Leatherworking", "Mining", "Skinning", "Tailoring" }
+local LATER_PROFESSIONS = { "Inscription", "Jewelcrafting" }
+
+function Stats.AllProfessions()
+    local out = {}
+    for _, n in ipairs(VANILLA_PROFESSIONS) do out[#out + 1] = n end
+    local iface = GetBuildInfo and select(4, GetBuildInfo())
+    if not (type(iface) == "number" and iface < 20000) then
+        for _, n in ipairs(LATER_PROFESSIONS) do out[#out + 1] = n end
+    end
+    table.sort(out)
+    return out
+end
+
+-- "Khaz Algar Tailoring" counts as Tailoring: names that end in a known
+-- profession are shortened to it. Anything else is kept as it is.
+local KNOWN = {}
+for _, n in ipairs(VANILLA_PROFESSIONS) do KNOWN[#KNOWN + 1] = n end
+for _, n in ipairs(LATER_PROFESSIONS) do KNOWN[#KNOWN + 1] = n end
+local function BaseProfession(name)
+    for _, n in ipairs(KNOWN) do
+        if name == n or name:sub(-(#n + 1)) == " " .. n then return n end
+    end
+    return name
+end
+
+-- "Mining 120/150 · Tailoring" -> { { name = "Mining", skill = 120, max = 150 }, { name = "Tailoring" } }
+-- Levels are known for yourself and for guildmates who share; Blizzard's
+-- roster lists names only.
+function Stats.Professions(text)
     local out = {}
     if type(text) ~= "string" then return out end
     for part in (text .. " · "):gmatch("(.-) · ") do
-        local name = strtrim and strtrim(part) or part
-        name = name:gsub("%s+%d+/?%d*$", "")
-        if name ~= "" then out[#out + 1] = name end
+        part = strtrim and strtrim(part) or part
+        local name, skill, max = part:match("^(.-)%s+(%d+)/(%d+)$")
+        if not name then name, skill = part:match("^(.-)%s+(%d+)$") end
+        name = name or part
+        if name ~= "" then
+            out[#out + 1] = { name = BaseProfession(name), skill = tonumber(skill), max = tonumber(max) }
+        end
     end
     return out
+end
+
+-- "Mining 120/150 · Tailoring" -> { "Mining", "Tailoring" }
+function Stats.ProfessionNames(text)
+    local out = {}
+    for i, p in ipairs(Stats.Professions(text)) do out[i] = p.name end
+    return out
+end
+
+-- Who has which profession, for the Professions page.
+--   opts.onlineOnly: only members online now
+-- Returns a list of every profession of this client plus any other seen,
+-- sorted by name: { name, members = { { e, skill, max } }, total }.
+-- `total` counts everyone with it (online or not); `members` follows the
+-- options and is sorted by skill (unknown last), then online, then name.
+function Stats.Crafters(members, opts)
+    opts = opts or {}
+    local byName, list = {}, {}
+    local function Row(name)
+        local r = byName[name]
+        if not r then
+            r = { name = name, members = {}, total = 0 }
+            byName[name] = r
+            list[#list + 1] = r
+        end
+        return r
+    end
+    for _, name in ipairs(Stats.AllProfessions()) do Row(name) end
+    for _, e in ipairs(members or {}) do
+        for _, p in ipairs(Stats.Professions(e.professions)) do
+            local r = Row(p.name)
+            r.total = r.total + 1
+            if not opts.onlineOnly or e.online then
+                r.members[#r.members + 1] = { e = e, skill = p.skill, max = p.max }
+            end
+        end
+    end
+    table.sort(list, function(a, b) return a.name < b.name end)
+    for _, r in ipairs(list) do
+        table.sort(r.members, function(a, b)
+            if (a.skill ~= nil) ~= (b.skill ~= nil) then return a.skill ~= nil end
+            if a.skill and a.skill ~= b.skill then return a.skill > b.skill end
+            if (a.e.online and true or false) ~= (b.e.online and true or false) then return a.e.online == true end
+            return a.e.name < b.e.name
+        end)
+    end
+    return list
 end
 
 -- The chart rows one member falls into for `mode`, as { key, label, search }.

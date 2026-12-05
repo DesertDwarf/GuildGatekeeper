@@ -143,4 +143,39 @@ check("no empty dps header (mage has no spec)", (function()
     for _, g in ipairs(grouped) do if g.header and g.role == "DAMAGER" then return false end end
     return true end)())
 
+-- Professions page
+local parsed = Stats.Professions("Khaz Algar Tailoring 75/100 · Mining 12 · Herbalism")
+check("expansion prefix dropped, levels parsed", parsed[1].name == "Tailoring" and parsed[1].skill == 75
+    and parsed[1].max == 100 and parsed[2].name == "Mining" and parsed[2].skill == 12 and parsed[2].max == nil
+    and parsed[3].name == "Herbalism" and parsed[3].skill == nil)
+check("unknown names kept", Stats.Professions("Cooking 5/75")[1].name == "Cooking")
+
+_G.GetBuildInfo = function() return "1.6.0", "1", "", 16001 end
+local all = Stats.AllProfessions()
+local has = {}
+for _, n in ipairs(all) do has[n] = true end
+check("Forever: vanilla professions only", #all == 9 and not has.Inscription and not has.Jewelcrafting and has.Tailoring)
+_G.GetBuildInfo = function() return "12.1.5", "1", "", 120105 end
+check("retail: all eleven", #Stats.AllProfessions() == 11)
+
+local crafters = {
+    { name = "Ann", online = false, professions = "Tailoring 100/100 · Enchanting" },
+    { name = "Bo", online = true, professions = "Tailoring" },
+    { name = "Cy", online = true, professions = "Tailoring 60/100" },
+    { name = "Dee", online = true, professions = "Khaz Algar Tailoring 60/100 · Cooking 5/75" },
+}
+local rows = Stats.Crafters(crafters)
+local r = {}
+for _, row in ipairs(rows) do r[row.name] = row end
+check("every profession listed, sorted", #rows == 12 and rows[1].name == "Alchemy" and r.Inscription.total == 0)
+check("others seen are added", r.Cooking and r.Cooking.total == 1)
+local t = r.Tailoring.members
+check("tailors: by skill, then online, then name; unknown last", r.Tailoring.total == 4
+    and t[1].e.name == "Ann" and t[2].e.name == "Cy" and t[3].e.name == "Dee" and t[4].e.name == "Bo")
+r = {}
+for _, row in ipairs(Stats.Crafters(crafters, { onlineOnly = true })) do r[row.name] = row end
+check("online only filters members, not totals", #r.Tailoring.members == 3 and r.Tailoring.total == 4
+    and #r.Enchanting.members == 0 and r.Enchanting.total == 1)
+_G.GetBuildInfo = nil
+
 print(("all %d checks passed"):format(pass))

@@ -87,7 +87,7 @@ reserves are left out on purpose: they're its core and Ric already uses it.
 2. **Character-sheet gear view.** Items laid out like the character sheet,
    per-item item level, missing enchants flagged. Fuller version of the
    gear tooltip on "Spec & item level".
-3. **Crafters directory.** Who has each profession and at what level, and
+3. **[Built 2026-12-04, needs in-game test; Professions page]** **Crafters directory.** Who has each profession and at what level, and
    which professions nobody covers. Recipe search and "crafted by" item
    tooltips would need recipe lists shared too (large).
 4. **Talents view for Forever.** Points per talent tree for GG users who share
