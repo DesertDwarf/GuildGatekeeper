@@ -3,11 +3,13 @@
 Each version's section is what goes in CurseForge's Changelog field (Markdown)
 when uploading that version.
 
-## Unreleased
+## 0.4.0-beta.4 (2026-12-04)
 
 - Professions page: every profession with how many guildmates have it, including the ones nobody in the guild has, and who has the one you pick, with skill levels for guildmates who share. "Online only" finds someone who can craft right now; Whisper (or double-click) to ask them. Forever lists its nine professions; retail adds Inscription and Jewelcrafting.
 - Management page (officers only), with two tabs: Promotions (new) and Inactive (moved here from its own page). The Ranks page's "Officers only" setting now covers just the Audit log, since Management is always officers-only.
 - Promotions: the Guild Master sets guidelines per rank under "Guidelines…": days in the guild, level, and how recently online. Members who meet them are listed, and Promote moves the selected member up one rank. They're only suggestions: Guild Gatekeeper never promotes anyone by itself, and officers can promote whoever they choose. Guidelines are synced to everyone who runs Guild Gatekeeper.
+- Promotions list dims offline members, like the roster.
+- Ranks page: "Rename / permissions…" explains that rank permissions, such as who can edit officer notes, are set in Blizzard's rank panel (Blizzard blocks addons from changing them).
 - Days in the guild come from joins in the Audit log, or else from the day Guild Gatekeeper first saw the member (shown as "21+ days"), since WoW doesn't tell addons when someone joined.
 
 ## 0.4.0-beta.3 (2026-11-30)

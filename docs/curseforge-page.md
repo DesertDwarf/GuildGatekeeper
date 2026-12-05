@@ -11,7 +11,7 @@ Guild Gatekeeper
 
 ## Summary (one line, shown in listings)
 
-Guild management for members and officers: a fuller roster with alts, charts, an inactivity report, a lasting audit log, and a guild bank copy you can read anywhere. Beta test.
+Guild management for members and officers: a fuller roster with alts, charts, professions, promotion suggestions and an inactivity report, a lasting audit log, and a guild bank copy you can read anywhere. Beta test.
 
 ## Form settings (2026-11-26)
 
@@ -43,7 +43,7 @@ It works without anyone else in the guild installing it. Guildmates who also run
 ### Alts and mains
 
 - Officers link alts to mains. The links stay in sync between officers who run Guild Gatekeeper.
-- The Guild Master picks which ranks count as officers in Guild Gatekeeper: officers link alts, and the Audit log and Inactive page can be made officers-only.
+- The Guild Master picks which ranks count as officers in Guild Gatekeeper: officers link alts and see the Management page, and the Audit log can be made officers-only.
 - Every player can declare their own main. Officers see it as a hint next to that player's alts.
 
 ### Roles
@@ -62,10 +62,15 @@ It works without anyone else in the guild installing it. Guildmates who also run
 - The Specs chart groups specs under Tank, Healer, and DPS, with totals for each.
 - Click a bar to see those members on the roster.
 
-### Inactive
+### Professions
 
-- Players whose characters have all been away 14 to 180 days, each main with its alts.
-- Filter by rank; Remove is right there for ranks that can remove.
+- Every profession with how many guildmates have it, including the ones nobody in the guild has.
+- Pick one to see who has it, with skill levels for guildmates who share. Online only finds someone who can craft right now; whisper them from there.
+
+### Management (officers)
+
+- **Promotions:** the Guild Master sets guidelines per rank (days in the guild, level, how recently online), and members who meet them are listed with a Promote button. They're only suggestions: Guild Gatekeeper never promotes anyone by itself.
+- **Inactive:** players whose characters have all been away 14 to 180 days, each main with its alts. Filter by rank; Remove is right there for ranks that can remove.
 
 ### Ranks
 
@@ -101,7 +106,8 @@ Guildmates who run Guild Gatekeeper can share their spec, item level, gear, and 
 - WoW Forever has no specs: your own "spec" is the talent tree with the most points. Feral druids count as DPS there.
 - A member's spec, and so the role of hybrid classes, is only known if they run Guild Gatekeeper and share, or you've inspected them.
 - Notes are edited in Blizzard's guild window (Blizzard blocks addons from editing them); "Edit notes…" opens it.
-- Renaming ranks opens Blizzard's rank panel.
+- Renaming ranks and changing rank permissions (such as who can edit officer notes) open Blizzard's rank panel; Blizzard blocks addons from changing them.
+- WoW doesn't tell addons when someone joined, so "days in the guild" counts from the join in the Audit log, or else from the day Guild Gatekeeper first saw the member.
 - The bank copy is only as fresh as your last bank visit, and isn't shared between players.
 
 ## Changelog for each upload
