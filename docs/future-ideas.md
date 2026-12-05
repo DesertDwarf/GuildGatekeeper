@@ -107,6 +107,57 @@ reserves are left out on purpose: they're its core and Ric already uses it.
     visiting (large data over comms; needs batching).
 11. **[Built 2026-11-29, 0.4.0-beta.2]** **Roster export.** Copy-paste text box for Discord or spreadsheets.
 
+## From Aurochs (Torrix), a guildmate (2026-12-03, Discord)
+
+His words first, then a note on what GG has today and what each would take.
+"60" is Forever's level cap. Not prioritized yet.
+
+New features. Aurochs: "I like data and wanted to get a sense for which
+classes are at 60 while also who was approaching 60 ... Given there is an
+audit, you can see 60s over time as well."
+
+12. **Leveling tracker for 50–59.** Who is close to the cap. Small: the
+    roster has every member's level now. Could be a Charts mode or a list,
+    with class.
+13. **Level charts: level spread, members at 60 over time, and headline
+    numbers.** Spread and headline numbers are small (current roster).
+    "Over time" needs history GG doesn't keep yet: record a level change
+    when a scan sees one (`g.members[guid].level` is already saved), which
+    also gives 14 below. History only covers time when someone running GG
+    was online, and starts when it's added.
+14. **Raid group planning, at least 10 and 20 man** (40 possible later). A
+    planner: drag members into groups, see role and class balance. Large.
+    Overlaps Guild Manager's raid tools, which Ric already uses (they were
+    left out of GG on purpose, see above), so decide whether GG should do
+    this at all.
+15. **Recipes and a key crafts list: who has this craft.** "We can organize
+    around key crafts as they can be very expensive." Needs each crafter's
+    recipe list, which only the crafter's own client can read (trade skill
+    window), shared over comms like gear. Large; this is the "recipe search"
+    left out of idea 3. A smaller first step: officers keep a hand-picked
+    "key crafts" list and crafters tick which they can make.
+16. **"Good for" class/spec tooltip on crafts.** For the raid leader / GM:
+    which classes or specs a key craft suits. Needs 15, plus the item's
+    stats (the game's item tooltip) or a hand-made mapping.
+
+Updates to existing features:
+
+17. **Roles: players pick their planned role, officers can change it.**
+    Today GG works roles out from spec/talents (`Stats.Role`). Keep that as
+    the default; a chosen role overrides it. Shared over comms like a
+    declared main (`Declared.lua`, M1), and officers' changes like alt
+    links. Medium.
+18. **Professions: more detail, to know what that player can craft.**
+    Same data as 15.
+19. **Audit log: "reached 60" entries.** Small once 13's level-change
+    recording exists: a GG entry when a scan sees someone reach the top
+    level.
+20. **Filters: class buttons that filter every page, and an "active in the
+    last 14 days" choice.** The roster has a class filter today (Filter
+    menu), and Charts/Management have their own toggles. A shared class
+    bar across pages is medium (each page applies it); "active in the last
+    14 days" is small (last-online is known for everyone).
+
 ## Suggested first picks
 
 6 (tooltips), 8 (inactivity report), and 1 (shared gear): closest to GG's
