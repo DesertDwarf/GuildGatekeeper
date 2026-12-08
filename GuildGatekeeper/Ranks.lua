@@ -9,6 +9,8 @@ ns.Ranks = Ranks
 
 local FALLBACK_MAX_RANKS = 10      -- MAX_GUILDRANKS lives in the load-on-demand GuildControlUI
 local AUTHENTICATOR_FLAG = 18      -- index used by Blizzard_GuildControlUI.lua
+local VIEW_OFFICER_NOTE_FLAG = 11  -- confirmed in-game (T2, 2026-12-04)
+local EDIT_OFFICER_NOTE_FLAG = 12
 
 Ranks.busy = false                 -- true between an action and GUILD_RANKS_UPDATE
 
@@ -30,6 +32,19 @@ local function RequiresAuthenticator(rank)
     if rank < 1 or not C_GuildInfo.GuildControlGetRankFlags then return false end
     local ok, flags = pcall(C_GuildInfo.GuildControlGetRankFlags, rank)
     return ok and type(flags) == "table" and flags[AUTHENTICATOR_FLAG] == true
+end
+
+-- What a rank may do with officer notes: "edit", "view", "none", or nil
+-- when the game doesn't say (read-only: changing it is blocked for addons,
+-- so it stays in Blizzard's rank panel). The Guild Master can always edit.
+function Ranks.OfficerNoteAccess(rank)
+    if rank == 1 then return "edit" end
+    if not (C_GuildInfo and C_GuildInfo.GuildControlGetRankFlags) then return nil end
+    local ok, flags = pcall(C_GuildInfo.GuildControlGetRankFlags, rank)
+    if not ok or type(flags) ~= "table" or next(flags) == nil then return nil end
+    if flags[EDIT_OFFICER_NOTE_FLAG] == true then return "edit" end
+    if flags[VIEW_OFFICER_NOTE_FLAG] == true then return "view" end
+    return "none"
 end
 
 -- Returns { {index, name, members, canUp, canDown, canDelete, deleteReason}, ... }

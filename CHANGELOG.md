@@ -9,6 +9,7 @@ when uploading that version.
 - Level history: each roster scan records guildmates' level-ups (the history the Levels page and charts will use), and the Audit log gets "Name reached level 60" (or the retail cap) under a new Levels filter when a scan sees someone ding the cap. History starts when GG first sees someone, so nobody gets a fake "reached max level" on day one.
 - Class bar on every member page (Roster, Charts, Professions, Management): click class icons to show only those classes, several at once, "All" to clear. It's one shared filter: pick Mage on the Roster and the Charts, Professions, and Promotions show mages too, and the Roster's Filter > Class menu is the same setting. Beside it, "Active in the last 14 days" hides members who haven't been online for two weeks (not on the Inactive tab, which asks the opposite).
 - Chosen roles: pick your planned role (Tank, Healer, DPS, or Automatic) per character in Settings, and officers can set anyone's role from the roster's right-click menu (Set role). An officer's choice wins over the player's, which wins over the automatic guess from spec. The member details say which one is in effect, for example "Role: Healer (set by Olive)". Shared with guildmates who run Guild Gatekeeper; officers' choices also cover members who don't.
+- Ranks page: each rank shows whether it can see and edit officer notes ("Officer notes: view & edit / view / hidden"), read from the game. Changing it still happens in Blizzard's rank panel ("Rename / permissions…"), since addons can't.
 
 ## 0.4.0-beta.4 (2026-12-04)
 

@@ -963,6 +963,12 @@ local function ConfirmDelete(index, name)
     StaticPopup_Show("GUILDGATEKEEPER_DELETE_RANK", name, nil, index)
 end
 
+local OFFICER_NOTE_TEXT = {
+    edit = "Officer notes: |cff40ff40view & edit|r",
+    view = "Officer notes: |cffffffffview|r",
+    none = "Officer notes: |cff8a8a8ahidden|r",
+}
+
 local function RefreshRanks()
     if not frame then return end
     local list = ns.Ranks.List()
@@ -984,6 +990,10 @@ local function RefreshRanks()
             row.name:SetText(r.name)
             row.members:SetText((r.members == 1 and "1 member" or (r.members .. " members"))
                 .. ("  ·  |cff40ff40%d online|r"):format(online[r.index] or 0))
+            local access = ns.Ranks.OfficerNoteAccess(r.index)
+            row.notes:SetText(OFFICER_NOTE_TEXT[access] or "")
+            row.notes:SetShown(access ~= nil)
+            row.members:SetPoint("LEFT", 232, access and 6 or 0)
             row.up:SetShown(isGM)
             row.down:SetShown(isGM)
             row.del:SetShown(isGM)
@@ -1052,6 +1062,10 @@ local function BuildRanksPage(page)
         row.members = Label(row, "GameFontDisableSmall")
         row.members:SetPoint("LEFT", 232, 0)
         row.members:SetWidth(160)
+        -- Officer-note permission, read from the game (second line, under members).
+        row.notes = Label(row, "GameFontDisableSmall")
+        row.notes:SetPoint("LEFT", 232, -7)
+        row.notes:SetWidth(160)
         row.up = Button(row, "Up", 50, function(b) ns.Ranks.ShiftUp(b:GetParent().rank.index) end)
         row.up:SetPoint("LEFT", 396, 0)
         row.down = Button(row, "Down", 54, function(b) ns.Ranks.ShiftDown(b:GetParent().rank.index) end)
