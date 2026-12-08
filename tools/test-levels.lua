@@ -96,13 +96,20 @@ check("bands: 1-9 to 50-59 and 60", #bands == 7 and bands[1].label == "1–9" an
     and bands[7].label == "60")
 check("band counts", bands[3].count == 1 and bands[6].count == 1 and bands[7].count == 2)
 check("retail cap bands end below the cap", L.Bands({}, 80)[8].label == "70–79")
-local series = L.AtCapSeries(cm, cstore, 60, now, 90)
+local series = L.AtCapSeries(cm, cstore, 60, now, 90, 0)
 check("series starts at the oldest history", series.start == 50 * DAY and #series.points == 51)
 check("series counts at-cap members per day", series.points[#series.points] == 2
     and series.points[(95 - 50) + 1] == 1)
 local long = L.AtCapSeries({ { guid = "Z", level = 60 } }, { Z = { levels = { { ts = DAY, level = 60, base = true } } } },
-    60, now, 90)
+    60, now, 90, 0)
 check("series capped to 90 days", long.start == 11 * DAY and #long.points == 90 and long.first == DAY)
-check("no history: no series", L.AtCapSeries(cm, {}, 60, now) == nil)
+check("no history: no series", L.AtCapSeries(cm, {}, 60, now, 90, 0) == nil)
+-- A player two hours ahead of UTC: a level-up at 23:00 UTC lands on the next local day.
+local shifted = L.AtCapSeries({ { guid = "Y" } }, { Y = { levels = {
+    { ts = 90 * DAY, level = 59, base = true }, { ts = 95 * DAY - 3600, level = 60 } } } }, 60, now, 90, 7200)
+check("series buckets by local day", shifted.start == 90 * DAY - 7200
+    and shifted.points[(94 - 90) + 1] == 0 and shifted.points[(95 - 90) + 1] == 1)
+check("one-level band shows a single level", L.Bands({}, 61)[7].label == "60" and L.Bands({}, 61)[8].label == "61")
+check("non-multiple-of-ten cap", L.Bands({}, 65)[7].label == "60–64" and #L.Bands({}, 65) == 8)
 
 print(("test-levels: %d checks passed"):format(pass))

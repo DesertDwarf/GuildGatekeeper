@@ -153,7 +153,7 @@ function Levels.Bands(members, cap)
     local low = 1
     while low < cap do
         local high = math.min(low == 1 and 9 or low + 9, cap - 1)
-        bands[#bands + 1] = { label = low .. "–" .. high, low = low, high = high, count = 0 }
+        bands[#bands + 1] = { label = low == high and tostring(low) or (low .. "–" .. high), low = low, high = high, count = 0 }
         low = high + 1
     end
     bands[#bands + 1] = { label = tostring(cap), low = cap, high = math.huge, count = 0 }
@@ -171,28 +171,49 @@ end
 -- Members at the cap per day, from the history (current members only),
 -- for at most `days` days up to today. Returns { start = ts, points = { n, ... } }
 -- (one point per day, oldest first), or nil when there is no history yet.
-function Levels.AtCapSeries(members, store, cap, now, days)
+-- Seconds to add to a server timestamp to get local wall-clock time, so days
+-- roll over at the player's midnight rather than at UTC midnight.
+function Levels.UTCOffset(now)
+    local t = time or os.time
+    local d = date or os.date
+    local ok, off = pcall(function() return t(d("*t", now)) - t(d("!*t", now)) end)
+    return ok and type(off) == "number" and off or 0
+end
+
+function Levels.AtCapSeries(members, store, cap, now, days, offset)
     store = store or {}
     days = days or 90
+    offset = offset or Levels.UTCOffset(now)
+    -- One pass over each member's history: the oldest entry, and the day the
+    -- member first stood at the cap. Levels never drop, so from that day on
+    -- they count as at the cap.
     local first
+    local reachedOn = {}
     for _, e in ipairs(members or {}) do
         local m = store[e.guid]
         local h = m and m.levels
-        if type(h) == "table" and h[1] and (not first or h[1].ts < first) then first = h[1].ts end
+        if type(h) == "table" and h[1] then
+            if not first or h[1].ts < first then first = h[1].ts end
+            for _, entry in ipairs(h) do
+                if type(entry.level) == "number" and entry.level >= cap then
+                    local d = math.floor((entry.ts + offset) / DAY)
+                    reachedOn[d] = (reachedOn[d] or 0) + 1
+                    break
+                end
+            end
+        end
     end
     if not first then return nil end
-    local today = math.floor(now / DAY)
-    local startDay = math.max(math.floor(first / DAY), today - days + 1)
+    local today = math.floor((now + offset) / DAY)
+    local startDay = math.max(math.floor((first + offset) / DAY), today - days + 1)
+    local running = 0
+    for d, n in pairs(reachedOn) do
+        if d < startDay then running = running + n end
+    end
     local points = {}
     for d = startDay, today do
-        local dayEnd = math.min((d + 1) * DAY - 1, now)
-        local n = 0
-        for _, e in ipairs(members or {}) do
-            local m = store[e.guid]
-            local lv = Levels.LevelAt(m and m.levels, dayEnd)
-            if lv and lv >= cap then n = n + 1 end
-        end
-        points[#points + 1] = n
+        running = running + (reachedOn[d] or 0)
+        points[#points + 1] = running
     end
-    return { start = startDay * DAY, first = first, points = points }
+    return { start = startDay * DAY - offset, first = first, points = points }
 end
