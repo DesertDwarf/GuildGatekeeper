@@ -1227,8 +1227,8 @@ function UI.SharedFiltersChanged()
     UpdateFilterButton()
     RefreshList()   -- also updates every class bar
     if chartsUI.box and chartsUI.box:IsVisible() then UI.RefreshCharts() end
-    if UI.RefreshProfessions then UI.RefreshProfessions() end
-    if UI.RefreshManagement then UI.RefreshManagement() end
+    if pages.professions and pages.professions:IsShown() then UI.RefreshProfessions() end
+    if pages.management and pages.management:IsShown() then UI.RefreshManagement() end
 end
 
 local function ClassBarIcon(bar, i)
@@ -1238,11 +1238,10 @@ local function ClassBarIcon(bar, i)
     b:SetSize(CLASS_ICON, CLASS_ICON)
     b.tex = b:CreateTexture(nil, "ARTWORK")
     b.tex:SetAllPoints()
-    b.ring = b:CreateTexture(nil, "OVERLAY")
+    b.ring = b:CreateTexture(nil, "BACKGROUND")   -- a gold edge showing around the icon
     b.ring:SetPoint("TOPLEFT", -2, 2)
     b.ring:SetPoint("BOTTOMRIGHT", 2, -2)
     b.ring:SetColorTexture(1, 0.82, 0, 0.9)
-    b.ring:SetDrawLayer("BACKGROUND")
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetColorTexture(1, 1, 1, 0.2)
