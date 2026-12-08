@@ -98,6 +98,16 @@ local function BuildPage(_, parent, yOffset)
         function(v) ns.ChatMains.SetEnabled(v); ns.UI.RefreshSettings() end,
         "A message from an alt starts with its main's name in gray. Guild and officer chat; only you see it."); y = y - h
 
+    _, h = W:Toggle(parent, "Show the Getting started page", y,
+        function() return not ns.db.settings.hideGuide end,
+        function(v) ns.UI.SetGuideHidden(not v) end,
+        "Hide it once you're done with it; turn this back on to bring it back."); y = y - h
+
+    _, h = W:Toggle(parent, "Tell me when a newer version is out", y,
+        function() return ns.Version.Enabled() end,
+        function(v) ns.Version.SetEnabled(v); ns.UI.RefreshSettings() end,
+        "One line in chat per session when guildmates run a newer Guild Gatekeeper than you."); y = y - h
+
     _, h = W:SectionHeader(parent, "WINDOW", y); y = y - h
     local scaleValues, scaleOrder = {}, {}
     for _, pct in ipairs(ns.UI.SCALES) do
@@ -108,6 +118,10 @@ local function BuildPage(_, parent, yOffset)
         function() return ns.UI.GetScale() end,
         function(v) ns.UI.SetScale(v) end, scaleOrder,
         "Makes the whole Guild Gatekeeper window, text included, larger or smaller. Shortcut: hold Ctrl and scroll over the window."); y = y - h
+    _, h = W:Dropdown(parent, "Member details", y, { inside = "Inside the window", beside = "Beside the window" },
+        function() return ns.UI.DetailBeside() and "beside" or "inside" end,
+        function(v) ns.UI.SetDetailBeside(v == "beside"); ns.UI.RefreshSettings() end, { "inside", "beside" },
+        "Where the roster's member details go: at the right of the list, or in a panel of their own beside the window."); y = y - h
     _, h = W:WideButton(parent, "Reset window size and position", y, function() ns.UI.ResetWindow() end, 320); y = y - h
     _, h = W:WideButton(parent, "Open Guild Gatekeeper", y, function()
         -- EUI's options window sits above GG; close it so GG isn't hidden behind.
