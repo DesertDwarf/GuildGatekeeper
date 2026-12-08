@@ -81,6 +81,15 @@ check("hour drift + missing name: one event, name filled in", #g2.eventLog == 2 
 check("two changes in one second both kept", #g2.audit == 2 and c2.events == 3)
 check("promotion rules: newer wins", g2.promoRules.rules[1].days == 14)
 
+-- Two distinct events in one hour stay two; exact names are matched first.
+local db4 = { guilds = { g = { eventLog = {
+    { src = "server", kind = "promote", who = "Gm", target = "Ann", rank = "Officer", ts = 7200 } } } } }
+M.Import({ guilds = { g = { eventLog = {
+    { src = "server", kind = "promote", who = "Gm", target = nil, rank = "Officer", ts = 7200 },
+    { src = "server", kind = "promote", who = "Gm", target = "Ann", rank = "Officer", ts = 7200 },
+    { src = "server", kind = "promote", who = "Gm", target = "Bob", rank = "Officer", ts = 7200 } } } } }, db4)
+check("one-to-one: ours matches its exact twin, the other two are added", #db4.guilds.g.eventLog == 3)
+
 -- Malformed old data never errors.
 local db3 = { guilds = { g = { members = { X = "junk" } } } }
 local ok = pcall(M.Import, { settings = "x", guilds = { g = { links = 5, unlinked = { A = "x" },

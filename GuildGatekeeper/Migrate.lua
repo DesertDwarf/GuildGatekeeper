@@ -37,10 +37,10 @@ end
 -- Blizzard's guild log is hour-precise and sometimes lacks names, so two
 -- archives of one server event can differ by an hour or a missing name
 -- (the same rule as AuditLog.lua's Matches).
-local function SameName(a, b) return a == b or a == nil or b == nil end
-local function SameServerEvent(a, b)
+local function SameName(a, b, wildcard) return a == b or (wildcard and (a == nil or b == nil)) end
+local function SameServerEvent(a, b, wildcard)
     return a.kind == b.kind and a.rank == b.rank and math.abs((a.ts or 0) - (b.ts or 0)) <= HOUR
-        and SameName(a.who, b.who) and SameName(a.target, b.target)
+        and SameName(a.who, b.who, wildcard) and SameName(a.target, b.target, wildcard)
 end
 
 -- Appends entries of `from` missing in `into`; returns how many were added.
@@ -55,11 +55,19 @@ local function MergeLog(into, from, max)
             seen[EventKey(e)] = true
         end
     end
+    -- One-to-one, like AuditLog's Claim: each entry we already had matches
+    -- at most one old entry, exact names first, then with a missing name.
+    local claimed = {}
     local function FindServer(e)
         local h = math.floor((e.ts or 0) / HOUR)
-        for dh = -1, 1 do
-            for _, x in ipairs(byHour[h + dh] or {}) do
-                if SameServerEvent(x, e) then return x end
+        for _, wildcard in ipairs({ false, true }) do
+            for dh = -1, 1 do
+                for _, x in ipairs(byHour[h + dh] or {}) do
+                    if not claimed[x] and SameServerEvent(x, e, wildcard) then
+                        claimed[x] = true
+                        return x
+                    end
+                end
             end
         end
     end
@@ -73,10 +81,8 @@ local function MergeLog(into, from, max)
                 if x then   -- same event: keep ours, fill in names it lacks
                     x.who = x.who or e.who
                     x.target = x.target or e.target
-                else
-                    local c = Copy(e)
-                    into[#into + 1] = c
-                    Index(c)
+                else   -- not indexed: two old events never merge with each other
+                    into[#into + 1] = Copy(e)
                     added = added + 1
                 end
             elseif not seen[EventKey(e)] then
