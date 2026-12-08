@@ -172,6 +172,7 @@ function Roster.Scan()
     if ns.Alts then ns.Alts.Annotate(members, byGUID) end
     if ns.Comms then ns.Comms.Annotate(members) end
     if ns.Inspect then ns.Inspect.Annotate(members) end
+    if ns.Roles then ns.Roles.Annotate(members) end   -- after Inspect: chosen roles override
     if ns.Declared then ns.Declared.Annotate(members) end
     for _, e in ipairs(members) do Roster.UpdateSearchText(e) end   -- spec arrives in Annotate
     table.sort(members, SortEntries)
@@ -236,6 +237,7 @@ function Roster.Reannotate()
     if ns.Alts then ns.Alts.Annotate(Roster.members, Roster.byGUID) end
     if ns.Comms then ns.Comms.Annotate(Roster.members) end
     if ns.Inspect then ns.Inspect.Annotate(Roster.members) end
+    if ns.Roles then ns.Roles.Annotate(Roster.members) end
     if ns.Declared then ns.Declared.Annotate(Roster.members) end
     for _, e in ipairs(Roster.members) do Roster.UpdateSearchText(e) end
     Notify()

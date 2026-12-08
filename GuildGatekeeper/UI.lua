@@ -837,6 +837,21 @@ local function ReportedText(e)
     return Line("Shared: ", r, notShared) .. "\n" .. Line("Inspected: ", e.inspected, "not yet")
 end
 
+-- "Role: Healer (set by Olive)" (Roles.lua: officer > player > automatic).
+local function RoleText(e)
+    local r = e.role and ns.Stats.ROLE_BY_KEY[e.role]
+    local text = "Role: " .. (r and r.label or "|cff8a8a8anot known|r")
+    if e.roleSource == "officer" then
+        text = text .. " |cffaaaaaa(set by " .. (e.roleBy or "an officer") .. ")|r"
+    elseif e.roleSource == "player" then
+        text = text .. " |cffaaaaaa(" .. (e.isSelf and "your choice" or "their choice") .. ")|r"
+    elseif r then
+        text = text .. " |cffaaaaaa(from spec)|r"
+    end
+    if ns.Alts.CanLink() then text = text .. " |cff8a8a8a· right-click to set|r" end
+    return text
+end
+
 local function LinkPermissionText()
     local order, name = ns.Alts.Threshold()
     if order then
@@ -891,7 +906,7 @@ local function RefreshDetail()
     end
     detail.name:SetText(ClassColored(e.name, e.classFile))
     detail.sub:SetText(("Level %s %s · %s (%s of %d)"):format(e.level or "?", e.className or "",
-        e.rankName, e.rankOrder or "?", ns.Roster.numRanks or 0))
+        e.rankName, e.rankOrder or "?", ns.Roster.numRanks or 0) .. "\n" .. RoleText(e))
     local v = detail.values
     local zone = e.zone ~= "" and e.zone or nil
     if e.online then
@@ -2083,6 +2098,7 @@ function UI.RefreshSettings()
     settingsUI.inspect:SetChecked(ns.Inspect.IsEnabled())
     settingsUI.scaleDD:GenerateMenu()
     settingsUI.mainDD:GenerateMenu()
+    if settingsUI.roleDD then settingsUI.roleDD:GenerateMenu() end
     if ns.Minimap then settingsUI.minimap:SetChecked(ns.Minimap.IsShown()) end
     settingsUI.tooltips:SetChecked(ns.Tooltips.IsEnabled())
     settingsUI.chatMains:SetChecked(ns.ChatMains.IsEnabled())
@@ -2184,8 +2200,30 @@ local function BuildSettingsPage(page)
     mainNote:SetWidth(420)
     mainNote:SetWordWrap(true)
 
+    -- Planned role, per character (Roles.lua).
+    local roleLabel = Label(page, "GameFontHighlight", "My planned role:")
+    roleLabel:SetPoint("TOPLEFT", mainNote, "BOTTOMLEFT", 0, -16)
+    local roleDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    roleDD:SetWidth(160)
+    roleDD:SetPoint("LEFT", roleLabel, "RIGHT", 10, 0)
+    roleDD:SetupMenu(function(_, root)
+        root:CreateRadio("Automatic (from spec)", function() return ns.Roles.MyRole() == nil end,
+            function() ns.Roles.SetMyRole(nil) end)
+        for _, r in ipairs(ns.Stats.ROLES) do
+            root:CreateRadio(r.label, function(key) return ns.Roles.MyRole() == key end,
+                function(key) ns.Roles.SetMyRole(key) end, r.key)
+        end
+    end)
+    Skin("Dropdown", roleDD)
+    settingsUI.roleDD = roleDD
+    local roleNote = Label(page, "GameFontDisableSmall",
+        "For this character, instead of guessing from your spec. An officer's choice for you comes first.")
+    roleNote:SetPoint("TOPLEFT", roleLabel, "BOTTOMLEFT", 0, -10)
+    roleNote:SetWidth(420)
+    roleNote:SetWordWrap(true)
+
     local bugHeader = Label(page, "GameFontNormalLarge", "Problems?")
-    bugHeader:SetPoint("TOPLEFT", mainNote, "BOTTOMLEFT", 0, -28)
+    bugHeader:SetPoint("TOPLEFT", roleNote, "BOTTOMLEFT", 0, -28)
     local bug = Button(page, "Report a bug…", 130, function() UI.ShowBugReport() end)
     bug:SetPoint("TOPLEFT", bugHeader, "BOTTOMLEFT", -2, -12)
     local bugNote = Label(page, "GameFontDisableSmall",
@@ -2684,6 +2722,20 @@ function UI.OpenMemberMenu(owner, e)
             if tell then tell(e.name) end
         end)
         whisper:SetEnabled(e.online and not e.isSelf)
+        -- Officers set anyone's role; it wins over the player's own choice.
+        if ns.Alts.CanLink() then
+            local role = root:CreateButton("Set role")
+            local function Current()
+                local rec = ns.GuildData() and ns.GuildData().roles and ns.GuildData().roles[e.guid]
+                return rec and rec.officer and rec.officer.role or nil
+            end
+            role:CreateRadio("Their choice / automatic", function() return Current() == nil end,
+                function() ns.Roles.SetOfficerRole(e.guid, nil) end)
+            for _, r in ipairs(ns.Stats.ROLES) do
+                role:CreateRadio(r.label, function(key) return Current() == key end,
+                    function(key) ns.Roles.SetOfficerRole(e.guid, key) end, r.key)
+            end
+        end
         root:CreateDivider()
         local waiting = ns.Group.Queued()
         if waiting > 0 then
@@ -2957,6 +3009,10 @@ local function BuildRosterPage(page)
     detail.name:SetPoint("RIGHT", detail.groupInvite, "LEFT", -8, 0)
     detail.sub = Label(d, "GameFontHighlightSmall")
     detail.sub:SetPoint("TOPLEFT", detail.name, "BOTTOMLEFT", 0, -4)
+    detail.sub:SetPoint("RIGHT", d, "RIGHT", -12, 0)
+    detail.sub:SetWordWrap(true)
+    detail.sub:SetMaxLines(3)
+    detail.sub:SetSpacing(3)
 
     detail.values, detail.fields = {}, {}
     for _, f in ipairs(DETAIL_FIELDS) do

@@ -69,7 +69,7 @@ local ns = {
     version = "0.2.0-dev",
     db = { settings = { shareData = true } },
 }
-for _, f in ipairs({ "Roster", "Alts", "Declared", "Promotions", "Comms", "Inspect" }) do
+for _, f in ipairs({ "Roster", "Alts", "Declared", "Roles", "Promotions", "Comms", "Inspect" }) do
     assert(loadfile("../GuildGatekeeper/" .. f .. ".lua"))("GuildGatekeeper", ns)
 end
 local Roster, Alts, Comms = ns.Roster, ns.Alts, ns.Comms
@@ -307,5 +307,46 @@ check("rules sent to a new GG user", anySent(drain(), "^R1;%d+;3,30,0,0|4,14,20,
 P.SetRules({})
 check("GM can clear the rules", not P.HasRules() and P.Message():find("^R1;%d+;%-$") ~= nil)
 isGM = false
+
+-- Chosen roles: O1 (own), O2 (officers); officer > player > automatic.
+local Ro = ns.Roles
+receive("T1;3;Officer;99000", "Grand Master")        -- officers: rank 3 and higher
+MEM.role = nil
+Roster.Reannotate()
+local autoRole = MEM.role
+receive("O1;HEALER;10000", "Manny Member")
+Roster.Reannotate()
+check("own role applies", MEM.role == "HEALER" and MEM.roleSource == "player" and MEM.autoRole == autoRole)
+receive("O1;TANK;9000", "Manny Member")
+check("older own role ignored", g.roles[MEM.guid].own.role == "HEALER")
+receive("O1;WIZARD;11000", "Manny Member")
+check("bad role ignored", g.roles[MEM.guid].own.ts == 10000)
+receive("O2;" .. OFF.guid .. ";TANK;11000", "Manny Member")
+check("non-officer O2 rejected", not (g.roles[OFF.guid] and g.roles[OFF.guid].officer))
+receive("O2;" .. MEM.guid .. ";DAMAGER;11000", "Olive Officer")
+Roster.Reannotate()
+check("officer role wins", MEM.role == "DAMAGER" and MEM.roleSource == "officer" and MEM.roleBy == "Olive Officer")
+receive("O1;TANK;12000", "Manny Member")
+Roster.Reannotate()
+check("player's newer choice still loses to the officer", MEM.role == "DAMAGER")
+receive("O2;" .. MEM.guid .. ";-;13000", "Olive Officer")
+Roster.Reannotate()
+check("officer hands it back", MEM.role == "TANK" and MEM.roleSource == "player")
+receive("O1;-;14000", "Manny Member")
+Roster.Reannotate()
+check("player back to automatic", MEM.role == autoRole and MEM.roleSource == "auto")
+drain()
+Ro.SetMyRole("HEALER")
+check("own role broadcast", anySent(drain(), "^O1;HEALER;%d+$", nil) and ME.role == "HEALER")
+check("own role message", Ro.Message():find("^O1;HEALER;") ~= nil)
+check("officer sets a role", Ro.SetOfficerRole(ALT.guid, "TANK") and ALT.role == "TANK" and ALT.roleSource == "officer" and ALT.roleBy ~= nil)
+check("officer role broadcast", anySent(drain(), "^O2;" .. esc(ALT.guid) .. ";TANK;%d+$", nil))
+local NEW2 = member("Player-1-0010", "Nora Newcomer", 4)
+Roster.members[#Roster.members + 1] = NEW2
+Roster.byGUID[NEW2.guid] = NEW2
+receive("H1;0.2.0-dev", "Nora Newcomer")
+out = drain()
+check("newcomer gets our role and the officer roles", anySent(out, "^O1;HEALER;", "Nora Newcomer")
+    and anySent(out, "^O2;" .. esc(ALT.guid) .. ";TANK;", "Nora Newcomer"))
 
 print(("all %d checks passed"):format(pass))

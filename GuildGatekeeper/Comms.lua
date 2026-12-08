@@ -12,6 +12,8 @@
 --   Q1                                        "send me all alt links" (whisper)
 --   L1;altGUID;mainGUID;ts / U1;altGUID;ts    one alt link / unlink record
 --   M1;mainGUID|-;ts                          the sender's declared main (Declared.lua)
+--   O1;role|-;ts                              the sender's own chosen role (Roles.lua)
+--   O2;guid;role|-;ts                         an officer's chosen role for anyone
 --
 -- Flow: on login each player broadcasts S1 (or H1) to GUILD. Everyone who
 -- hears a GUILD hello for the first time this session whispers back their own
@@ -21,7 +23,8 @@
 --
 -- Trust: anyone can send on this prefix. Reports are display-only ("shared by
 -- addon"); alt-link records are accepted only from the GM or from ranks at or
--- above the GM's threshold; T1, P1 and R1 only from the GM (rank 1).
+-- above the GM's threshold (O2 likewise); T1, P1 and R1 only from the GM (rank 1).
+-- M1 and O1 only ever describe the sending character itself.
 local _, ns = ...
 
 local Comms = {}
@@ -205,6 +208,8 @@ local function SayHello()
     end
     local declared = ns.Declared.Message()
     if declared then Send(declared, "GUILD") end
+    local role = ns.Roles.Message()
+    if role then Send(role, "GUILD") end
 end
 
 -- Re-share after changes, at most once per 10 s.
@@ -325,6 +330,14 @@ local function AnswerHello(sender)
         SendDigest(sender)
         local declared = ns.Declared.Message()
         if declared then Send(declared, "WHISPER", sender) end
+        local role = ns.Roles.Message()
+        if role then Send(role, "WHISPER", sender) end
+        -- Officers hand a newcomer the roles officers have set.
+        if ns.Alts.CanLink() then
+            for _, r in ipairs(ns.Roles.OfficerRecords()) do
+                Send(("O2;%s;%s;%d"):format(r[1], r[2] or "-", r[3]), "WHISPER", sender)
+            end
+        end
     end)
 end
 
@@ -439,6 +452,21 @@ handlers.M1 = function(parts, entry)
     if ns.Declared.Apply(entry.guid, main, ts) then RefreshSoon() end
 end
 
+handlers.O1 = function(parts, entry)
+    local role, ok = ns.Roles.Parse(parts[2])
+    local ts = tonumber(parts[3])
+    if not (ok and ts) then return end
+    if ns.Roles.ApplyOwn(entry.guid, role, ts) then RefreshSoon() end
+end
+
+handlers.O2 = function(parts, entry)
+    if not CanSendLinks(entry) then return end
+    local guid, ts = parts[2], tonumber(parts[4])
+    local role, ok = ns.Roles.Parse(parts[3])
+    if not (ok and IsGUID(guid) and ts) then return end
+    if ns.Roles.ApplyOfficer(guid, role, ts, entry.name) then RefreshSoon() end
+end
+
 handlers.U1 = function(parts, entry)
     if not CanSendLinks(entry) then return end
     local alt, ts = parts[2], tonumber(parts[3])
@@ -517,6 +545,12 @@ ns.Declared.OnChange(function()
     local declared = IsInGuild() and ns.Declared.Message()
     if declared then Send(declared, "GUILD") end
 end)
+ns.Roles.onOwn = function(role, ts)
+    if IsInGuild() then Send(("O1;%s;%d"):format(role or "-", ts), "GUILD") end
+end
+ns.Roles.onOfficer = function(guid, role, ts)
+    if IsInGuild() then Send(("O2;%s;%s;%d"):format(guid, role or "-", ts), "GUILD") end
+end
 ns.Alts.onThreshold = function()
     SendThreshold("GUILD")
 end
