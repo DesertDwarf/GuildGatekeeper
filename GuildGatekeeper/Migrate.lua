@@ -26,20 +26,64 @@ local function Copy(v)
     return out
 end
 
+local HOUR = 3600
+
+-- GG's own records: exact. from/to tell apart two quick changes in one second.
 local function EventKey(e)
     return table.concat({ tostring(e.src), tostring(e.kind), tostring(e.ts), tostring(e.who),
-        tostring(e.target), tostring(e.rank) }, "\1")
+        tostring(e.target), tostring(e.rank), tostring(e.from), tostring(e.to) }, "")
+end
+
+-- Blizzard's guild log is hour-precise and sometimes lacks names, so two
+-- archives of one server event can differ by an hour or a missing name
+-- (the same rule as AuditLog.lua's Matches).
+local function SameName(a, b) return a == b or a == nil or b == nil end
+local function SameServerEvent(a, b)
+    return a.kind == b.kind and a.rank == b.rank and math.abs((a.ts or 0) - (b.ts or 0)) <= HOUR
+        and SameName(a.who, b.who) and SameName(a.target, b.target)
 end
 
 -- Appends entries of `from` missing in `into`; returns how many were added.
 local function MergeLog(into, from, max)
-    local seen, added = {}, 0
-    for _, e in ipairs(into) do seen[EventKey(e)] = true end
-    for _, e in ipairs(from or {}) do
-        if type(e) == "table" and not seen[EventKey(e)] then
-            into[#into + 1] = Copy(e)
+    local seen, byHour, added = {}, {}, 0
+    local function Index(e)
+        if e.src == "server" then
+            local h = math.floor((e.ts or 0) / HOUR)
+            byHour[h] = byHour[h] or {}
+            table.insert(byHour[h], e)
+        else
             seen[EventKey(e)] = true
-            added = added + 1
+        end
+    end
+    local function FindServer(e)
+        local h = math.floor((e.ts or 0) / HOUR)
+        for dh = -1, 1 do
+            for _, x in ipairs(byHour[h + dh] or {}) do
+                if SameServerEvent(x, e) then return x end
+            end
+        end
+    end
+    for _, e in ipairs(into) do
+        if type(e) == "table" then Index(e) end
+    end
+    for _, e in ipairs(type(from) == "table" and from or {}) do
+        if type(e) == "table" then
+            if e.src == "server" then
+                local x = FindServer(e)
+                if x then   -- same event: keep ours, fill in names it lacks
+                    x.who = x.who or e.who
+                    x.target = x.target or e.target
+                else
+                    local c = Copy(e)
+                    into[#into + 1] = c
+                    Index(c)
+                    added = added + 1
+                end
+            elseif not seen[EventKey(e)] then
+                into[#into + 1] = Copy(e)
+                seen[EventKey(e)] = true
+                added = added + 1
+            end
         end
     end
     table.sort(into, function(a, b) return (a.ts or 0) < (b.ts or 0) end)
@@ -47,14 +91,17 @@ local function MergeLog(into, from, max)
     return added
 end
 
+local function T(v) return type(v) == "table" and v or {} end
+
 local function MergeGuild(g, og, counts)
     -- Alt links: whichever record (link or unlink) is newer wins, per alt.
-    g.links, g.unlinked = g.links or {}, g.unlinked or {}
+    g.links, g.unlinked = T(g.links), T(g.unlinked)
     local function Ts(links, unlinked, alt)
         local l = links[alt]
-        return math.max(l and l.ts or 0, unlinked[alt] or 0)
+        local u = unlinked[alt]
+        return math.max(type(l) == "table" and tonumber(l.ts) or 0, tonumber(u) or 0)
     end
-    local oLinks, oUnlinked = og.links or {}, og.unlinked or {}
+    local oLinks, oUnlinked = T(og.links), T(og.unlinked)
     local alts = {}
     for alt in pairs(oLinks) do alts[alt] = true end
     for alt in pairs(oUnlinked) do alts[alt] = true end
@@ -68,12 +115,12 @@ local function MergeGuild(g, og, counts)
 
     -- Members: new ones copied; known ones keep their data, gaining only
     -- missing fields, and the earliest "first seen".
-    g.members = g.members or {}
-    for guid, om in pairs(og.members or {}) do
+    g.members = T(g.members)
+    for guid, om in pairs(T(og.members)) do
         local m = g.members[guid]
         if not m then
             g.members[guid] = Copy(om)
-        elseif type(om) == "table" then
+        elseif type(om) == "table" and type(m) == "table" then
             for k, v in pairs(om) do
                 if m[k] == nil then m[k] = Copy(v) end
             end
@@ -81,9 +128,9 @@ local function MergeGuild(g, og, counts)
         end
     end
 
-    g.eventLog = g.eventLog or {}
+    g.eventLog = T(g.eventLog)
     counts.events = counts.events + MergeLog(g.eventLog, og.eventLog, MAX_EVENTS)
-    g.audit = g.audit or {}
+    g.audit = T(g.audit)
     counts.events = counts.events + MergeLog(g.audit, og.audit, MAX_AUDIT)
 
     for k, v in pairs(og) do
@@ -113,8 +160,8 @@ function Migrate.Import(old, db)
             counts.guilds = counts.guilds + 1
             if db.guilds[key] == nil then
                 db.guilds[key] = Copy(og)
-                for _ in pairs(og.links or {}) do counts.links = counts.links + 1 end
-                counts.events = counts.events + #(og.eventLog or {}) + #(og.audit or {})
+                for _ in pairs(T(og.links)) do counts.links = counts.links + 1 end
+                counts.events = counts.events + #T(og.eventLog) + #T(og.audit)
             else
                 MergeGuild(db.guilds[key], og, counts)
             end
@@ -125,8 +172,15 @@ function Migrate.Import(old, db)
 end
 
 -- At login every addon's saved variables are loaded, whatever the load order.
+-- Guarded: an error here must never stop the rest of GG's login setup, and
+-- a failed import is marked done so it doesn't retry at every login.
 ns.On("PLAYER_LOGIN", function()
-    local counts = Migrate.Import(rawget(_G, "GuildGuardianDB"), ns.db)
+    local ok, counts = pcall(Migrate.Import, rawget(_G, "GuildGuardianDB"), ns.db)
+    if not ok then
+        if type(ns.db) == "table" then ns.db.importedGuardian = GetServerTime() end
+        ns.Print("couldn't bring over the old Guild Guardian data (" .. tostring(counts) .. ").")
+        return
+    end
     if not counts then return end
     ns.Print(("brought over your Guild Guardian data (%d guild%s, %d alt link%s, %d log entr%s). "
         .. "You can now delete the old GuildGuardian addon folder."):format(

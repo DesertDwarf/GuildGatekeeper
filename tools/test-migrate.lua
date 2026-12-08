@@ -63,4 +63,36 @@ check("marked done", db.importedGuardian == 9000)
 check("runs once", M.Import(old, db) == nil)
 check("copies, not shared tables", db.guilds["2"].links ~= old.guilds["2"].links)
 
+-- Server events archived an hour apart or missing a name are one event.
+local db2 = { guilds = { g = {
+    eventLog = { { src = "server", kind = "promote", who = nil, target = "Ann", rank = "Officer", ts = 3600 } },
+    promoRules = { rules = { { order = 3, days = 7 } }, ts = 10 },
+} } }
+local old2 = { guilds = { g = {
+    eventLog = { { src = "server", kind = "promote", who = "Gm", target = "Ann", rank = "Officer", ts = 7200 },
+                 { src = "server", kind = "promote", who = "Gm", target = "Ann", rank = "Officer", ts = 18000 } },
+    audit = { { kind = "promote", target = "Bo", from = 4, to = 3, ts = 50 },
+              { kind = "promote", target = "Bo", from = 3, to = 2, ts = 50 } },
+    promoRules = { rules = { { order = 3, days = 14 } }, ts = 20 },
+} } }
+local c2 = M.Import(old2, db2)
+local g2 = db2.guilds.g
+check("hour drift + missing name: one event, name filled in", #g2.eventLog == 2 and g2.eventLog[1].who == "Gm")
+check("two changes in one second both kept", #g2.audit == 2 and c2.events == 3)
+check("promotion rules: newer wins", g2.promoRules.rules[1].days == 14)
+
+-- Malformed old data never errors.
+local db3 = { guilds = { g = { members = { X = "junk" } } } }
+local ok = pcall(M.Import, { settings = "x", guilds = { g = { links = 5, unlinked = { A = "x" },
+    members = { X = { name = "n" }, Y = 3 }, eventLog = "bad", audit = { 1, 2 } }, h = 7 } }, db3)
+check("malformed old data imports without error", ok and db3.importedGuardian)
+
+-- The login handler is guarded: an error is reported once and marked done.
+local printed
+ns.Print = function(msg) printed = msg end
+ns.db = {}
+_G.GuildGuardianDB = setmetatable({}, { __index = function() error("boom") end })
+handlers.PLAYER_LOGIN()
+check("login import error is caught and marked done", printed and printed:find("couldn't") and ns.db.importedGuardian == 9000)
+
 print(("all %d checks passed"):format(pass))
