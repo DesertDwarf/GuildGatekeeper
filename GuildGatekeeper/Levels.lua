@@ -16,7 +16,11 @@ ns.Levels = Levels
 local MAX_ENTRIES = 80
 
 -- The game's level cap: 60 on Forever, the expansion's cap on retail.
+-- Forever runs on the retail engine, so its GetMaxPlayerLevel may report the
+-- retail cap; vanilla content (interface below 20000) is always 60.
 function Levels.Cap()
+    local iface = select(4, GetBuildInfo())
+    if type(iface) == "number" and iface < 20000 then return 60 end
     local cap = GetMaxPlayerLevel and GetMaxPlayerLevel()
     if type(cap) == "number" and cap > 0 then return cap end
     return MAX_PLAYER_LEVEL or 60

@@ -11,7 +11,14 @@ local function check(label, cond)
     pass = pass + 1
 end
 
+_G.GetBuildInfo = function() return "12.0.5", "1", "Dec 1 2026", 120105 end
 check("cap from GetMaxPlayerLevel", L.Cap() == 60)
+_G.GetMaxPlayerLevel = function() return 90 end
+check("retail: cap from the game", L.Cap() == 90)
+_G.GetBuildInfo = function() return "1.16.0", "1", "Dec 1 2026", 16001 end
+check("Forever: always 60, whatever the engine says", L.Cap() == 60)
+_G.GetBuildInfo = function() return "12.0.5", "1", "Dec 1 2026", 120105 end
+_G.GetMaxPlayerLevel = function() return 60 end
 _G.GetMaxPlayerLevel = nil; _G.MAX_PLAYER_LEVEL = 70
 check("cap falls back to MAX_PLAYER_LEVEL", L.Cap() == 70)
 _G.MAX_PLAYER_LEVEL = nil
