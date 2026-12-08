@@ -1463,6 +1463,7 @@ local AUDIT_COLORS = {
     link = "ffd6a6ff", unlink = "ffd6a6ff", setmain = "ffd6a6ff",
     ["rank-add"] = "ffffd100", ["rank-delete"] = "ffffd100", ["rank-move"] = "ffffd100", ["link-rank"] = "ffffd100",
     ["promo-rules"] = "ffffd100",
+    ["level-cap"] = "ff40ff40",
 }
 local AUDIT_COLUMNS = { when = 140, event = 100, source = 110 }
 

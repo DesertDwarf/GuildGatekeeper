@@ -1,0 +1,46 @@
+-- Guild Gatekeeper: level history (Aurochs's ideas 12, 13 and 19).
+--
+-- Every roster scan passes each member's level here (Roster.SaveCache).
+-- g.members[guid].levels holds the history:
+--   { { ts, level, base = true }, { ts, level }, ... }
+-- The first entry is a baseline (the level when GG first recorded this
+-- member, which is not a level-up); later entries are level-ups seen by
+-- scans. When a scan sees someone reach the game's level cap, the Audit log
+-- gets "Name reached level N". History is this computer's own, like the
+-- audit log: it covers the time you were online with GG.
+local _, ns = ...
+
+local Levels = {}
+ns.Levels = Levels
+
+local MAX_ENTRIES = 80
+
+-- The game's level cap: 60 on Forever, the expansion's cap on retail.
+function Levels.Cap()
+    local cap = GetMaxPlayerLevel and GetMaxPlayerLevel()
+    if type(cap) == "number" and cap > 0 then return cap end
+    return MAX_PLAYER_LEVEL or 60
+end
+
+-- Records `level` for member record `m` (g.members[guid]). Returns true
+-- when this scan saw the member reach the cap.
+function Levels.Record(m, level, now, cap)
+    if type(level) ~= "number" or level <= 0 then return false end
+    local history = m.levels
+    if not history then
+        m.levels = { { ts = now, level = level, base = true } }
+        return false   -- first sighting: we don't know when they got here
+    end
+    local last = history[#history]
+    if level <= last.level then return false end
+    history[#history + 1] = { ts = now, level = level }
+    while #history > MAX_ENTRIES do table.remove(history, 2) end   -- keep the baseline
+    return last.level < cap and level >= cap
+end
+
+-- Called by Roster.SaveCache for each member of a fresh scan.
+function Levels.Scanned(m, e, now)
+    if Levels.Record(m, e.level, now, Levels.Cap()) and ns.Audit then
+        ns.Audit.Add("level-cap", { target = e.name, level = e.level })
+    end
+end

@@ -18,6 +18,7 @@ BugReport.lua
 AuditLog.lua
 Bank.lua
 Roster.lua
+Levels.lua
 Stats.lua
 Alts.lua
 Declared.lua

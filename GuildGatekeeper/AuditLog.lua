@@ -40,7 +40,7 @@ end
 -- GG's own records
 -------------------------------------------------------------------------------
 -- kind: "link", "unlink", "setmain", "rank-add", "rank-delete", "rank-move",
--- "link-rank", "promo-rules". fields: target, main, rank, direction.
+-- "link-rank", "promo-rules", "level-cap". fields: target, main, rank, direction.
 function Audit.Add(kind, fields)
     local log = Store()
     if not log then return end
@@ -184,6 +184,7 @@ Audit.CATEGORIES = {
     { key = "ranks",   label = "Rank changes" },
     { key = "members", label = "Joins & leaves" },
     { key = "alts",    label = "Alt links" },
+    { key = "levels",  label = "Levels" },
 }
 
 local CATEGORY_OF = {
@@ -191,6 +192,7 @@ local CATEGORY_OF = {
     ["rank-move"] = "ranks", ["link-rank"] = "ranks", ["promo-rules"] = "ranks",
     invite = "members", join = "members", remove = "members", quit = "members",
     link = "alts", unlink = "alts", setmain = "alts",
+    ["level-cap"] = "levels",
 }
 
 local LABELS = {
@@ -198,6 +200,7 @@ local LABELS = {
     remove = "Removed", quit = "Left", link = "Alt linked", unlink = "Alt unlinked",
     setmain = "New main", ["rank-add"] = "Rank added", ["rank-delete"] = "Rank deleted",
     ["rank-move"] = "Rank moved", ["link-rank"] = "Linking rank", ["promo-rules"] = "Promotion rules",
+    ["level-cap"] = "Max level",
 }
 
 local function Q(name) return name or "someone" end
@@ -217,6 +220,7 @@ function Audit.Describe(e)
     if k == "rank-delete" then return ("%s deleted the rank %s"):format(Q(e.who), Q(e.rank)) end
     if k == "rank-move" then return ("%s moved the rank %s %s"):format(Q(e.who), Q(e.rank), e.direction or "") end
     if k == "link-rank" then return ("%s let %s and higher ranks link alts"):format(Q(e.who), Q(e.rank)) end
+    if k == "level-cap" then return ("%s reached level %s"):format(Q(e.target), tostring(e.level or "?")) end
     if k == "promo-rules" then
         return ("%s changed the promotion guidelines (%d rank%s)"):format(Q(e.who), e.count or 0, e.count == 1 and "" or "s")
     end

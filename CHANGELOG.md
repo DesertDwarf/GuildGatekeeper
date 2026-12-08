@@ -6,6 +6,7 @@ when uploading that version.
 ## Unreleased
 
 - Guild Guardian carry-over: if the old GuildGuardian addon is still installed and enabled, Guild Gatekeeper brings over its settings, alt links, audit log, and bank copy once at login (never overwriting anything newer), then says you can delete the old folder.
+- Level history: each roster scan records guildmates' level-ups (the history the Levels page and charts will use), and the Audit log gets "Name reached level 60" (or the retail cap) under a new Levels filter when a scan sees someone ding the cap. History starts when GG first sees someone, so nobody gets a fake "reached max level" on day one.
 
 ## 0.4.0-beta.4 (2026-12-04)
 
