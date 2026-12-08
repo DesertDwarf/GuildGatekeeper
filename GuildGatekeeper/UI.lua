@@ -1231,6 +1231,7 @@ function UI.SharedFiltersChanged()
     if chartsUI.box and chartsUI.box:IsVisible() then UI.RefreshCharts() end
     if pages.professions and pages.professions:IsShown() then UI.RefreshProfessions() end
     if pages.management and pages.management:IsShown() then UI.RefreshManagement() end
+    if pages.levels and pages.levels:IsShown() then UI.RefreshLevels() end
 end
 
 local function ClassBarIcon(bar, i)
@@ -4177,6 +4178,192 @@ local function BuildManagementPage(page)
 end
 
 -------------------------------------------------------------------------------
+-- Levels page: Leveling (who is close to the cap, B2·6) and Charts (B2·7),
+-- as two tabs like Management. History comes from Levels.lua (this
+-- computer's own roster scans).
+-------------------------------------------------------------------------------
+local levelsUI = { views = {}, tabs = {} }
+local LEVELS_VIEWS = {
+    { key = "leveling", label = "Leveling" },
+}
+local LEVEL_COLUMNS = {
+    { key = "name", label = "Name", width = 180 },
+    { key = "level", label = "Lvl", width = 40 },
+    { key = "class", label = "Class", width = 110 },
+    { key = "rank", label = "Rank", width = 140 },
+    { key = "up", label = "Last level-up", width = 120 },
+    { key = "gained", label = "Last 7 days", width = 90 },
+    { key = "seen", label = "Last seen", width = 80 },
+}
+
+local function LayoutLevelCells(cells)
+    local x = 6
+    for _, col in ipairs(LEVEL_COLUMNS) do
+        local c = cells[col.key]
+        c:ClearAllPoints()
+        c:SetPoint("LEFT", x, 0)
+        c:SetWidth(col.width - 8)
+        x = x + col.width
+    end
+end
+
+local function InitLevelRow(row, d)
+    if not row.cells then
+        row.cells = {}
+        for _, col in ipairs(LEVEL_COLUMNS) do row.cells[col.key] = Label(row) end
+        LayoutLevelCells(row.cells)
+        RowHighlight(row)
+        row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        row:SetScript("OnClick", function(self, button)
+            if button == "RightButton" then UI.OpenMemberMenu(self, self.data.e) end
+        end)
+    end
+    row.data = d
+    local e, c = d.e, row.cells
+    c.name:SetText(ClassColored(e.name, e.classFile))
+    c.level:SetText(e.level or "")
+    c.class:SetText(e.className or "")
+    c.rank:SetText(e.rankName or "")
+    c.up:SetText(d.lastUp and date("%Y-%m-%d", d.lastUp) or "|cff8a8a8a—|r")
+    if d.gained == nil then
+        c.gained:SetText("|cff8a8a8a—|r")
+    elseif d.gained > 0 then
+        c.gained:SetText("|cff40ff40+" .. d.gained .. "|r")
+    else
+        c.gained:SetText("0")
+    end
+    c.seen:SetText(e.online and "|cff40ff40online|r" or (e.lastOnline or ""))
+    local alpha = e.online and 1 or 0.6
+    for _, fs in pairs(c) do fs:SetAlpha(alpha) end
+end
+
+local function RefreshLeveling()
+    if not levelsUI.box then return end
+    local s = ns.db.settings
+    levelsUI.mains:SetChecked(s.levelsMainsOnly == true)
+    local g = ns.GuildData()
+    local cap = ns.Levels.Cap()
+    local members = ns.Roster.Narrow(ns.Roster.members, UI.SharedFilter())
+    local rows = ns.Levels.Close(members, g and g.members, cap, GetServerTime(), { mainsOnly = s.levelsMainsOnly })
+    levelsUI.box:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants.RetainScrollPosition)
+    levelsUI.count:SetText(("%d within %d levels of %d"):format(#rows, ns.Levels.RANGE, cap))
+    local empty
+    if #ns.Roster.members == 0 then
+        empty = "The guild roster hasn't loaded yet."
+    elseif #rows == 0 then
+        empty = ("Nobody is between level %d and %d right now."):format(cap - ns.Levels.RANGE, cap - 1)
+    end
+    levelsUI.empty:SetText(empty or "")
+    levelsUI.empty:SetShown(empty ~= nil)
+end
+
+local function BuildLevelingView(page)
+    local mains = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+    mains:SetSize(24, 24)
+    mains:SetPoint("LEFT", page, "TOPLEFT", 14, -44)
+    mains.Text:ClearAllPoints()
+    mains.Text:SetPoint("LEFT", mains, "RIGHT", 4, 0)
+    mains.Text:SetText("Mains only")
+    mains:SetScript("OnClick", function(self)
+        ns.db.settings.levelsMainsOnly = self:GetChecked() or nil
+        RefreshLeveling()
+    end)
+    mains:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Mains only", 1, 1, 1)
+        GameTooltip:AddLine("Leaves out characters linked or declared as alts.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    mains:HookScript("OnLeave", GameTooltip_Hide)
+    Skin("Checkbox", mains)
+    levelsUI.mains = mains
+
+    levelsUI.count = Label(page, "GameFontNormalSmall")
+    levelsUI.count:SetJustifyH("RIGHT")
+    levelsUI.count:SetPoint("RIGHT", page, "TOPRIGHT", -16, -44)
+
+    MakeClassBar(page, true)
+    local inset = MakeListInset(page, LIST_TOP)
+    inset:SetPoint("BOTTOMRIGHT", -10, 30)
+    local header = CreateFrame("Frame", nil, inset)
+    header:SetPoint("TOPLEFT", 4, -2)
+    header:SetPoint("TOPRIGHT", -22, -2)
+    header:SetHeight(18)
+    local cells = {}
+    for _, col in ipairs(LEVEL_COLUMNS) do cells[col.key] = Label(header, "GameFontNormalSmall", col.label) end
+    LayoutLevelCells(cells)
+    levelsUI.box = MakeScrollList(inset, InitLevelRow)
+    levelsUI.empty = Label(inset, "GameFontDisable")
+    levelsUI.empty:SetPoint("CENTER")
+    levelsUI.empty:Hide()
+    local hint = Label(page, "GameFontDisableSmall",
+        "Level-ups are what this computer saw in roster scans since Guild Gatekeeper started recording them.")
+    hint:SetPoint("TOPLEFT", inset, "BOTTOMLEFT", 6, -6)
+    hint:SetPoint("RIGHT", inset, "RIGHT", -6, 0)
+end
+
+local LEVELS_BUILDERS = { leveling = BuildLevelingView }
+local LEVELS_REFRESH = { leveling = RefreshLeveling }
+
+local function LevelsView()
+    local v = ns.cdb.levelsView
+    return LEVELS_BUILDERS[v] and v or "leveling"
+end
+
+function UI.RefreshLevels()
+    if not levelsUI.page then return end
+    local view = LevelsView()
+    for _, t in ipairs(levelsUI.tabs) do
+        local on = t.key == view
+        t.bar:SetShown(on)
+        if on then t.label:SetTextColor(1, 0.82, 0) else t.label:SetTextColor(0.62, 0.62, 0.62) end
+    end
+    for key, f in pairs(levelsUI.views) do f:SetShown(key == view) end
+    LEVELS_REFRESH[view]()
+end
+
+local function BuildLevelsPage(page)
+    levelsUI.page = page
+    local prev
+    for _, v in ipairs(LEVELS_VIEWS) do
+        local t = CreateFrame("Button", nil, page)
+        t:SetHeight(24)
+        t.key = v.key
+        t.label = t:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        t.label:SetPoint("CENTER", 0, 1)
+        t.label:SetText(v.label)
+        t:SetWidth(t.label:GetStringWidth() + 28)
+        if prev then t:SetPoint("LEFT", prev, "RIGHT", 4, 0) else t:SetPoint("LEFT", page, "TOPLEFT", 10, -44) end
+        t.bar = t:CreateTexture(nil, "ARTWORK")
+        t.bar:SetPoint("BOTTOMLEFT", 6, 0)
+        t.bar:SetPoint("BOTTOMRIGHT", -6, 0)
+        t.bar:SetHeight(2)
+        t.bar:SetColorTexture(1, 0.82, 0, 1)
+        local hl = t:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.05)
+        t:SetScript("OnClick", function(self)
+            ns.cdb.levelsView = self.key
+            UI.RefreshLevels()
+        end)
+        levelsUI.tabs[#levelsUI.tabs + 1] = t
+        prev = t
+
+        local f = CreateFrame("Frame", nil, page)
+        f:SetPoint("TOPLEFT", 0, -MGMT_TAB_HEIGHT)
+        f:SetPoint("BOTTOMRIGHT")
+        f:Hide()
+        levelsUI.views[v.key] = f
+        LEVELS_BUILDERS[v.key](f)
+    end
+    local line = page:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(1, 1, 1, 0.08)
+    line:SetHeight(1)
+    line:SetPoint("TOPLEFT", page, "TOPLEFT", 10, -57)
+    line:SetPoint("TOPRIGHT", page, "TOPRIGHT", -10, -57)
+end
+
+-------------------------------------------------------------------------------
 -- Getting started page: a short checklist with live status. Opens by itself
 -- the first time the window is shown.
 -------------------------------------------------------------------------------
@@ -4324,6 +4511,7 @@ local SECTIONS = {
     { key = "noguild", label = "Guild", noGuild = true },
     { key = "roster", label = "Roster" },
     { key = "charts", label = "Charts" },
+    { key = "levels", label = "Levels" },
     { key = "professions", label = "Professions" },
     { key = "management", label = "Management", officerAlways = true },
     { key = "ranks",  label = "Ranks" },
@@ -4500,6 +4688,7 @@ local function SelectSection(key)
     elseif key == "bank" then UI.RefreshBank()
     elseif key == "charts" then UI.RefreshCharts()
     elseif key == "professions" then UI.RefreshProfessions()
+    elseif key == "levels" then UI.RefreshLevels()
     elseif key == "management" then UI.RefreshManagement()
     elseif key == "guide" then UI.RefreshGuide()
     else RefreshList(); RefreshDetail() end
@@ -4725,6 +4914,7 @@ local function Build()
     BuildNoGuildPage(pages.noguild)
     BuildChartsPage(pages.charts)
     BuildProfessionsPage(pages.professions)
+    BuildLevelsPage(pages.levels)
     BuildManagementPage(pages.management)
     BuildGuidePage(pages.guide)
     BuildAuditPage(pages.audit)
@@ -4740,6 +4930,7 @@ local function Build()
         RefreshRanks()
         if pages.charts:IsShown() then UI.RefreshCharts() end
         if pages.professions:IsShown() then UI.RefreshProfessions() end
+        if pages.levels:IsShown() then UI.RefreshLevels() end
         if pages.management:IsShown() then UI.RefreshManagement() end
         if pages.guide:IsShown() then UI.RefreshGuide() end
         UI.ApplyGuildState()
@@ -4818,6 +5009,7 @@ ns.Roster.OnChange(function()
         RefreshDetail()
         if pages.charts and pages.charts:IsShown() then UI.RefreshCharts() end
         if pages.professions and pages.professions:IsShown() then UI.RefreshProfessions() end
+        if pages.levels and pages.levels:IsShown() then UI.RefreshLevels() end
         if pages.ranks and pages.ranks:IsShown() then RefreshRanks() end
         if pages.management and pages.management:IsShown() then UI.RefreshManagement() end
         if pages.guide and pages.guide:IsShown() then UI.RefreshGuide() end

@@ -48,3 +48,60 @@ function Levels.Scanned(m, e, now)
         ns.Audit.Add("level-cap", { target = e.name, level = e.level })
     end
 end
+
+-------------------------------------------------------------------------------
+-- Leveling tracker (Levels page, B2·6): who is close to the cap.
+-------------------------------------------------------------------------------
+Levels.RANGE = 10       -- "close" = within this many levels below the cap
+Levels.WEEK = 7 * 86400
+
+-- When the newest level-up seen happened (nil: none seen yet).
+function Levels.LastLevelUp(history)
+    if type(history) ~= "table" then return nil end
+    for i = #history, 1, -1 do
+        if not history[i].base then return history[i].ts end
+    end
+    return nil
+end
+
+-- The member's level at time `ts` from the history, or nil before it starts.
+function Levels.LevelAt(history, ts)
+    if type(history) ~= "table" then return nil end
+    local level
+    for _, h in ipairs(history) do
+        if h.ts <= ts then level = h.level else break end
+    end
+    return level
+end
+
+-- Levels gained in the last 7 days (counted from when tracking started, if
+-- later). nil when there's no history yet.
+function Levels.Gained(history, level, now)
+    if type(history) ~= "table" or not history[1] or type(level) ~= "number" then return nil end
+    local before = Levels.LevelAt(history, now - Levels.WEEK) or history[1].level
+    return math.max(0, level - before)
+end
+
+-- Members within RANGE levels below the cap, highest first:
+-- { { e, lastUp, gained }, ... }. store = g.members (history by GUID).
+-- opts.mainsOnly leaves out characters linked or declared as alts.
+function Levels.Close(members, store, cap, now, opts)
+    opts = opts or {}
+    store = store or {}
+    local out = {}
+    for _, e in ipairs(members or {}) do
+        local lv = e.level
+        if type(lv) == "number" and lv < cap and lv >= cap - Levels.RANGE
+            and not (opts.mainsOnly and (e.mainGUID or e.declaredMain)) then
+            local m = store[e.guid]
+            local history = m and m.levels
+            out[#out + 1] = { e = e, lastUp = Levels.LastLevelUp(history), gained = Levels.Gained(history, lv, now) }
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.e.level ~= b.e.level then return a.e.level > b.e.level end
+        if (a.gained or 0) ~= (b.gained or 0) then return (a.gained or 0) > (b.gained or 0) end
+        return (a.e.name or "") < (b.e.name or "")
+    end)
+    return out
+end

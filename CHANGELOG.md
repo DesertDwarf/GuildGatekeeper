@@ -14,6 +14,7 @@ when uploading that version.
 - New version notice: when guildmates run a newer Guild Gatekeeper than you, you get one line in chat per session, and Settings shows "Update available". It needs an officer or two guildmates on the same newer version, so one person can't fake it. You can turn it off in Settings. Addons can't check the internet, so it only knows once someone in the guild has updated.
 - "What's new": the first time you run a new version, a window lists the changes since the version you had before. Reopen it any time with `/gg new` or Settings > What's new…. A brand-new install doesn't show it.
 - Member details can pop out: Settings > Window > "Member details: Beside the window" puts the details panel in its own frame on the window's right edge, so the roster list gets the full width. It moves, resizes, and scales with the window. Hide details (or its close button) still hides it. Not during combat.
+- Levels page, Leveling tab: everyone within 10 levels of the cap (50–59 on Forever), highest first, with their last level-up and levels gained in the last 7 days. It uses the class bar, "Active in the last 14 days", and "Mains only". Level-ups count from when Guild Gatekeeper started recording them on your computer.
 
 ## 0.4.0-beta.4 (2026-12-04)
 

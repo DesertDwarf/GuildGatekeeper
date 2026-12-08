@@ -27,6 +27,7 @@ end
 local SECTIONS = {
     { key = "roster",   label = "Roster" },
     { key = "charts",   label = "Charts" },
+    { key = "levels",   label = "Levels" },
     { key = "professions", label = "Professions" },
     { key = "management", label = "Management" },
     { key = "ranks",    label = "Ranks" },

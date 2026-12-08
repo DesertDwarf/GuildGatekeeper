@@ -51,4 +51,27 @@ L.Scanned(p, { name = "Pat", level = 60 }, 2)
 check("Scanned adds one audit entry", #added == 1 and added[1].kind == "level-cap"
     and added[1].f.target == "Pat" and added[1].f.level == 60)
 
+-- Leveling tracker.
+local DAY = 86400
+local now = 100 * DAY
+local hist = { { ts = 80 * DAY, level = 40, base = true }, { ts = 90 * DAY, level = 48 }, { ts = 95 * DAY, level = 52 },
+    { ts = 99 * DAY, level = 55 } }
+check("last level-up", L.LastLevelUp(hist) == 99 * DAY)
+check("no level-up yet", L.LastLevelUp({ { ts = 1, level = 5, base = true } }) == nil and L.LastLevelUp(nil) == nil)
+check("level at a time", L.LevelAt(hist, 93 * DAY) == 48 and L.LevelAt(hist, 79 * DAY) == nil)
+check("gained in 7 days", L.Gained(hist, 55, now) == 7)
+check("gained since tracking started", L.Gained({ { ts = 98 * DAY, level = 50, base = true } }, 53, now) == 3)
+check("gained unknown without history", L.Gained(nil, 55, now) == nil)
+local store = { A = { levels = hist }, B = { levels = { { ts = 1, level = 57, base = true } } } }
+local members = {
+    { guid = "A", name = "Ann", level = 55 }, { guid = "B", name = "Bob", level = 57 },
+    { guid = "C", name = "Cy", level = 60 }, { guid = "D", name = "Di", level = 49 },
+    { guid = "E", name = "Ed", level = 50, mainGUID = "A" }, { guid = "F", name = "Fay", level = 57 },
+}
+local close = L.Close(members, store, 60, now)
+check("close: 50-59 only, highest first", #close == 4 and close[1].e.level == 57 and close[4].e.name == "Ed")
+check("close: ties by levels gained, then name", close[1].e.name == "Bob" and close[2].e.name == "Fay")
+check("close: row data", close[3].e.name == "Ann" and close[3].gained == 7 and close[3].lastUp == 99 * DAY)
+check("close: mains only", #L.Close(members, store, 60, now, { mainsOnly = true }) == 3)
+
 print(("test-levels: %d checks passed"):format(pass))
