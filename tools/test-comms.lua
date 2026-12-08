@@ -358,11 +358,17 @@ receive("OQ", "Nora Newcomer", "WHISPER")
 check("OQ answered once a minute", #drain() == 0)
 -- Behind: ask the officer who offered a digest; up to date: don't.
 OFF.online = true
-receive("OD;5;99999", "Olive Officer", "WHISPER")
-check("behind: asks with OQ", anySent(drain(), "^OQ$", "Olive Officer"))
+-- Negative cases first, so the 30 s request limit can't make them pass.
 receive("OD;1;100", "Olive Officer", "WHISPER")
 check("up to date: no OQ", not anySent(drain(), "^OQ$", nil))
 receive("OD;5;99999", "Manny Member", "WHISPER")
 check("digest from a non-officer ignored", not anySent(drain(), "^OQ$", nil))
+receive("OD;5;99999", "Olive Officer", "WHISPER")
+check("behind: asks with OQ", anySent(drain(), "^OQ$", "Olive Officer"))
+receive("OD;5;99999", "Olive Officer", "WHISPER")
+check("asks at most every 30 s", not anySent(drain(), "^OQ$", nil))
+now = now + 31
+receive("OD;5;99999", "Olive Officer", "WHISPER")
+check("asks again after 30 s", anySent(drain(), "^OQ$", "Olive Officer"))
 
 print(("all %d checks passed"):format(pass))
