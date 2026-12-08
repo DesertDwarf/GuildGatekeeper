@@ -2115,6 +2115,7 @@ function UI.RefreshSettings()
     if ns.Minimap then settingsUI.minimap:SetChecked(ns.Minimap.IsShown()) end
     settingsUI.tooltips:SetChecked(ns.Tooltips.IsEnabled())
     settingsUI.chatMains:SetChecked(ns.ChatMains.IsEnabled())
+    settingsUI.guide:SetChecked(not ns.db.settings.hideGuide)
     local hasEUI = (EllesmereUI and EllesmereUI.RegisterSkin) and true or false
     settingsUI.eui:SetChecked(hasEUI and ns.db.settings.useEllesmere ~= false)
     settingsUI.eui:SetEnabled(hasEUI)
@@ -2338,8 +2339,19 @@ local function BuildSettingsPage(page)
     Skin("Checkbox", chat)
     settingsUI.chatMains = chat
 
+    local guide = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+    guide:SetSize(24, 24)
+    guide:SetPoint("TOPLEFT", chat, "BOTTOMLEFT", 0, -8)
+    guide.Text:ClearAllPoints()
+    guide.Text:SetPoint("LEFT", guide, "RIGHT", 4, 0)
+    guide.Text:SetFontObject("GameFontHighlight")
+    guide.Text:SetText("Show the Getting started page")
+    guide:SetScript("OnClick", function(self) UI.SetGuideHidden(not self:GetChecked()) end)
+    Skin("Checkbox", guide)
+    settingsUI.guide = guide
+
     local windowHeader = Label(page, "GameFontNormalLarge", "Window")
-    windowHeader:SetPoint("TOPLEFT", chat, "BOTTOMLEFT", 4, -28)
+    windowHeader:SetPoint("TOPLEFT", guide, "BOTTOMLEFT", 4, -28)
     local scaleLabel = Label(page, "GameFontHighlight", "Window size:")
     scaleLabel:SetPoint("TOPLEFT", windowHeader, "BOTTOMLEFT", 0, -16)
     local scaleDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
@@ -4083,6 +4095,30 @@ function UI.RefreshGuide()
             end
         end
     end
+    -- All done: offer to hide the page (never hidden on its own).
+    local allDone = true
+    for _, s in ipairs(steps) do allDone = allDone and s.done end
+    guideUI.hide:SetShown(allDone)
+    guideUI.hideNote:SetShown(allDone)
+end
+
+-- Hides or shows the Getting started page in the sidebar and the minimap
+-- menu (account-wide). Settings brings it back.
+function UI.SetGuideHidden(hidden)
+    ns.db.settings.hideGuide = hidden or nil
+    if hidden and ns.cdb.section == "guide" then ns.cdb.section = "roster" end
+    UI.ApplyGuildState()
+    UI.RefreshSettings()
+end
+
+local function ConfirmHideGuide()
+    StaticPopupDialogs.GUILDGATEKEEPER_HIDE_GUIDE = StaticPopupDialogs.GUILDGATEKEEPER_HIDE_GUIDE or {
+        text = "Hide Getting started?\n\nYou can bring it back in Settings.",
+        button1 = YES, button2 = NO,
+        OnAccept = function() UI.SetGuideHidden(true) end,
+        timeout = 0, whileDead = true, hideOnEscape = true,
+    }
+    StaticPopup_Show("GUILDGATEKEEPER_HIDE_GUIDE")
 end
 
 local function BuildGuidePage(page)
@@ -4090,7 +4126,7 @@ local function BuildGuidePage(page)
     local title = Label(page, "GameFontNormalLarge", "Getting started")
     title:SetPoint("TOPLEFT", 20, -44)
     local sub = Label(page, "GameFontDisableSmall",
-        "What fills in, and when. This page stays here in the sidebar.")
+        "What fills in, and when. Once everything is done, you can hide this page.")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
 
     local prev
@@ -4118,6 +4154,12 @@ local function BuildGuidePage(page)
         guideUI.steps[i] = w
         prev = w
     end
+    guideUI.hide = Button(page, "Hide this page…", 130, ConfirmHideGuide)
+    guideUI.hide:SetPoint("TOPRIGHT", page, "TOPRIGHT", -20, -36)
+    guideUI.hideNote = Label(page, "GameFontDisableSmall", "All done. You can bring it back in Settings.")
+    guideUI.hideNote:SetPoint("RIGHT", guideUI.hide, "LEFT", -10, 0)
+    guideUI.hide:Hide()
+    guideUI.hideNote:Hide()
 end
 
 -------------------------------------------------------------------------------
@@ -4142,6 +4184,7 @@ local SECTIONS = {
 
 local function SectionVisible(sec)
     if sec.always then return true end
+    if sec.key == "guide" and ns.db.settings.hideGuide then return false end
     local inGuild = IsInGuild() and true or false
     if sec.officer and inGuild and ns.Alts.PageHidden(sec.key) then return false end
     if sec.officerAlways and inGuild and not ns.Alts.IsOfficer() then return false end

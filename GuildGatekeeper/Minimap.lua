@@ -40,7 +40,9 @@ local function OpenMenu(owner)
     MenuUtil.CreateContextMenu(owner, function(_, root)
         root:CreateTitle("Guild Gatekeeper")
         for _, s in ipairs(SECTIONS) do
-            root:CreateButton(s.label, function() ns.UI.Show(s.key) end)
+            if not (s.key == "guide" and ns.db.settings.hideGuide) then   -- hidden from Settings
+                root:CreateButton(s.label, function() ns.UI.Show(s.key) end)
+            end
         end
         root:CreateDivider()
         root:CreateButton("Hide minimap button", function() Minimap_.SetShown(false) end)
