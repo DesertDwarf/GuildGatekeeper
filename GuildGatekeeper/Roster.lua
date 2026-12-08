@@ -283,7 +283,37 @@ local function MakeComparator(key, ascending)
     end
 end
 
--- filters: { text = "", onlineOnly = bool, mainsOnly = bool,
+-------------------------------------------------------------------------------
+-- Shared filters: the class bar and "active in the last 14 days", one state
+-- for every member page (Roster, Charts, Professions, Management).
+-- shared = { classes = set of classFile or nil, activeOnly = bool }
+-------------------------------------------------------------------------------
+Roster.ACTIVE_DAYS = 14
+
+-- Online now, or last online less than 14 days ago.
+function Roster.IsActive(e)
+    if e.online then return true end
+    return type(e.hoursOffline) == "number" and e.hoursOffline < Roster.ACTIVE_DAYS * 24
+end
+
+function Roster.PassesShared(e, shared)
+    if not shared then return true end
+    if shared.classes and not shared.classes[e.classFile or ""] then return false end
+    if shared.activeOnly and not Roster.IsActive(e) then return false end
+    return true
+end
+
+-- The members that pass; the same list when nothing is picked.
+function Roster.Narrow(members, shared)
+    if not shared or not (shared.classes or shared.activeOnly) then return members end
+    local out = {}
+    for _, e in ipairs(members) do
+        if Roster.PassesShared(e, shared) then out[#out + 1] = e end
+    end
+    return out
+end
+
+-- filters: { text = "", onlineOnly = bool, mainsOnly = bool, activeOnly = bool,
 --            sortKey = key of Roster.SORT_VALUES or nil (default order), sortAscending = bool }
 -- Alts are listed right after their main (entry.indent = true). An alt whose
 -- main is filtered out (or has left the guild) appears on its own, unindented.
@@ -294,6 +324,7 @@ function Roster.Filter(filters)
         return (not filters.onlineOnly or e.online)
             and (not filters.ranks or filters.ranks[e.rankOrder or -1])
             and (not filters.classes or filters.classes[e.classFile or ""])
+            and (not filters.activeOnly or Roster.IsActive(e))
             and (not filters.ggOnly or e.ggVersion ~= nil)
             and (not filters.roles or filters.roles[e.role or ""])
             and (not filters.minLevel or (type(e.level) == "number" and e.level >= filters.minLevel))

@@ -436,6 +436,8 @@ local function RefreshList()
     filters.onlineOnly = ns.db.settings.onlineOnly
     filters.mainsOnly = ns.db.settings.mainsOnly
     filters.ranks, filters.classes, filters.ggOnly, filters.minLevel, filters.roles = UI.ActiveFilterSets()
+    filters.activeOnly = UI.SharedFilter().activeOnly
+    if UI.UpdateClassBars then UI.UpdateClassBars() end
     local sort = ns.db.settings.sort
     filters.sortKey = sort and sort.key or nil
     filters.sortAscending = sort and sort.ascending or false
@@ -525,6 +527,13 @@ local function FilterStore()
     return ns.cdb.filters
 end
 
+-- The class bar and "active in the last 14 days": shared by every member
+-- page. The roster's Filter > Class menu edits the same set.
+function UI.SharedFilter()
+    local f = FilterStore()
+    return { classes = next(f.classes) and f.classes or nil, activeOnly = f.active14 == true }
+end
+
 function UI.ActiveFilterSets()
     local f = FilterStore()
     return next(f.ranks) and f.ranks or nil, next(f.classes) and f.classes or nil, f.ggOnly == true,
@@ -536,6 +545,7 @@ local function FilterCount()
     local f, n = FilterStore(), 0
     for _ in pairs(f.ranks) do n = n + 1 end
     for _ in pairs(f.classes) do n = n + 1 end
+    if f.active14 then n = n + 1 end
     if f.ggOnly then n = n + 1 end
     if f.maxLevel then n = n + 1 end
     for _ in pairs(f.roles) do n = n + 1 end
@@ -554,8 +564,7 @@ local function OpenFilterMenu(owner)
     local function Toggle(set, key)
         return function()
             set[key] = not set[key] or nil
-            UpdateFilterButton()
-            RefreshList()
+            UI.SharedFiltersChanged()
             return keepOpen
         end
     end
@@ -613,11 +622,11 @@ local function OpenFilterMenu(owner)
         root:CreateButton("Clear filters", function()
             wipe(f.ranks)
             wipe(f.classes)
+            f.active14 = nil
             f.ggOnly = nil
             f.maxLevel = nil
             wipe(f.roles)
-            UpdateFilterButton()
-            RefreshList()
+            UI.SharedFiltersChanged()
         end)
     end)
 end
@@ -1174,6 +1183,157 @@ local function SetClassIcon(tex, classFile)
     end
 end
 
+-------------------------------------------------------------------------------
+-- Class bar: a row of class icons under the page controls on every member
+-- page, plus "Active in the last 14 days". One shared state (FilterStore):
+-- pick Mage on the Roster and Professions shows mages too. Nothing picked =
+-- every class. Classes shown are the ones in the guild (plus any picked).
+-------------------------------------------------------------------------------
+local CLASS_BAR_ROW = 26              -- the bar's row; lists start this much lower
+local LIST_TOP = -62 - CLASS_BAR_ROW  -- list top on pages with a class bar
+local CLASS_ICON = 20
+local classBars = {}
+
+function UI.SharedFiltersChanged()
+    UpdateFilterButton()
+    RefreshList()   -- also updates every class bar
+    if chartsUI.box and chartsUI.box:IsVisible() then UI.RefreshCharts() end
+    if UI.RefreshProfessions then UI.RefreshProfessions() end
+    if UI.RefreshManagement then UI.RefreshManagement() end
+end
+
+local function ClassBarIcon(bar, i)
+    local b = bar.icons[i]
+    if b then return b end
+    b = CreateFrame("Button", nil, bar)
+    b:SetSize(CLASS_ICON, CLASS_ICON)
+    b.tex = b:CreateTexture(nil, "ARTWORK")
+    b.tex:SetAllPoints()
+    b.ring = b:CreateTexture(nil, "OVERLAY")
+    b.ring:SetPoint("TOPLEFT", -2, 2)
+    b.ring:SetPoint("BOTTOMRIGHT", 2, -2)
+    b.ring:SetColorTexture(1, 0.82, 0, 0.9)
+    b.ring:SetDrawLayer("BACKGROUND")
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.2)
+    b:SetScript("OnClick", function(self)
+        local f = FilterStore()
+        f.classes[self.classFile] = not f.classes[self.classFile] or nil
+        UI.SharedFiltersChanged()
+    end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(ClassColored(self.className, self.classFile), 1, 1, 1)
+        GameTooltip:AddLine(("%d in the guild"):format(self.count), 1, 1, 1)
+        GameTooltip:AddLine(FilterStore().classes[self.classFile] and "Click to stop showing this class."
+            or "Click to show this class. Pick several to see them together; \"All\" clears.", nil, nil, nil, true)
+        GameTooltip:AddLine("Shared by the Roster, Charts, Professions, and Management pages.", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    bar.icons[i] = b
+    return b
+end
+
+local function UpdateClassBar(bar, classes)
+    local f = FilterStore()
+    local any = next(f.classes) ~= nil
+    bar.all:SetEnabled(any)
+    local prev = bar.all
+    for i, c in ipairs(classes) do
+        local b = ClassBarIcon(bar, i)
+        b.classFile, b.className, b.count = c.file, c.name, c.count
+        SetClassIcon(b.tex, c.file)
+        local on = f.classes[c.file] == true
+        b.ring:SetShown(on)
+        b.tex:SetDesaturated(any and not on)
+        b:SetAlpha((any and not on) and 0.45 or 1)
+        b:ClearAllPoints()
+        b:SetPoint("LEFT", prev, "RIGHT", i == 1 and 8 or 4, 0)
+        b:Show()
+        prev = b
+    end
+    for i = #classes + 1, #bar.icons do bar.icons[i]:Hide() end
+    if bar.active then
+        bar.active:ClearAllPoints()
+        bar.active:SetPoint("LEFT", prev, "RIGHT", 14, 0)
+        bar.active:SetChecked(f.active14 == true)
+    end
+end
+
+function UI.UpdateClassBars()
+    if #classBars == 0 then return end
+    local f = FilterStore()
+    local byFile, list = {}, {}
+    local function Add(file, name)
+        local c = byFile[file]
+        if not c then
+            c = { file = file, name = name or file, count = 0 }
+            byFile[file] = c
+            list[#list + 1] = c
+        end
+        return c
+    end
+    for _, e in ipairs(ns.Roster.members) do
+        if e.classFile then
+            local c = Add(e.classFile, e.className)
+            c.count = c.count + 1
+        end
+    end
+    for file in pairs(f.classes) do Add(file) end   -- a pick for a class that left stays clearable
+    table.sort(list, function(a, b) return a.name < b.name end)
+    for _, bar in ipairs(classBars) do UpdateClassBar(bar, list) end
+end
+
+-- `withActive` adds the "Active in the last 14 days" toggle (not on the
+-- Inactive tab, which asks the opposite question).
+local function MakeClassBar(page, withActive)
+    local bar = CreateFrame("Frame", nil, page)
+    bar:SetHeight(CLASS_ICON + 4)
+    bar:SetPoint("TOPLEFT", page, "TOPLEFT", 14, -62)
+    bar:SetPoint("RIGHT", page, "RIGHT", -12, 0)
+    bar.icons = {}
+    bar.all = Button(bar, ALL or "All", 50, function()
+        wipe(FilterStore().classes)
+        UI.SharedFiltersChanged()
+    end)
+    bar.all:SetHeight(20)
+    bar.all:SetPoint("LEFT", 0, 0)
+    bar.all:SetMotionScriptsWhileDisabled(true)
+    bar.all:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("All classes", 1, 1, 1)
+        GameTooltip:AddLine("Click a class icon to show only that class; pick several to see them together. "
+            .. "\"All\" clears the picks.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    bar.all:SetScript("OnLeave", GameTooltip_Hide)
+    if withActive then
+        local cb = CreateFrame("CheckButton", nil, bar, "UICheckButtonTemplate")
+        cb:SetSize(24, 24)
+        cb.Text:ClearAllPoints()
+        cb.Text:SetPoint("LEFT", cb, "RIGHT", 4, 0)
+        cb.Text:SetText(("Active in the last %d days"):format(ns.Roster.ACTIVE_DAYS))
+        cb:SetScript("OnClick", function(self)
+            FilterStore().active14 = self:GetChecked() or nil
+            UI.SharedFiltersChanged()
+        end)
+        cb:HookScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:SetText(self.Text:GetText(), 1, 1, 1)
+            GameTooltip:AddLine(("Shows only members online now or within the last %d days. Shared by the "
+                .. "Roster, Charts, Professions, and Promotions."):format(ns.Roster.ACTIVE_DAYS), nil, nil, nil, true)
+            GameTooltip:Show()
+        end)
+        cb:HookScript("OnLeave", GameTooltip_Hide)
+        Skin("Checkbox", cb)
+        bar.active = cb
+    end
+    classBars[#classBars + 1] = bar
+    return bar
+end
+
 -- Blizzard's group-finder role icons (both clients ship the texture).
 local ROLE_ATLAS = { TANK = "roleicon-tiny-tank", HEALER = "roleicon-tiny-healer", DAMAGER = "roleicon-tiny-dps" }
 local function SetRoleIcon(tex, role)
@@ -1214,13 +1374,13 @@ function UI.ShowOnRoster(row)
     local byRole = row.header or chartsUI.mode == "role"
     if byRole and not row.role then return end
     wipe(f.ranks)
-    wipe(f.classes)
     wipe(f.roles)
     f.ggOnly = nil
     f.maxLevel = s.chartMaxLevel or nil
     if byRole then
-        f.roles[row.role] = true
+        f.roles[row.role] = true   -- the class bar's picks stay: the chart was counted with them
     elseif row.classFile then
+        wipe(f.classes)
         f.classes[row.classFile] = true
     end
     s.onlineOnly = s.chartOnlineOnly or false
@@ -1336,7 +1496,8 @@ function UI.RefreshCharts()
     local top = ns.Stats.TopLevel(ns.Roster.members)
     chartsUI.maxCB.Text:SetText(top and ("Max level (%d)"):format(top) or "Max level")
 
-    local list, total, known = ns.Stats.Counts(ns.Roster.members, mode, ChartOptions())
+    local members = ns.Roster.Narrow(ns.Roster.members, UI.SharedFilter())
+    local list, total, known = ns.Stats.Counts(members, mode, ChartOptions())
     if mode == "spec" then
         list = ns.Stats.GroupByRole(list)
         if list[1] then list[1].first = true end   -- no gap above the first role
@@ -1423,9 +1584,10 @@ local function BuildChartsPage(page)
     chartsUI.total:SetJustifyH("RIGHT")
     chartsUI.total:SetPoint("RIGHT", page, "TOPRIGHT", -16, -44)
 
+    MakeClassBar(page, true)
     local inset = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
     Skin("Inset", inset)
-    inset:SetPoint("TOPLEFT", 10, -62)
+    inset:SetPoint("TOPLEFT", 10, LIST_TOP)
     inset:SetPoint("BOTTOMRIGHT", -10, 10)
 
     local box = CreateFrame("Frame", nil, inset, "WowScrollBoxList")
@@ -1622,10 +1784,10 @@ end
 local bankUI = { view = "contents", categoryKey = "all", text = "", tab = nil }
 local BANK_COLUMNS = { when = 140, event = 100, tab = 130, count = 60 }
 
-local function MakeListInset(page)
+local function MakeListInset(page, top)
     local inset = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
     Skin("Inset", inset)
-    inset:SetPoint("TOPLEFT", 10, -62)
+    inset:SetPoint("TOPLEFT", 10, top or -62)
     inset:SetPoint("BOTTOMRIGHT", -10, 10)
     local underline = inset:CreateTexture(nil, "ARTWORK")
     underline:SetColorTexture(1, 1, 1, 0.08)
@@ -2657,7 +2819,8 @@ local function BuildRosterPage(page)
     -- List
     local listInset = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
     Skin("Inset", listInset)
-    listInset:SetPoint("TOPLEFT", 10, -62)
+    MakeClassBar(page, true)
+    listInset:SetPoint("TOPLEFT", 10, LIST_TOP)
     listInset:SetPoint("BOTTOMRIGHT", -DETAIL_WIDTH - 16, 10)
     roster.listInset = listInset
     listInset:HookScript("OnSizeChanged", function(_, w) UpdateHScroll(w) end)
@@ -2765,10 +2928,10 @@ local function BuildRosterPage(page)
     local divider = page:CreateTexture(nil, "ARTWORK")
     divider:SetColorTexture(1, 1, 1, 0.08)
     divider:SetWidth(1)
-    divider:SetPoint("TOP", listInset, "TOPRIGHT", 3, 0)
+    divider:SetPoint("TOP", listInset, "TOPRIGHT", 3, CLASS_BAR_ROW)   -- the detail panel starts above the class bar
     divider:SetPoint("BOTTOM", listInset, "BOTTOMRIGHT", 3, 0)
     roster.divider = divider
-    d:SetPoint("TOPLEFT", listInset, "TOPRIGHT", 6, 0)
+    d:SetPoint("TOPLEFT", listInset, "TOPRIGHT", 6, CLASS_BAR_ROW)
     d:SetPoint("BOTTOMRIGHT", -10, 10)
     detail.frame = d
 
@@ -3029,7 +3192,9 @@ function UI.RefreshProfessions()
     if not craftUI.list then return end
     local onlineOnly = ns.db.settings.craftOnlineOnly and true or false
     craftUI.online:SetChecked(onlineOnly)
-    local rows = ns.Stats.Crafters(ns.Roster.members, { onlineOnly = onlineOnly })
+    local shared = UI.SharedFilter()
+    local narrowed = shared.classes or shared.activeOnly
+    local rows = ns.Stats.Crafters(ns.Roster.Narrow(ns.Roster.members, shared), { onlineOnly = onlineOnly })
     local current, firstWithAny
     for _, r in ipairs(rows) do
         r.shown = #r.members
@@ -3053,7 +3218,8 @@ function UI.RefreshProfessions()
     if #ns.Roster.members == 0 then
         empty = "The guild roster hasn't loaded yet."
     elseif current and current.total == 0 then
-        empty = ("Nobody in the guild has %s."):format(current.name)
+        empty = narrowed and ("Nobody matching the class bar has %s."):format(current.name)
+            or ("Nobody in the guild has %s."):format(current.name)
     elseif current and #members == 0 then
         empty = ("Nobody with %s is online."):format(current.name)
     end
@@ -3094,9 +3260,10 @@ local function BuildProfessionsPage(page)
     craftUI.count:SetJustifyH("RIGHT")
     craftUI.count:SetPoint("RIGHT", craftUI.whisper, "LEFT", -12, 0)
 
+    MakeClassBar(page, true)
     local left = MakeListInset(page)
     left:ClearAllPoints()
-    left:SetPoint("TOPLEFT", 10, -62)
+    left:SetPoint("TOPLEFT", 10, LIST_TOP)
     left:SetPoint("BOTTOMLEFT", 10, 26)
     left:SetWidth(CRAFT_LIST_WIDTH)
     local lh = Label(left, "GameFontNormalSmall", "Profession")
@@ -3208,6 +3375,18 @@ function UI.RefreshInactive()
     inactiveUI.daysDD:GenerateMenu()
     inactiveUI.rankDD:GenerateMenu()
     local groups = ns.Stats.Inactive(ns.Roster.members, ns.Roster.byGUID, days, inactiveUI.rank)
+    -- Class bar: a player is listed when any of their characters is a picked
+    -- class (away-time still counts all of them).
+    local classes = UI.SharedFilter().classes
+    if classes then
+        local kept = {}
+        for _, g in ipairs(groups) do
+            local hit = classes[g.main.classFile or ""]
+            for _, alt in ipairs(g.alts) do hit = hit or classes[alt.classFile or ""] end
+            if hit then kept[#kept + 1] = g end
+        end
+        groups = kept
+    end
     local rows, chars = {}, 0
     for _, g in ipairs(groups) do
         rows[#rows + 1] = { e = g.main, hours = g.hours }
@@ -3221,7 +3400,8 @@ function UI.RefreshInactive()
     if #ns.Roster.members == 0 then
         empty = "The guild roster hasn't loaded yet."
     elseif #groups == 0 then
-        empty = ("Nobody has been away %d days or more."):format(days)
+        empty = classes and ("Nobody of the picked classes has been away %d days or more."):format(days)
+            or ("Nobody has been away %d days or more."):format(days)
     end
     inactiveUI.empty:SetText(empty or "")
     inactiveUI.empty:SetShown(empty ~= nil)
@@ -3295,7 +3475,8 @@ local function BuildInactivePage(page)
     inactiveUI.count:SetJustifyH("RIGHT")
     inactiveUI.count:SetPoint("RIGHT", remove, "LEFT", -12, 0)
 
-    local inset = MakeListInset(page)
+    MakeClassBar(page, false)   -- no "active" toggle: this tab lists the inactive
+    local inset = MakeListInset(page, LIST_TOP)
     local header = CreateFrame("Frame", nil, inset)
     header:SetPoint("TOPLEFT", 4, -2)
     header:SetPoint("TOPRIGHT", -22, -2)
@@ -3411,7 +3592,7 @@ end
 local function RefreshPromotions()
     if not mgmtUI.box then return end
     local now = GetServerTime()
-    local list = ns.Promotions.Suggestions(ns.Roster.members, now)
+    local list = ns.Promotions.Suggestions(ns.Roster.Narrow(ns.Roster.members, UI.SharedFilter()), now)
     for _, s in ipairs(list) do s.since = ns.Promotions.Since(s.e) end
     -- A member promoted (or otherwise moved) since being selected is
     -- deselected, so a second click can't promote them again by accident.
@@ -3652,7 +3833,8 @@ local function BuildPromotionsView(page)
     mgmtUI.count:SetJustifyH("RIGHT")
     mgmtUI.count:SetPoint("RIGHT", rules, "LEFT", -12, 0)
 
-    local inset = MakeListInset(page)
+    MakeClassBar(page, true)
+    local inset = MakeListInset(page, LIST_TOP)
     local header = CreateFrame("Frame", nil, inset)
     header:SetPoint("TOPLEFT", 4, -2)
     header:SetPoint("TOPRIGHT", -22, -2)

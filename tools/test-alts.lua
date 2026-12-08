@@ -115,6 +115,22 @@ Roster.myRankOrder = 4
 check("member cannot link", Alts.CanLink(), false)
 check("blocked link", (Alts.Link("C", "B")), false)
 
+-- Shared filters (class bar, active in the last 14 days).
+local mage = { classFile = "MAGE", online = true }
+local war = { classFile = "WARRIOR", hoursOffline = 13 * 24 + 23 }
+local old = { classFile = "MAGE", hoursOffline = 14 * 24 }
+local unknown = { classFile = "PRIEST" }
+check("active: online", Roster.IsActive(mage), true)
+check("active: under 14 days", Roster.IsActive(war), true)
+check("active: 14 days is not", Roster.IsActive(old), false)
+check("active: unknown is not", Roster.IsActive(unknown), false)
+local all = { mage, war, old, unknown }
+check("narrow: nothing picked is the same list", Roster.Narrow(all, { classes = nil, activeOnly = false }) == all, true)
+check("narrow: class", #Roster.Narrow(all, { classes = { MAGE = true } }), 2)
+check("narrow: classes and active", #Roster.Narrow(all, { classes = { MAGE = true, WARRIOR = true }, activeOnly = true }), 2)
+check("narrow: active only", #Roster.Narrow(all, { activeOnly = true }), 2)
+check("passes: no filter", Roster.PassesShared(unknown, nil), true)
+
 -- Threshold revalidation after rank reorder runs on GUILD_RANKS_UPDATE; covered in-game.
 
 print(("all %d checks passed"):format(pass))
