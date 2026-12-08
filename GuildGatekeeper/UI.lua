@@ -2916,6 +2916,7 @@ local function LayoutDetail()
         if over > 0 then
             frame:ClearAllPoints()
             frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", math.max(24, left - over), top)
+            SavePosition()
         end
     end
     if roster.listInset:GetWidth() > 0 then UpdateHScroll() end   -- 0 while building; OnSizeChanged catches up
