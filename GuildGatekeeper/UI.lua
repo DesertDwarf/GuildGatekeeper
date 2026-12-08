@@ -139,6 +139,8 @@ function UI.RestorePosition()
         frame:SetPoint("CENTER")
     end
     UI.docked = false
+    -- Keep a "beside" details panel on screen at the restored position/size.
+    if UI.LayoutDetail then UI.LayoutDetail() end
 end
 
 -- Compact mode: while docked to Blizzard's rank panel, show only the rank list.
@@ -169,7 +171,8 @@ function UI.ExitCompact()
     nav.frame:Show()
     nav.divider:SetShown(skin ~= nil)
     UI.AnchorPage(pages.ranks, false)
-    if UI.LayoutDetail then UI.LayoutDetail() end
+    -- Restore first: RestorePosition re-lays out the details panel, and doing
+    -- that while still docked would save the docked spot as the window's own.
     UI.RestorePosition()
 end
 
@@ -221,6 +224,7 @@ function UI.StepScale(delta)
         frame:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx * old / new, cy * old / new)
     end
     SavePosition()
+    if UI.LayoutDetail then UI.LayoutDetail() end
     UI.RefreshSettings()
 end
 
@@ -2910,9 +2914,10 @@ local function LayoutDetail()
     -- A wider clamp rect doesn't move the window by itself: if the panel now
     -- sticks out past the screen's right edge, shift the window left.
     local right, left, top = frame:GetRight(), frame:GetLeft(), frame:GetTop()
-    if beside and show and right and left and top and not UI.compact then
+    if beside and show and right and left and top and not UI.compact and not UI.docked then
         local ratio = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
-        local over = right + DETAIL_POP_WIDTH - 2 - UIParent:GetRight() * ratio
+        local _, inset = frame:GetClampRectInsets()
+        local over = right + inset - UIParent:GetRight() * ratio
         if over > 0 then
             frame:ClearAllPoints()
             frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", math.max(24, left - over), top)
