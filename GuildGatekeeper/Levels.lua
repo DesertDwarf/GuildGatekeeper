@@ -19,7 +19,7 @@ local MAX_ENTRIES = 80
 -- Forever runs on the retail engine, so its GetMaxPlayerLevel may report the
 -- retail cap; vanilla content (interface below 20000) is always 60.
 function Levels.Cap()
-    local iface = select(4, GetBuildInfo())
+    local iface = GetBuildInfo and select(4, GetBuildInfo())
     if type(iface) == "number" and iface < 20000 then return 60 end
     local cap = GetMaxPlayerLevel and GetMaxPlayerLevel()
     if type(cap) == "number" and cap > 0 then return cap end
