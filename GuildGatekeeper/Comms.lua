@@ -27,6 +27,9 @@ local _, ns = ...
 local Comms = {}
 ns.Comms = Comms
 
+-- "GGuard" is left over from the addon's old name (Guild Guardian). It stays:
+-- every install since the first alpha uses it, and a new prefix would split
+-- the guild into two groups that can't hear each other. Players never see it.
 local PREFIX = "GGuard"
 local SEND_INTERVAL = 0.35   -- seconds between messages (~3/s)
 local BACKOFF = 3            -- pause after a throttle/lockdown result

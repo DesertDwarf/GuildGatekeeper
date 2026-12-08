@@ -3,6 +3,10 @@
 Each version's section is what goes in CurseForge's Changelog field (Markdown)
 when uploading that version.
 
+## Unreleased
+
+- Guild Guardian carry-over: if the old GuildGuardian addon is still installed and enabled, Guild Gatekeeper brings over its settings, alt links, audit log, and bank copy once at login (never overwriting anything newer), then says you can delete the old folder.
+
 ## 0.4.0-beta.4 (2026-12-04)
 
 - Professions page: every profession with how many guildmates have it, including the ones nobody in the guild has, and who has the one you pick, with skill levels for guildmates who share. "Online only" finds someone who can craft right now; Whisper (or double-click) to ask them. Forever lists its nine professions; retail adds Inscription and Jewelcrafting.
