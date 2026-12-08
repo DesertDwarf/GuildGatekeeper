@@ -155,6 +155,7 @@ function UI.EnterCompact()
     nav.frame:Hide()
     nav.divider:Hide()
     UI.AnchorPage(pages.ranks, true)
+    if UI.LayoutDetail then UI.LayoutDetail() end   -- no "beside" panel (or its clamp room) while docked
 end
 
 function UI.ExitCompact()
@@ -168,6 +169,7 @@ function UI.ExitCompact()
     nav.frame:Show()
     nav.divider:SetShown(skin ~= nil)
     UI.AnchorPage(pages.ranks, false)
+    if UI.LayoutDetail then UI.LayoutDetail() end
     UI.RestorePosition()
 end
 
@@ -2110,6 +2112,7 @@ function UI.RefreshSettings()
     settingsUI.share:SetChecked(ns.Comms.IsSharing())
     settingsUI.inspect:SetChecked(ns.Inspect.IsEnabled())
     settingsUI.scaleDD:GenerateMenu()
+    settingsUI.detailDD:GenerateMenu()
     settingsUI.mainDD:GenerateMenu()
     if settingsUI.roleDD then settingsUI.roleDD:GenerateMenu() end
     if ns.Minimap then settingsUI.minimap:SetChecked(ns.Minimap.IsShown()) end
@@ -2393,6 +2396,19 @@ local function BuildSettingsPage(page)
     end)
     Skin("Dropdown", scaleDD)
     settingsUI.scaleDD = scaleDD
+    local detailLabel = Label(page, "GameFontHighlight", "Member details:")
+    detailLabel:SetPoint("LEFT", scaleDD, "RIGHT", 20, 0)
+    local detailDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    detailDD:SetWidth(170)
+    detailDD:SetPoint("LEFT", detailLabel, "RIGHT", 10, 0)
+    detailDD:SetupMenu(function(_, root)
+        root:CreateRadio("Inside the window", function() return not UI.DetailBeside() end,
+            function() UI.SetDetailBeside(false) end)
+        root:CreateRadio("Beside the window", function() return UI.DetailBeside() end,
+            function() UI.SetDetailBeside(true) end)
+    end)
+    Skin("Dropdown", detailDD)
+    settingsUI.detailDD = detailDD
     local scaleNote = Label(page, "GameFontDisableSmall", "The whole window, text included. Shortcut: Ctrl + scroll over it.")
     scaleNote:SetPoint("TOPLEFT", scaleLabel, "BOTTOMLEFT", 0, -12)
 
@@ -2852,14 +2868,62 @@ end
 -------------------------------------------------------------------------------
 -- Collapses or restores the detail panel. The secure buttons live in it, and
 -- protected frames can't move in combat, so this only runs out of combat.
+-- Where the details panel goes (Settings > Window): inside the window, at
+-- the right of the roster (default), or beside the window, in a frame of its
+-- own attached to the window's right edge. The window is kept on screen with
+-- the panel included. Moving the panel moves secure buttons, so it only
+-- happens out of combat; a change made in combat applies when combat ends.
+local DETAIL_POP_WIDTH = DETAIL_WIDTH + 24
+local detailLayoutPending = false
+
+function UI.DetailBeside() return ns.db.settings.detailBeside == true end
+
+local function LayoutDetail()
+    if not roster.listInset then return end
+    if InCombatLockdown() then
+        detailLayoutPending = true
+        return
+    end
+    detailLayoutPending = false
+    local show = not ns.cdb.detailHidden
+    local beside = UI.DetailBeside() and not UI.compact
+    local d, pop = detail.frame, roster.pop
+    d:ClearAllPoints()
+    if beside then
+        d:SetParent(pop)
+        d:SetPoint("TOPLEFT", pop, "TOPLEFT", 8, -28)
+        d:SetPoint("BOTTOMRIGHT", pop, "BOTTOMRIGHT", -8, 8)
+        roster.listInset:SetPoint("BOTTOMRIGHT", -10, 10)
+        frame:SetClampRectInsets(-24, show and (DETAIL_POP_WIDTH - 2) or 0, 24, 0)
+    else
+        d:SetParent(roster.page)
+        d:SetPoint("TOPLEFT", roster.listInset, "TOPRIGHT", 6, CLASS_BAR_ROW)   -- starts above the class bar
+        d:SetPoint("BOTTOMRIGHT", roster.page, "BOTTOMRIGHT", -10, 10)
+        roster.listInset:SetPoint("BOTTOMRIGHT", show and (-DETAIL_WIDTH - 16) or -10, 10)
+        frame:SetClampRectInsets(-24, 0, 24, 0)
+    end
+    pop:SetShown(beside and show)
+    roster.divider:SetShown(show and not beside)
+    d:SetShown(show)
+    roster.detailToggle:SetText(show and "Hide details" or "Show details")
+    UpdateHScroll()
+end
+UI.LayoutDetail = LayoutDetail
+
+ns.On("PLAYER_REGEN_ENABLED", function()
+    if detailLayoutPending then LayoutDetail() end
+end)
+
 function UI.SetDetailShown(show)
     if not roster.listInset or InCombatLockdown() then return end
     ns.cdb.detailHidden = not show
-    detail.frame:SetShown(show)
-    roster.divider:SetShown(show)
-    roster.listInset:SetPoint("BOTTOMRIGHT", show and (-DETAIL_WIDTH - 16) or -10, 10)
-    roster.detailToggle:SetText(show and "Hide details" or "Show details")
-    UpdateHScroll()
+    LayoutDetail()
+end
+
+function UI.SetDetailBeside(on)
+    ns.db.settings.detailBeside = on or nil
+    if InCombatLockdown() then ns.Print("the details panel moves when combat ends.") end
+    LayoutDetail()
 end
 
 local function BuildRosterPage(page)
@@ -3084,6 +3148,25 @@ local function BuildRosterPage(page)
     d:SetPoint("TOPLEFT", listInset, "TOPRIGHT", 6, CLASS_BAR_ROW)
     d:SetPoint("BOTTOMRIGHT", -10, 10)
     detail.frame = d
+    roster.page = page
+
+    -- "Beside the window": a frame of its own on the window's right edge
+    -- that the details panel moves into (LayoutDetail). A child of the
+    -- roster page, so it moves, scales, and hides with the window and page.
+    local pop = CreateFrame("Frame", nil, page, "ButtonFrameTemplate")
+    ButtonFrameTemplate_HidePortrait(pop)
+    pop.Inset:Hide()
+    if pop.SetTitle then pop:SetTitle("Member details")
+    elseif pop.TitleContainer then pop.TitleContainer.TitleText:SetText("Member details") end
+    pop:SetPoint("TOPLEFT", frame, "TOPRIGHT", -2, 0)
+    pop:SetPoint("BOTTOMLEFT", frame, "BOTTOMRIGHT", -2, 0)
+    pop:SetWidth(DETAIL_POP_WIDTH)
+    pop:EnableMouse(true)   -- clicks on it don't fall through to the game world
+    if pop.CloseButton then pop.CloseButton:SetScript("OnClick", function() UI.SetDetailShown(false) end) end
+    pop:Hide()
+    Skin("Shell", pop)
+    Skin("CloseButton", pop.CloseButton)
+    roster.pop = pop
 
     detail.groupInvite = Button(d, "Invite to group", 110, function()
         local e = selectedGUID and ns.Roster.byGUID[selectedGUID]
@@ -3221,7 +3304,7 @@ local function BuildRosterPage(page)
     end)
     detail.remove:SetScript("OnLeave", GameTooltip_Hide)
 
-    if ns.cdb.detailHidden then UI.SetDetailShown(false) end
+    LayoutDetail()
 end
 
 -- The details toggle and resize grip can't act in combat (they move the

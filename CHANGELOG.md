@@ -13,6 +13,7 @@ when uploading that version.
 - Getting started can be hidden: once every step is done, "Hide this page…" (after a confirmation) removes it from the sidebar and the minimap menu. Settings > "Show the Getting started page" brings it back.
 - New version notice: when guildmates run a newer Guild Gatekeeper than you, you get one line in chat per session, and Settings shows "Update available". It needs an officer or two guildmates on the same newer version, so one person can't fake it. You can turn it off in Settings. Addons can't check the internet, so it only knows once someone in the guild has updated.
 - "What's new": the first time you run a new version, a window lists the changes since the version you had before. Reopen it any time with `/gg new` or Settings > What's new…. A brand-new install doesn't show it.
+- Member details can pop out: Settings > Window > "Member details: Beside the window" puts the details panel in its own frame on the window's right edge, so the roster list gets the full width. It moves, resizes, and scales with the window. Hide details (or its close button) still hides it. Not during combat.
 
 ## 0.4.0-beta.4 (2026-12-04)
 
