@@ -23,6 +23,7 @@ Stats.lua
 Alts.lua
 Declared.lua
 Roles.lua
+Version.lua
 Promotions.lua
 Comms.lua
 Inspect.lua

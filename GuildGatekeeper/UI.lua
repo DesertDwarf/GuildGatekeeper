@@ -2116,6 +2116,10 @@ function UI.RefreshSettings()
     settingsUI.tooltips:SetChecked(ns.Tooltips.IsEnabled())
     settingsUI.chatMains:SetChecked(ns.ChatMains.IsEnabled())
     settingsUI.guide:SetChecked(not ns.db.settings.hideGuide)
+    settingsUI.versionNotice:SetChecked(ns.Version.Enabled())
+    local newest = ns.Version.newest
+    settingsUI.update:SetText(newest and ("|cff40ff40Update available: %s|r |cff8a8a8a(you have %s)|r"):format(
+        newest, ns.version) or ("|cff8a8a8aVersion %s|r"):format(ns.version))
     local hasEUI = (EllesmereUI and EllesmereUI.RegisterSkin) and true or false
     settingsUI.eui:SetChecked(hasEUI and ns.db.settings.useEllesmere ~= false)
     settingsUI.eui:SetEnabled(hasEUI)
@@ -2136,6 +2140,9 @@ end
 local function BuildSettingsPage(page)
     local header = Label(page, "GameFontNormalLarge", "Guild data")
     header:SetPoint("TOPLEFT", 20, -44)
+    -- This version, or "Update available" when guildmates run a newer one (Version.lua).
+    settingsUI.update = Label(page, "GameFontHighlightSmall")
+    settingsUI.update:SetPoint("LEFT", header, "RIGHT", 16, -1)
 
     local share = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
     share:SetSize(24, 24)
@@ -2350,8 +2357,27 @@ local function BuildSettingsPage(page)
     Skin("Checkbox", guide)
     settingsUI.guide = guide
 
+    local newer = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+    newer:SetSize(24, 24)
+    newer:SetPoint("TOPLEFT", guide, "BOTTOMLEFT", 0, -8)
+    newer.Text:ClearAllPoints()
+    newer.Text:SetPoint("LEFT", newer, "RIGHT", 4, 0)
+    newer.Text:SetFontObject("GameFontHighlight")
+    newer.Text:SetText("Tell me when a newer version is out")
+    newer:SetScript("OnClick", function(self) ns.Version.SetEnabled(self:GetChecked()) end)
+    newer:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Tell me when a newer version is out", 1, 1, 1)
+        GameTooltip:AddLine("One line in chat per session when guildmates run a newer Guild Gatekeeper "
+            .. "than you. It only knows once someone in the guild has updated.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    newer:SetScript("OnLeave", GameTooltip_Hide)
+    Skin("Checkbox", newer)
+    settingsUI.versionNotice = newer
+
     local windowHeader = Label(page, "GameFontNormalLarge", "Window")
-    windowHeader:SetPoint("TOPLEFT", guide, "BOTTOMLEFT", 4, -28)
+    windowHeader:SetPoint("TOPLEFT", newer, "BOTTOMLEFT", 4, -28)
     local scaleLabel = Label(page, "GameFontHighlight", "Window size:")
     scaleLabel:SetPoint("TOPLEFT", windowHeader, "BOTTOMLEFT", 0, -16)
     local scaleDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")

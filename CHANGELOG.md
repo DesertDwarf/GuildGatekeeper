@@ -11,6 +11,7 @@ when uploading that version.
 - Chosen roles: pick your planned role (Tank, Healer, DPS, or Automatic) per character in Settings, and officers can set anyone's role from the roster's right-click menu (Set role). An officer's choice wins over the player's, which wins over the automatic guess from spec. The member details say which one is in effect, for example "Role: Healer (set by Olive)". Shared with guildmates who run Guild Gatekeeper; officers' choices also cover members who don't.
 - Ranks page: each rank shows whether it can see and edit officer notes ("Officer notes: view & edit / view / hidden"), read from the game. Changing it still happens in Blizzard's rank panel ("Rename / permissions…"), since addons can't.
 - Getting started can be hidden: once every step is done, "Hide this page…" (after a confirmation) removes it from the sidebar and the minimap menu. Settings > "Show the Getting started page" brings it back.
+- New version notice: when guildmates run a newer Guild Gatekeeper than you, you get one line in chat per session, and Settings shows "Update available". It needs an officer or two guildmates on the same newer version, so one person can't fake it. You can turn it off in Settings. Addons can't check the internet, so it only knows once someone in the guild has updated.
 
 ## 0.4.0-beta.4 (2026-12-04)
 

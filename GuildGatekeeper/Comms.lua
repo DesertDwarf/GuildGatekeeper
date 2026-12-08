@@ -360,7 +360,10 @@ local function NoteUser(entry, version)
     local m = g.members[entry.guid] or {}
     m.name = entry.name
     m.gg = m.gg or {}
-    if version and version ~= "" then m.gg.ver = version end
+    if version and version ~= "" then
+        m.gg.ver = version
+        if ns.Version then ns.Version.Report(version, entry.guid, CanSendLinks(entry)) end   -- newer version out?
+    end
     local isNew = m.gg.ts == nil
     m.gg.ts = GetServerTime()
     g.members[entry.guid] = m
