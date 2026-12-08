@@ -12,6 +12,7 @@ when uploading that version.
 - Ranks page: each rank shows whether it can see and edit officer notes ("Officer notes: view & edit / view / hidden"), read from the game. Changing it still happens in Blizzard's rank panel ("Rename / permissions…"), since addons can't.
 - Getting started can be hidden: once every step is done, "Hide this page…" (after a confirmation) removes it from the sidebar and the minimap menu. Settings > "Show the Getting started page" brings it back.
 - New version notice: when guildmates run a newer Guild Gatekeeper than you, you get one line in chat per session, and Settings shows "Update available". It needs an officer or two guildmates on the same newer version, so one person can't fake it. You can turn it off in Settings. Addons can't check the internet, so it only knows once someone in the guild has updated.
+- "What's new": the first time you run a new version, a window lists the changes since the version you had before. Reopen it any time with `/gg new` or Settings > What's new…. A brand-new install doesn't show it.
 
 ## 0.4.0-beta.4 (2026-12-04)
 

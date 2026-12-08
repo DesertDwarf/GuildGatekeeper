@@ -24,6 +24,8 @@ Alts.lua
 Declared.lua
 Roles.lua
 Version.lua
+Changelog.lua
+WhatsNew.lua
 Promotions.lua
 Comms.lua
 Inspect.lua

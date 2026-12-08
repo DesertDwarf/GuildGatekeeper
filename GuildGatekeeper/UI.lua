@@ -2252,6 +2252,8 @@ local function BuildSettingsPage(page)
     bugHeader:SetPoint("TOPLEFT", roleLabel, "BOTTOMLEFT", 0, -28)
     local bug = Button(page, "Report a bug…", 130, function() UI.ShowBugReport() end)
     bug:SetPoint("TOPLEFT", bugHeader, "BOTTOMLEFT", -2, -12)
+    local news = Button(page, "What's new…", 110, function() UI.ShowWhatsNew(ns.WhatsNew.Current(ns.version)) end)
+    news:SetPoint("LEFT", bug, "RIGHT", 8, 0)
     local bugNote = Label(page, "GameFontDisableSmall",
         "Gathers your version, client, and any recent Guild Gatekeeper errors to paste into a report. Also: /gg bug")
     bugNote:SetPoint("TOPLEFT", bug, "BOTTOMLEFT", 2, -6)
@@ -2659,6 +2661,46 @@ end
 
 -- /gg bug: details to paste into a bug report (BugReport.lua gathers them).
 local bugDialog
+-------------------------------------------------------------------------------
+-- What's new: the changelog since the version this account last ran
+-- (WhatsNew.lua decides what to show; /gg new and Settings reopen it).
+-------------------------------------------------------------------------------
+local whatsNewDialog
+function UI.ShowWhatsNew(entries)
+    if not whatsNewDialog then
+        local d = BuildActionDialog("GuildGatekeeperWhatsNewDialog", "Guild Gatekeeper: What's new", 460)
+        d:SetWidth(560)
+        d.cancel:SetText(CLOSE or "Close")
+        d.prompt:SetText("")
+        local box = CreateFrame("Frame", nil, d, "InsetFrameTemplate")
+        Skin("Inset", box)
+        box:SetPoint("TOPLEFT", 12, -34)
+        box:SetPoint("BOTTOMRIGHT", -12, 44)
+        local scroll = CreateFrame("ScrollFrame", nil, box, "UIPanelScrollFrameTemplate")
+        scroll:SetPoint("TOPLEFT", 10, -8)
+        scroll:SetPoint("BOTTOMRIGHT", -30, 8)
+        local child = CreateFrame("Frame", nil, scroll)
+        child:SetSize(490, 10)
+        scroll:SetScrollChild(child)
+        d.text = child:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        d.text:SetPoint("TOPLEFT")
+        d.text:SetWidth(490)
+        d.text:SetJustifyH("LEFT")
+        d.text:SetJustifyV("TOP")
+        d.text:SetWordWrap(true)
+        d.text:SetSpacing(3)
+        d.child, d.scroll = child, scroll
+        table.insert(UISpecialFrames, "GuildGatekeeperWhatsNewDialog")   -- Esc closes it
+        whatsNewDialog = d
+    end
+    local d = whatsNewDialog
+    local text = ns.WhatsNew.Text(entries or {})
+    d.text:SetText(text ~= "" and text or "Nothing new to show.")
+    d.child:SetHeight(d.text:GetStringHeight() + 8)
+    d.scroll:SetVerticalScroll(0)
+    d:Show()
+end
+
 function UI.ShowBugReport()
     if not frame then return end
     if not bugDialog then

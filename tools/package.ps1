@@ -9,6 +9,10 @@ $addon = Join-Path $repo 'GuildGatekeeper'
 $version = (Select-String -Path (Join-Path $addon 'GuildGatekeeper.toc') -Pattern '^## Version:\s*(.+)$').Matches[0].Groups[1].Value.Trim()
 if (-not $version) { throw 'No ## Version in GuildGatekeeper.toc' }
 
+# The in-game "What's new" reads Changelog.lua; regenerate it from CHANGELOG.md.
+node (Join-Path $PSScriptRoot 'gen-changelog.js')
+if ($LASTEXITCODE -ne 0) { throw 'gen-changelog.js failed' }
+
 $release = Join-Path $repo '.release'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $stage = Join-Path $release "stage-$stamp"          # fresh folder each run; no deletes
