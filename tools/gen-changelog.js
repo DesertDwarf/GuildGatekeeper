@@ -15,6 +15,7 @@ function parse(md) {
   let cur = null;
   for (const raw of md.split(/\r?\n/)) {
     const h = raw.match(/^## (\S+)(?:\s+\((\d{4}-\d{2}-\d{2})\))?\s*$/);
+    if (!h && /^##\s/.test(raw)) throw new Error('CHANGELOG.md: unrecognized heading: ' + raw);
     if (h) {
       cur = h[1].toLowerCase() === 'unreleased' ? null : { version: h[1], date: h[2] || '', lines: [] };
       if (cur) out.push(cur);

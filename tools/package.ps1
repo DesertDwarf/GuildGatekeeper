@@ -9,6 +9,13 @@ $addon = Join-Path $repo 'GuildGatekeeper'
 $version = (Select-String -Path (Join-Path $addon 'GuildGatekeeper.toc') -Pattern '^## Version:\s*(.+)$').Matches[0].Groups[1].Value.Trim()
 if (-not $version) { throw 'No ## Version in GuildGatekeeper.toc' }
 
+# Every release needs its own CHANGELOG.md section (rename '## Unreleased'
+# to '## <version> (<date>)'), or the in-game "What's new" has nothing for it.
+$changelogMd = Get-Content -Raw (Join-Path $repo 'CHANGELOG.md')
+if ($changelogMd -notmatch ('(?m)^## ' + [regex]::Escape($version) + '(\s|$)')) {
+    throw "CHANGELOG.md has no '## $version' section. Rename '## Unreleased' first."
+}
+
 # The in-game "What's new" reads Changelog.lua; regenerate it from CHANGELOG.md.
 node (Join-Path $PSScriptRoot 'gen-changelog.js')
 if ($LASTEXITCODE -ne 0) { throw 'gen-changelog.js failed' }
