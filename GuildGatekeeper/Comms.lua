@@ -13,7 +13,8 @@
 --   L1;altGUID;mainGUID;ts / U1;altGUID;ts    one alt link / unlink record
 --   M1;mainGUID|-;ts                          the sender's declared main (Declared.lua)
 --   O1;role|-;ts                              the sender's own chosen role (Roles.lua)
---   O2;guid;role|-;ts                         an officer's chosen role for anyone
+--   O2;guid;role|-;ts;by                      an officer's chosen role for anyone
+--   OD;count;newest / OQ                      officer-role digest / "send me them" (whisper)
 --
 -- Flow: on login each player broadcasts S1 (or H1) to GUILD. Everyone who
 -- hears a GUILD hello for the first time this session whispers back their own
@@ -332,11 +333,11 @@ local function AnswerHello(sender)
         if declared then Send(declared, "WHISPER", sender) end
         local role = ns.Roles.Message()
         if role then Send(role, "WHISPER", sender) end
-        -- Officers hand a newcomer the roles officers have set.
+        -- Officers offer a digest of the roles officers have set; the
+        -- newcomer asks one of them (OQ) only if it is behind.
         if ns.Alts.CanLink() then
-            for _, r in ipairs(ns.Roles.OfficerRecords()) do
-                Send(("O2;%s;%s;%d"):format(r[1], r[2] or "-", r[3]), "WHISPER", sender)
-            end
+            local count, newest = ns.Roles.Digest()
+            if count > 0 then Send(("OD;%d;%d"):format(count, newest), "WHISPER", sender) end
         end
     end)
 end
@@ -464,7 +465,34 @@ handlers.O2 = function(parts, entry)
     local guid, ts = parts[2], tonumber(parts[4])
     local role, ok = ns.Roles.Parse(parts[3])
     if not (ok and IsGUID(guid) and ts) then return end
-    if ns.Roles.ApplyOfficer(guid, role, ts, entry.name) then RefreshSoon() end
+    -- The officer who chose it (relayed records keep it); else the sender.
+    local by = parts[5]
+    if not by or by == "" or #by > 48 then by = entry.name end
+    if ns.Roles.ApplyOfficer(guid, role, ts, by) then RefreshSoon() end
+end
+
+local rolesRequestedAt = 0
+local rolesServed = {}
+handlers.OD = function(parts, entry, sender)
+    if not CanSendLinks(entry) then return end
+    local count, newest = tonumber(parts[2]), tonumber(parts[3])
+    if not (count and newest) then return end
+    local myCount, myNewest = ns.Roles.Digest()
+    if newest > myNewest or (newest == myNewest and count > myCount) then
+        if GetTime() - rolesRequestedAt > 30 then
+            rolesRequestedAt = GetTime()
+            Send("OQ", "WHISPER", sender)
+        end
+    end
+end
+
+handlers.OQ = function(_, _, sender)
+    if not ns.Alts.CanLink() then return end
+    if rolesServed[sender] and GetTime() - rolesServed[sender] < 60 then return end
+    rolesServed[sender] = GetTime()
+    for _, r in ipairs(ns.Roles.OfficerRecords()) do
+        Send(ns.Roles.OfficerMessage(r[1], r[2], r[3], r[4]), "WHISPER", sender)
+    end
 end
 
 handlers.U1 = function(parts, entry)
@@ -549,7 +577,7 @@ ns.Roles.onOwn = function(role, ts)
     if IsInGuild() then Send(("O1;%s;%d"):format(role or "-", ts), "GUILD") end
 end
 ns.Roles.onOfficer = function(guid, role, ts)
-    if IsInGuild() then Send(("O2;%s;%s;%d"):format(guid, role or "-", ts), "GUILD") end
+    if IsInGuild() then Send(ns.Roles.OfficerMessage(guid, role, ts, ns.Safe(UnitName("player"))), "GUILD") end
 end
 ns.Alts.onThreshold = function()
     SendThreshold("GUILD")

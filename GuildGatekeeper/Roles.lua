@@ -9,8 +9,11 @@
 --
 -- Shared over comms (Comms.lua):
 --   O1;role|-;ts         the sender's own choice for the character sending it
---   O2;guid;role|-;ts    an officer's choice for anyone; accepted only from
---                        officer ranks (the same check as alt links)
+--   O2;guid;role|-;ts;by an officer's choice for anyone; accepted only from
+--                        officer ranks (the same check as alt links). `by` is
+--                        the officer who chose it, kept when relayed.
+--   OD;count;newest      officer-role digest (whisper, from officers to a newcomer)
+--   OQ                   "send me the officer roles" (whisper); like D1/Q1 for alt links
 local _, ns = ...
 
 local Roles = {}
@@ -93,14 +96,32 @@ function Roles.SetOfficerRole(guid, role)
     return true
 end
 
--- Every officer record, for a newcomer: { guid, role-or-nil, ts }.
+-- Every officer record, for a newcomer: { guid, role-or-nil, ts, by }.
 function Roles.OfficerRecords()
     local g, out = Guild(), {}
     for guid, r in pairs(g and g.roles or {}) do
-        if r.officer then out[#out + 1] = { guid, r.officer.role, r.officer.ts } end
+        if r.officer then out[#out + 1] = { guid, r.officer.role, r.officer.ts, r.officer.by } end
     end
     table.sort(out, function(a, b) return a[1] < b[1] end)
     return out
+end
+
+-- How many officer records we hold, and the newest ts (for OD).
+function Roles.Digest()
+    local g, count, newest = Guild(), 0, 0
+    for _, r in pairs(g and g.roles or {}) do
+        if r.officer then
+            count = count + 1
+            if (r.officer.ts or 0) > newest then newest = r.officer.ts end
+        end
+    end
+    return count, newest
+end
+
+-- The O2 line for one record.
+function Roles.OfficerMessage(guid, role, ts, by)
+    by = tostring(by or ""):gsub("[;|]", "")
+    return ("O2;%s;%s;%d;%s"):format(guid, role or "-", ts, by)
 end
 
 -- role, source ("officer", "player", or "auto"), and who set it (officer name).

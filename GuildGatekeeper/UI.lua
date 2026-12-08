@@ -842,13 +842,13 @@ local function RoleText(e)
     local r = e.role and ns.Stats.ROLE_BY_KEY[e.role]
     local text = "Role: " .. (r and r.label or "|cff8a8a8anot known|r")
     if e.roleSource == "officer" then
-        text = text .. " |cffaaaaaa(set by " .. (e.roleBy or "an officer") .. ")|r"
+        local by = e.roleBy and (e.roleBy:match("^([^%-]+)") or e.roleBy) or "an officer"
+        text = text .. " |cffaaaaaa(set by " .. by .. ")|r"
     elseif e.roleSource == "player" then
         text = text .. " |cffaaaaaa(" .. (e.isSelf and "your choice" or "their choice") .. ")|r"
     elseif r then
         text = text .. " |cffaaaaaa(from spec)|r"
     end
-    if ns.Alts.CanLink() then text = text .. " |cff8a8a8a· right-click to set|r" end
     return text
 end
 
@@ -2228,15 +2228,20 @@ local function BuildSettingsPage(page)
         end
     end)
     Skin("Dropdown", roleDD)
+    -- Explained in a tooltip: the left column has no room for another note.
+    roleDD:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("My planned role", 1, 1, 1)
+        GameTooltip:AddLine("For this character, instead of guessing from your spec. Guildmates who run "
+            .. "Guild Gatekeeper see it in the Role column and charts. An officer's choice for you comes first.",
+            nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    roleDD:HookScript("OnLeave", GameTooltip_Hide)
     settingsUI.roleDD = roleDD
-    local roleNote = Label(page, "GameFontDisableSmall",
-        "For this character, instead of guessing from your spec. An officer's choice for you comes first.")
-    roleNote:SetPoint("TOPLEFT", roleLabel, "BOTTOMLEFT", 0, -10)
-    roleNote:SetWidth(420)
-    roleNote:SetWordWrap(true)
 
     local bugHeader = Label(page, "GameFontNormalLarge", "Problems?")
-    bugHeader:SetPoint("TOPLEFT", roleNote, "BOTTOMLEFT", 0, -28)
+    bugHeader:SetPoint("TOPLEFT", roleLabel, "BOTTOMLEFT", 0, -28)
     local bug = Button(page, "Report a bug…", 130, function() UI.ShowBugReport() end)
     bug:SetPoint("TOPLEFT", bugHeader, "BOTTOMLEFT", -2, -12)
     local bugNote = Label(page, "GameFontDisableSmall",
