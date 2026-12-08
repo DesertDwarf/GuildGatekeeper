@@ -2907,7 +2907,18 @@ local function LayoutDetail()
     roster.divider:SetShown(show and not beside)
     d:SetShown(show)
     roster.detailToggle:SetText(show and "Hide details" or "Show details")
-    UpdateHScroll()
+    -- A wider clamp rect doesn't move the window by itself: if the panel now
+    -- sticks out past the screen's right edge, shift the window left.
+    local right, left, top = frame:GetRight(), frame:GetLeft(), frame:GetTop()
+    if beside and show and right and left and top and not UI.compact then
+        local ratio = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+        local over = right + DETAIL_POP_WIDTH - 2 - UIParent:GetRight() * ratio
+        if over > 0 then
+            frame:ClearAllPoints()
+            frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", math.max(24, left - over), top)
+        end
+    end
+    if roster.listInset:GetWidth() > 0 then UpdateHScroll() end   -- 0 while building; OnSizeChanged catches up
 end
 UI.LayoutDetail = LayoutDetail
 
@@ -3312,9 +3323,11 @@ end
 -- secure buttons); grey them out while it lasts.
 ns.On("PLAYER_REGEN_DISABLED", function()
     if roster.detailToggle then roster.detailToggle:Disable() end
+    if roster.pop and roster.pop.CloseButton then roster.pop.CloseButton:Disable() end
 end)
 ns.On("PLAYER_REGEN_ENABLED", function()
     if roster.detailToggle then roster.detailToggle:Enable() end
+    if roster.pop and roster.pop.CloseButton then roster.pop.CloseButton:Enable() end
     if frame and frame:IsShown() then RefreshDetail() end
 end)
 
@@ -5016,7 +5029,10 @@ local function Build()
         x, y = x / scale, y / scale
         local left, top = frame:GetLeft(), frame:GetTop()
         local ratio = UIParent:GetEffectiveScale() / scale
-        local maxW = math.min(2400, UIParent:GetRight() * ratio - left)
+        -- Leave room for the details panel beside the window (its clamp inset),
+        -- or clamping pushes the window left and it grows every frame.
+        local _, extraR = frame:GetClampRectInsets()
+        local maxW = math.min(2400, UIParent:GetRight() * ratio - left - math.max(0, extraR or 0))
         local maxH = math.min(1400, top - UIParent:GetBottom() * ratio)
         local w = math.max(MIN_WIDTH, math.min(maxW, x + grabX - left))
         local h = math.max(MIN_HEIGHT, math.min(maxH, top - (y + grabY)))
