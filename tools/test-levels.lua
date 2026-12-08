@@ -73,6 +73,10 @@ check("close: 50-59 only, highest first", #close == 4 and close[1].e.level == 57
 check("close: ties by levels gained, then name", close[1].e.name == "Bob" and close[2].e.name == "Fay")
 check("close: row data", close[3].e.name == "Ann" and close[3].gained == 7 and close[3].lastUp == 99 * DAY)
 check("close: mains only", #L.Close(members, store, 60, now, { mainsOnly = true }) == 3)
+local tie = L.Close({ { guid = "X", name = "Aa", level = 55 }, { guid = "Y", name = "Zz", level = 55 } },
+    { X = { levels = { { ts = 99 * DAY, level = 54, base = true } } },
+      Y = { levels = { { ts = 90 * DAY, level = 50, base = true } } } }, 60, now)
+check("close: same level, more gained this week first", tie[1].e.name == "Zz" and tie[1].gained == 5 and tie[2].gained == 1)
 
 -- Level charts.
 local capHist = { { ts = 90 * DAY, level = 58, base = true }, { ts = 96 * DAY, level = 60 } }
