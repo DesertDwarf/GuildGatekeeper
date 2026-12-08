@@ -4185,6 +4185,7 @@ end
 local levelsUI = { views = {}, tabs = {} }
 local LEVELS_VIEWS = {
     { key = "leveling", label = "Leveling" },
+    { key = "charts", label = "Charts" },
 }
 local LEVEL_COLUMNS = {
     { key = "name", label = "Name", width = 180 },
@@ -4302,8 +4303,146 @@ local function BuildLevelingView(page)
     hint:SetPoint("RIGHT", inset, "RIGHT", -6, 0)
 end
 
-local LEVELS_BUILDERS = { leveling = BuildLevelingView }
-local LEVELS_REFRESH = { leveling = RefreshLeveling }
+-- Charts tab: headline numbers, the level spread in bands of 10, and how
+-- many members were at the cap each day (from this computer's history).
+local LEVEL_BAND_ROW = 24
+local LEVEL_BAR_COLOR = { 0.35, 0.6, 1 }
+
+local function DrawLevelBands(area, bands)
+    local max = 0
+    for _, b in ipairs(bands) do if b.count > max then max = b.count end end
+    local track = area:GetWidth() - 60 - 40
+    area.rows = area.rows or {}
+    for i, b in ipairs(bands) do
+        local r = area.rows[i]
+        if not r then
+            r = {}
+            r.label = Label(area, "GameFontHighlightSmall")
+            r.label:SetWidth(54)
+            r.label:SetJustifyH("RIGHT")
+            r.bar = area:CreateTexture(nil, "ARTWORK")
+            r.bar:SetHeight(LEVEL_BAND_ROW - 8)
+            r.count = Label(area, "GameFontHighlightSmall")
+            area.rows[i] = r
+        end
+        local y = -6 - (i - 1) * LEVEL_BAND_ROW
+        r.label:SetPoint("TOPLEFT", 0, y - 4)
+        r.label:SetText(b.label)
+        r.bar:SetPoint("TOPLEFT", 60, y)
+        r.bar:SetColorTexture(LEVEL_BAR_COLOR[1], LEVEL_BAR_COLOR[2], LEVEL_BAR_COLOR[3], i == #bands and 1 or 0.7)
+        r.bar:SetWidth(math.max(1, max > 0 and track * b.count / max or 1))
+        r.bar:SetShown(b.count > 0)
+        r.count:SetPoint("LEFT", r.bar, "RIGHT", 6, 0)
+        r.count:SetText(b.count)
+        r.label:Show(); r.count:Show()
+    end
+    for i = #bands + 1, #area.rows do
+        local r = area.rows[i]
+        r.label:Hide(); r.bar:Hide(); r.count:Hide()
+    end
+end
+
+local function DrawAtCapSeries(area, series)
+    area.cols = area.cols or {}
+    local n = series and #series.points or 0
+    local max = 1
+    for i = 1, n do if series.points[i] > max then max = series.points[i] end end
+    local w, h = area:GetWidth(), area:GetHeight() - 20
+    local colW = n > 0 and w / n or 0
+    for i = 1, n do
+        local c = area.cols[i]
+        if not c then
+            c = area:CreateTexture(nil, "ARTWORK")
+            area.cols[i] = c
+        end
+        local v = series.points[i]
+        c:ClearAllPoints()
+        c:SetPoint("BOTTOMLEFT", (i - 1) * colW, 20)
+        c:SetWidth(math.max(1, colW - (colW > 3 and 1 or 0)))
+        c:SetHeight(math.max(1, h * v / max))
+        c:SetColorTexture(1, 0.82, 0, v > 0 and 0.85 or 0.15)
+        c:Show()
+    end
+    for i = n + 1, #area.cols do area.cols[i]:Hide() end
+    area.maxLabel:SetText(n > 0 and ("%d"):format(max) or "")
+    area.fromLabel:SetText(n > 0 and date("%b %d", series.start) or "")
+    area.toLabel:SetText(n > 0 and "today" or "")
+end
+
+local function RefreshLevelCharts()
+    local c = levelsUI.charts
+    if not c then return end
+    local g = ns.GuildData()
+    local store = g and g.members
+    local cap, now = ns.Levels.Cap(), GetServerTime()
+    local members = ns.Roster.Narrow(ns.Roster.members, UI.SharedFilter())
+    local hl = ns.Levels.Headline(members, store, cap, now)
+    c.headline:SetText(("At %d: |cffffffff%d|r   ·   Within %d: |cffffffff%d|r   ·   Average main level: |cffffffff%s|r"
+        .. "   ·   Reached %d: |cffffffff%d|r this week, |cffffffff%d|r in 30 days"):format(
+        cap, hl.atCap, ns.Levels.RANGE, hl.close, hl.avgMain and ("%.1f"):format(hl.avgMain) or "—",
+        cap, hl.reached7, hl.reached30))
+    c.bandsData = ns.Levels.Bands(members, cap)
+    c.seriesData = ns.Levels.AtCapSeries(members, store, cap, now, 90)
+    DrawLevelBands(c.bands, c.bandsData)
+    DrawAtCapSeries(c.series, c.seriesData)
+    c.seriesTitle:SetText(("Members at %d, per day"):format(cap))
+    if c.seriesData then
+        c.seriesNote:SetText(("History starts on %s. From this computer's roster scans; up to 90 days."):format(
+            date("%Y-%m-%d", c.seriesData.first)))
+    else
+        c.seriesNote:SetText("No history yet: it fills in as Guild Gatekeeper sees the roster.")
+    end
+end
+
+local function BuildLevelChartsView(page)
+    local c = {}
+    levelsUI.charts = c
+    c.headline = Label(page, "GameFontNormal")
+    c.headline:SetPoint("LEFT", page, "TOPLEFT", 18, -44)
+    c.headline:SetPoint("RIGHT", page, "TOPRIGHT", -16, -44)
+    MakeClassBar(page, true)
+
+    local left = MakeListInset(page, LIST_TOP)
+    left:ClearAllPoints()
+    left:SetPoint("TOPLEFT", 10, LIST_TOP)
+    left:SetPoint("BOTTOMLEFT", 10, 30)
+    left:SetWidth(360)
+    local lt = Label(left, "GameFontNormalSmall", "Level spread")
+    lt:SetPoint("TOPLEFT", 10, -5)
+    c.bands = CreateFrame("Frame", nil, left)
+    c.bands:SetPoint("TOPLEFT", 8, -26)
+    c.bands:SetPoint("BOTTOMRIGHT", -8, 8)
+    c.bands:SetScript("OnSizeChanged", function(self) if c.bandsData then DrawLevelBands(self, c.bandsData) end end)
+
+    local right = MakeListInset(page, LIST_TOP)
+    right:ClearAllPoints()
+    right:SetPoint("TOPLEFT", left, "TOPRIGHT", 6, 0)
+    right:SetPoint("BOTTOMRIGHT", -10, 30)
+    c.seriesTitle = Label(right, "GameFontNormalSmall")
+    c.seriesTitle:SetPoint("TOPLEFT", 10, -5)
+    c.series = CreateFrame("Frame", nil, right)
+    c.series:SetPoint("TOPLEFT", 30, -30)
+    c.series:SetPoint("BOTTOMRIGHT", -12, 8)
+    c.series:SetScript("OnSizeChanged", function(self) DrawAtCapSeries(self, c.seriesData) end)
+    c.series.maxLabel = Label(right, "GameFontDisableSmall")
+    c.series.maxLabel:SetPoint("TOPRIGHT", c.series, "TOPLEFT", -4, 0)
+    c.series.fromLabel = Label(right, "GameFontDisableSmall")
+    c.series.fromLabel:SetPoint("BOTTOMLEFT", c.series, "BOTTOMLEFT", 0, 4)
+    c.series.toLabel = Label(right, "GameFontDisableSmall")
+    c.series.toLabel:SetPoint("BOTTOMRIGHT", c.series, "BOTTOMRIGHT", 0, 4)
+    local base = c.series:CreateTexture(nil, "BORDER")
+    base:SetColorTexture(1, 1, 1, 0.15)
+    base:SetHeight(1)
+    base:SetPoint("BOTTOMLEFT", 0, 20)
+    base:SetPoint("BOTTOMRIGHT", 0, 20)
+
+    c.seriesNote = Label(page, "GameFontDisableSmall")
+    c.seriesNote:SetPoint("TOPLEFT", left, "BOTTOMLEFT", 6, -6)
+    c.seriesNote:SetPoint("RIGHT", right, "RIGHT", -6, 0)
+end
+
+local LEVELS_BUILDERS = { leveling = BuildLevelingView, charts = BuildLevelChartsView }
+local LEVELS_REFRESH = { leveling = RefreshLeveling, charts = RefreshLevelCharts }
 
 local function LevelsView()
     local v = ns.cdb.levelsView

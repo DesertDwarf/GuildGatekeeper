@@ -105,3 +105,94 @@ function Levels.Close(members, store, cap, now, opts)
     end)
     return out
 end
+
+-------------------------------------------------------------------------------
+-- Level charts (Levels page, Charts tab, B2·7).
+-------------------------------------------------------------------------------
+local DAY = 86400
+
+local function IsAlt(e) return e.mainGUID ~= nil or e.declaredMain ~= nil end
+
+-- When the history first shows the member at `cap` or higher (not the
+-- baseline: then we don't know when). nil if not seen.
+function Levels.ReachedCapAt(history, cap)
+    if type(history) ~= "table" then return nil end
+    for _, h in ipairs(history) do
+        if not h.base and h.level >= cap then return h.ts end
+    end
+    return nil
+end
+
+-- { atCap, close, avgMain (nil without mains), reached7, reached30 }
+function Levels.Headline(members, store, cap, now)
+    store = store or {}
+    local out = { atCap = 0, close = 0, reached7 = 0, reached30 = 0 }
+    local sum, mains = 0, 0
+    for _, e in ipairs(members or {}) do
+        local lv = e.level
+        if type(lv) == "number" then
+            if lv >= cap then out.atCap = out.atCap + 1
+            elseif lv >= cap - Levels.RANGE then out.close = out.close + 1 end
+            if not IsAlt(e) then
+                sum, mains = sum + lv, mains + 1
+            end
+            local m = store[e.guid]
+            local at = Levels.ReachedCapAt(m and m.levels, cap)
+            if at and at > now - 7 * DAY then out.reached7 = out.reached7 + 1 end
+            if at and at > now - 30 * DAY then out.reached30 = out.reached30 + 1 end
+        end
+    end
+    out.avgMain = mains > 0 and sum / mains or nil
+    return out
+end
+
+-- Level spread in bands of 10 (1-9, 10-19, ..., the 10 below the cap) and
+-- the cap itself: { { label, low, high, count }, ... }, lowest first.
+function Levels.Bands(members, cap)
+    local bands = {}
+    local low = 1
+    while low < cap do
+        local high = math.min(low == 1 and 9 or low + 9, cap - 1)
+        bands[#bands + 1] = { label = low .. "–" .. high, low = low, high = high, count = 0 }
+        low = high + 1
+    end
+    bands[#bands + 1] = { label = tostring(cap), low = cap, high = math.huge, count = 0 }
+    for _, e in ipairs(members or {}) do
+        local lv = e.level
+        if type(lv) == "number" and lv >= 1 then
+            for _, b in ipairs(bands) do
+                if lv >= b.low and lv <= b.high then b.count = b.count + 1 break end
+            end
+        end
+    end
+    return bands
+end
+
+-- Members at the cap per day, from the history (current members only),
+-- for at most `days` days up to today. Returns { start = ts, points = { n, ... } }
+-- (one point per day, oldest first), or nil when there is no history yet.
+function Levels.AtCapSeries(members, store, cap, now, days)
+    store = store or {}
+    days = days or 90
+    local first
+    for _, e in ipairs(members or {}) do
+        local m = store[e.guid]
+        local h = m and m.levels
+        if type(h) == "table" and h[1] and (not first or h[1].ts < first) then first = h[1].ts end
+    end
+    if not first then return nil end
+    local today = math.floor(now / DAY)
+    local startDay = math.max(math.floor(first / DAY), today - days + 1)
+    local points = {}
+    for d = startDay, today do
+        local dayEnd = math.min((d + 1) * DAY - 1, now)
+        local n = 0
+        for _, e in ipairs(members or {}) do
+            local m = store[e.guid]
+            local lv = Levels.LevelAt(m and m.levels, dayEnd)
+            if lv and lv >= cap then n = n + 1 end
+        end
+        points[#points + 1] = n
+    end
+    return { start = startDay * DAY, first = first, points = points }
+end

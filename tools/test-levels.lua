@@ -74,4 +74,31 @@ check("close: ties by levels gained, then name", close[1].e.name == "Bob" and cl
 check("close: row data", close[3].e.name == "Ann" and close[3].gained == 7 and close[3].lastUp == 99 * DAY)
 check("close: mains only", #L.Close(members, store, 60, now, { mainsOnly = true }) == 3)
 
+-- Level charts.
+local capHist = { { ts = 90 * DAY, level = 58, base = true }, { ts = 96 * DAY, level = 60 } }
+local oldCap = { { ts = 50 * DAY, level = 60, base = true } }
+check("reached cap at", L.ReachedCapAt(capHist, 60) == 96 * DAY and L.ReachedCapAt(oldCap, 60) == nil)
+local cm = {
+    { guid = "P", level = 60 }, { guid = "Q", level = 60, mainGUID = "P" }, { guid = "R", level = 55 },
+    { guid = "S", level = 20 }, { guid = "T", level = "?" },
+}
+local cstore = { P = { levels = capHist }, Q = { levels = oldCap } }
+local hl = L.Headline(cm, cstore, 60, now)
+check("headline counts", hl.atCap == 2 and hl.close == 1 and hl.reached7 == 1 and hl.reached30 == 1)
+check("headline average of mains", hl.avgMain == (60 + 55 + 20) / 3)
+check("headline without mains", L.Headline({}, nil, 60, now).avgMain == nil)
+local bands = L.Bands(cm, 60)
+check("bands: 1-9 to 50-59 and 60", #bands == 7 and bands[1].label == "1–9" and bands[6].label == "50–59"
+    and bands[7].label == "60")
+check("band counts", bands[3].count == 1 and bands[6].count == 1 and bands[7].count == 2)
+check("retail cap bands end below the cap", L.Bands({}, 80)[8].label == "70–79")
+local series = L.AtCapSeries(cm, cstore, 60, now, 90)
+check("series starts at the oldest history", series.start == 50 * DAY and #series.points == 51)
+check("series counts at-cap members per day", series.points[#series.points] == 2
+    and series.points[(95 - 50) + 1] == 1)
+local long = L.AtCapSeries({ { guid = "Z", level = 60 } }, { Z = { levels = { { ts = DAY, level = 60, base = true } } } },
+    60, now, 90)
+check("series capped to 90 days", long.start == 11 * DAY and #long.points == 90 and long.first == DAY)
+check("no history: no series", L.AtCapSeries(cm, {}, 60, now) == nil)
+
 print(("test-levels: %d checks passed"):format(pass))
