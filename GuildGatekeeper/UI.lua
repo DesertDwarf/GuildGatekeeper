@@ -4443,15 +4443,238 @@ end
 -- own frame, shifted down below the tabs. Both views hold protected buttons
 -- (Promote; Remove… opens a dialog), so switching waits until combat ends.
 -------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
+-- Recruiting (a tab of the Management page, B2·10): the guild's recruiting
+-- message (Recruit.lua), the same for every officer, and Post to a channel.
+-------------------------------------------------------------------------------
+local BuildRecruitView   -- defined in the block below (keeps the main chunk under Lua's 200-local limit)
+do
+    local rc = {}
+
+    local function MinutesAgo(seconds)
+        local m = math.floor(seconds / 60)
+        if m < 1 then return "just now" end
+        if m < 60 then return m == 1 and "1 minute ago" or (m .. " minutes ago") end
+        local h = math.floor(m / 60)
+        return h == 1 and "1 hour ago" or (h .. " hours ago")
+    end
+
+    local function UpdateCount()
+        local text = ns.Recruit.Clean(rc.edit:GetText())
+        local n = #text
+        rc.count:SetText(("%d / %d"):format(n, ns.Recruit.MAX))
+        local r = ns.Recruit.Get()
+        local saved = r and r.text or ""
+        rc.save:SetEnabled(ns.Recruit.CanEdit() and text ~= saved)
+        rc.revert:SetEnabled(rc.edit:GetText() ~= saved)
+    end
+
+    local function PostedText(base)
+        if not base then return "Pick a channel to post in." end
+        local since = ns.Recruit.SincePosted(base)
+        if not since then return ("Not posted in %s from this account yet."):format(base) end
+        return ("Last posted in %s %s."):format(base, MinutesAgo(since))
+    end
+
+    function UI.RefreshRecruit(force)
+        if not rc.edit then return end
+        local r = ns.Recruit.Get()
+        local canEdit = ns.Recruit.CanEdit()
+        -- Don't overwrite what the player is typing (unless asked to).
+        if force or not rc.dirty then
+            rc.edit:SetText(r and r.text or "")
+            rc.dirty = false
+        end
+        rc.edit:SetEnabled(canEdit)
+        rc.edit:SetTextColor(canEdit and 1 or 0.7, canEdit and 1 or 0.7, canEdit and 1 or 0.7)
+        if r and r.ts and r.text ~= "" then
+            rc.info:SetText(("Last changed by %s, %s"):format(r.by or "?", date("%Y-%m-%d %H:%M", r.ts)))
+        else
+            rc.info:SetText(IsGuildLeader() and "No recruiting message yet. Write one above and Save."
+                or "No recruiting message yet. The Guild Master writes it.")
+        end
+        rc.save:SetShown(canEdit)
+        rc.revert:SetShown(canEdit)
+        rc.readOnly:SetShown(not canEdit)
+        rc.allow:SetChecked(r and r.allowOfficers or false)
+        rc.allow:SetEnabled(IsGuildLeader() and true or false)
+        rc.allow.Text:SetFontObject(IsGuildLeader() and "GameFontHighlight" or "GameFontDisable")
+        rc.channel:GenerateMenu()
+        local base = ns.cdb.recruitChannel
+        rc.post:SetEnabled(base ~= nil and r ~= nil and (r.text or "") ~= "")
+        rc.chatBox:SetEnabled(r ~= nil and (r.text or "") ~= "")
+        rc.status:SetText(PostedText(base))
+        UpdateCount()
+    end
+
+    local function DoPost(base)
+        local ok, why = ns.Recruit.Post(base)
+        if not ok then ns.Print(why) end
+        UI.RefreshRecruit()
+    end
+
+    local function Post()
+        local base = ns.cdb.recruitChannel
+        if not base then return end
+        local since = ns.Recruit.SincePosted(base)
+        if since and since < ns.Recruit.COOLDOWN then
+            StaticPopupDialogs.GUILDGATEKEEPER_REPOST = StaticPopupDialogs.GUILDGATEKEEPER_REPOST or {
+                text = "You posted the recruiting message in %s %s.\n\nPost it again?",
+                button1 = YES, button2 = NO,
+                OnAccept = function(_, data) DoPost(data) end,   -- a click, so posting is allowed
+                timeout = 0, whileDead = true, hideOnEscape = true,
+            }
+            StaticPopup_Show("GUILDGATEKEEPER_REPOST", base, MinutesAgo(since), base)
+            return
+        end
+        DoPost(base)
+    end
+
+    -- Opens the chat box with "/<channel number> <message>": Enter posts it.
+    local function PutInChatBox()
+        local r = ns.Recruit.Get()
+        if not (r and r.text and r.text ~= "") then return end
+        local c = ns.cdb.recruitChannel and ns.Recruit.FindChannel(ns.cdb.recruitChannel)
+        local text = c and ("/" .. c.id .. " " .. r.text) or r.text
+        local open = (ChatFrameUtil and ChatFrameUtil.OpenChat) or ChatFrame_OpenChat
+        if open then open(text) end
+    end
+
+    function BuildRecruitView(page)
+        local intro = Label(page, "GameFontHighlight",
+            "The guild's recruiting message. Everyone who runs Guild Gatekeeper gets the same text, so every "
+            .. "officer posts the same thing.")
+        intro:SetPoint("TOPLEFT", 18, -40)
+        intro:SetPoint("RIGHT", -18, 0)
+        intro:SetWordWrap(true)
+
+        local box = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
+        Skin("Inset", box)
+        box:SetPoint("TOPLEFT", 12, -72)
+        box:SetPoint("RIGHT", -12, 0)
+        box:SetHeight(84)
+        local edit = CreateFrame("EditBox", nil, box)
+        edit:SetMultiLine(true)
+        edit:SetAutoFocus(false)
+        edit:SetFontObject(ChatFontNormal or GameFontHighlight)
+        edit:SetPoint("TOPLEFT", 10, -8)
+        edit:SetPoint("BOTTOMRIGHT", -10, 8)
+        edit:SetMaxBytes(ns.Recruit.MAX + 1)
+        edit:SetScript("OnEscapePressed", edit.ClearFocus)
+        edit:SetScript("OnTextChanged", function(_, userInput)
+            if userInput then rc.dirty = true end
+            UpdateCount()
+        end)
+        box:EnableMouse(true)
+        box:SetScript("OnMouseDown", function() if edit:IsEnabled() then edit:SetFocus() end end)
+        rc.edit = edit
+
+        rc.count = Label(page, "GameFontDisableSmall")
+        rc.count:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", -4, -6)
+        rc.count:SetJustifyH("RIGHT")
+
+        rc.save = Button(page, SAVE or "Save", 90, function()
+            if ns.Recruit.SetText(edit:GetText(), ns.Safe(UnitName("player"))) then
+                edit:ClearFocus()
+                UI.RefreshRecruit(true)
+            end
+        end)
+        rc.save:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -6)
+        rc.revert = Button(page, "Undo changes", 110, function()
+            edit:ClearFocus()
+            UI.RefreshRecruit(true)
+        end)
+        rc.revert:SetPoint("LEFT", rc.save, "RIGHT", 8, 0)
+        rc.readOnly = Label(page, "GameFontDisableSmall",
+            "Only the Guild Master can change it (or officers, if the Guild Master allows it).")
+        rc.readOnly:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 4, -10)
+        rc.info = Label(page, "GameFontDisableSmall")
+        rc.info:SetPoint("TOPLEFT", rc.save, "BOTTOMLEFT", 4, -8)
+
+        local allow = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+        allow:SetSize(24, 24)
+        allow:SetPoint("TOPLEFT", rc.info, "BOTTOMLEFT", -6, -8)
+        allow.Text:ClearAllPoints()
+        allow.Text:SetPoint("LEFT", allow, "RIGHT", 4, 0)
+        allow.Text:SetText("Officers can change the message")
+        allow:SetMotionScriptsWhileDisabled(true)
+        allow:SetScript("OnClick", function(self)
+            ns.Recruit.SetAllowOfficers(self:GetChecked(), ns.Safe(UnitName("player")))
+            UI.RefreshRecruit()
+        end)
+        allow:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText("Officers can change the message", 1, 1, 1)
+            GameTooltip:AddLine("Off: only the Guild Master edits it. Officers can always post it.", nil, nil, nil, true)
+            if not IsGuildLeader() then GameTooltip:AddLine("Only the Guild Master can change this.", 1, 0.3, 0.3, true) end
+            GameTooltip:Show()
+        end)
+        allow:SetScript("OnLeave", GameTooltip_Hide)
+        Skin("Checkbox", allow)
+        rc.allow = allow
+
+        local postTitle = Label(page, "GameFontNormal", "Post it")
+        postTitle:SetPoint("TOPLEFT", allow, "BOTTOMLEFT", 6, -18)
+        local chLabel = Label(page, "GameFontHighlight", "Channel:")
+        chLabel:SetPoint("TOPLEFT", postTitle, "BOTTOMLEFT", 0, -14)
+        local dd = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+        dd:SetWidth(200)
+        dd:SetPoint("LEFT", chLabel, "RIGHT", 10, 0)
+        dd:SetDefaultText("Pick a channel")
+        dd:SetupMenu(function(_, root)
+            local list = ns.Recruit.Channels()
+            if #list == 0 then root:CreateTitle("You aren't in any channels") end
+            for _, c in ipairs(list) do
+                root:CreateRadio(c.id .. ". " .. c.base,
+                    function(base) return ns.cdb.recruitChannel == base end,
+                    function(base)
+                        ns.cdb.recruitChannel = base
+                        UI.RefreshRecruit()
+                    end, c.base)
+            end
+        end)
+        Skin("Dropdown", dd)
+        rc.channel = dd
+        rc.post = Button(page, "Post", 80, Post)
+        rc.post:SetPoint("LEFT", dd, "RIGHT", 10, 0)
+        rc.post:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText("Post the recruiting message", 1, 1, 1)
+            GameTooltip:AddLine("Sends it to the channel now, as you. If you posted there in the last "
+                .. "10 minutes, you're asked first.", nil, nil, nil, true)
+            GameTooltip:Show()
+        end)
+        rc.post:SetScript("OnLeave", GameTooltip_Hide)
+        rc.chatBox = Button(page, "Put in chat box", 130, PutInChatBox)
+        rc.chatBox:SetPoint("LEFT", rc.post, "RIGHT", 8, 0)
+        rc.chatBox:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText("Put in chat box", 1, 1, 1)
+            GameTooltip:AddLine("Opens the chat box with the message (and the channel), so you can change it "
+                .. "before pressing Enter.", nil, nil, nil, true)
+            GameTooltip:Show()
+        end)
+        rc.chatBox:SetScript("OnLeave", GameTooltip_Hide)
+        rc.status = Label(page, "GameFontDisableSmall")
+        rc.status:SetPoint("TOPLEFT", chLabel, "BOTTOMLEFT", 0, -14)
+
+        page:SetScript("OnShow", function() UI.RefreshRecruit() end)
+        ns.Recruit.onReceived = function()
+            if page:IsVisible() then UI.RefreshRecruit() end
+        end
+    end
+end
+
 local MGMT_VIEWS = {
     { key = "promotions", label = "Promotions" },
     { key = "inactive", label = "Inactive" },
+    { key = "recruiting", label = "Recruiting" },
 }
 local MGMT_TAB_HEIGHT = 30
 
 local function MgmtView()
     local v = ns.cdb.mgmtView
-    return (v == "inactive" or v == "promotions") and v or "promotions"
+    return (v == "inactive" or v == "promotions" or v == "recruiting") and v or "promotions"
 end
 
 function UI.RefreshManagement()
@@ -4465,7 +4688,9 @@ function UI.RefreshManagement()
     if not InCombatLockdown() then
         for key, f in pairs(mgmtUI.views) do f:SetShown(key == view) end
     end
-    if view == "inactive" then UI.RefreshInactive() else RefreshPromotions() end
+    if view == "inactive" then UI.RefreshInactive()
+    elseif view == "recruiting" then UI.RefreshRecruit()
+    else RefreshPromotions() end
 end
 
 function UI.SetManagementView(key)
@@ -4515,6 +4740,7 @@ local function BuildManagementPage(page)
 
     BuildPromotionsView(mgmtUI.views.promotions)
     BuildInactivePage(mgmtUI.views.inactive)
+    BuildRecruitView(mgmtUI.views.recruiting)
     mgmtUI.views[MgmtView()]:Show()
 end
 

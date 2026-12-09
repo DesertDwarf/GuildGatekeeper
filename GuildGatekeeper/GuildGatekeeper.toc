@@ -27,6 +27,7 @@ Version.lua
 Changelog.lua
 WhatsNew.lua
 Promotions.lua
+Recruit.lua
 Comms.lua
 Inspect.lua
 Gear.lua

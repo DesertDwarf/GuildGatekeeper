@@ -9,6 +9,7 @@
 --   T1;order;rankName;ts                      GM's officer rank (links alts)
 --   P1;page,page|-;ts                         GM's officers-only pages
 --   R1;ts;order,days,level,online|...|-       GM's promotion rules (Promotions.lua)
+--   RC1;ts;allow;part;parts;text              recruiting message, 1-2 pieces (Recruit.lua)
 --   D1;count;newestTs                         alt-link digest (whisper)
 --   Q1                                        "send me all alt links" (whisper)
 --   L1;altGUID;mainGUID;ts / U1;altGUID;ts    one alt link / unlink record
@@ -25,7 +26,8 @@
 --
 -- Trust: anyone can send on this prefix. Reports are display-only ("shared by
 -- addon"); alt-link records are accepted only from the GM or from ranks at or
--- above the GM's threshold (O2 likewise); T1, P1 and R1 only from the GM (rank 1).
+-- above the GM's threshold (O2 likewise); T1, P1 and R1 only from the GM (rank 1);
+-- RC1 from the GM, or from officers while the GM allows them to edit it.
 -- M1 and O1 only ever describe the sending character itself.
 local _, ns = ...
 
@@ -363,6 +365,15 @@ local function SendRules(channel, target)
     if msg then Send(msg, channel, target) end
 end
 
+-- The recruiting message: on a change to everyone; to a newcomer only from
+-- the GM or whoever last changed it, so one copy arrives, not one per officer.
+local function SendRecruit(channel, target)
+    local r = ns.Recruit.Get()
+    if not r then return end
+    if target and not IsGuildLeader() and r.by ~= ns.Safe(UnitName("player")) then return end
+    for _, msg in ipairs(ns.Recruit.Messages()) do Send(msg, channel, target) end
+end
+
 local function AnswerHello(sender)
     if greeted[sender] then return end
     greeted[sender] = true
@@ -373,6 +384,7 @@ local function AnswerHello(sender)
         SendThreshold("WHISPER", sender)
         SendPages("WHISPER", sender)
         SendRules("WHISPER", sender)
+        SendRecruit("WHISPER", sender)
         SendDigest(sender)
         local declared = ns.Declared.Message()
         if declared then Send(declared, "WHISPER", sender) end
@@ -468,6 +480,12 @@ handlers.R1 = function(parts, entry)
     local ts = tonumber(parts[2])
     if not (ts and parts[3]) then return end
     ns.Promotions.ApplyRemote(ts, parts[3])
+end
+
+handlers.RC1 = function(parts, entry)
+    if ns.Recruit.Receive(table.concat(parts, ";"), entry, CanSendLinks(entry)) then
+        if ns.Recruit.onReceived then ns.Recruit.onReceived() end
+    end
 end
 
 handlers.D1 = function(parts, _, sender)
@@ -646,6 +664,9 @@ ns.Alts.onPages = function()
 end
 ns.Promotions.onRules = function()
     SendRules("GUILD")
+end
+ns.Recruit.onChange = function()
+    if IsInGuild() then SendRecruit("GUILD") end
 end
 
 local function AskConsent()

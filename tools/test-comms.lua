@@ -69,7 +69,7 @@ local ns = {
     version = "0.2.0-dev",
     db = { settings = { shareData = true } },
 }
-for _, f in ipairs({ "Roster", "Alts", "Declared", "Roles", "Promotions", "Comms", "Inspect" }) do
+for _, f in ipairs({ "Roster", "Alts", "Declared", "Roles", "Promotions", "Recruit", "Comms", "Inspect" }) do
     assert(loadfile("../GuildGatekeeper/" .. f .. ".lua"))("GuildGatekeeper", ns)
 end
 local Roster, Alts, Comms = ns.Roster, ns.Alts, ns.Comms
@@ -335,7 +335,23 @@ receive("H1;0.2.0-dev", "Newt Newcomer")
 check("rules sent to a new GG user", anySent(drain(), "^R1;%d+;3,30,0,0|4,14,20,7$", "Newt Newcomer"))
 P.SetRules({})
 check("GM can clear the rules", not P.HasRules() and P.Message():find("^R1;%d+;%-$") ~= nil)
+
+-- Recruiting message (RC1): the GM's goes to everyone; newcomers get it from the GM.
+local Rc = ns.Recruit
+drain()
+check("GM saves the recruiting message", Rc.SetText("Recruiting; all welcome", "Me Self"))
+check("recruiting message broadcast", anySent(drain(), "^RC1;%d+;0;1;1;Recruiting; all welcome$", nil))
+local REX = member("Player-1-0011", "Rex Recruit", 4)
+Roster.members[#Roster.members + 1] = REX
+Roster.byGUID[REX.guid] = REX
+receive("H1;0.2.0-dev", "Rex Recruit")
+check("recruiting message sent to a new GG user", anySent(drain(), "^RC1;%d+;0;1;1;Recruiting", "Rex Recruit"))
 isGM = false
+g.recruit = nil
+receive("RC1;5000;1;1;1;Fake", "Manny Member")
+check("member can't set the recruiting message", Rc.Get() == nil)
+receive("RC1;5000;1;1;1;From the GM", "Grand Master")
+check("GM's recruiting message received", Rc.Get() and Rc.Get().text == "From the GM" and Rc.Get().allowOfficers)
 
 -- Chosen roles: O1 (own), O2 (officers); officer > player > automatic.
 local Ro = ns.Roles
