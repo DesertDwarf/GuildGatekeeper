@@ -277,6 +277,12 @@ check("parse rejects junk", Comms.ParseTalents("Holy;31") == nil and Comms.Parse
 check("retail sends no talents", Comms.BuildTalents() == nil)
 ns.Inspect.SelfTalents = function() return { { name = "Beast: Mastery", points = 21 }, { name = "Marks,man", points = 5 } } end
 check("talent message strips separators", Comms.BuildTalents() == "TP1;Beast Mastery:21,Marksman:5")
+-- 14 Cyrillic letters (28 bytes) + "Ж" would end mid-letter at 30 bytes if cut blindly.
+ns.Inspect.SelfTalents = function() return { { name = "Ab" .. ("Ж"):rep(15), points = 1 }, { name = "x", points = 0 } } end
+check("long names cut on a whole letter", Comms.BuildTalents() == "TP1;Ab" .. ("Ж"):rep(14) .. ":1,x:0")
+check("received names with escape codes rejected", Comms.ParseTalents("|cffff0000Holy|r:31,Shadow:0") == nil
+    and Comms.ParseTalents("Holy|T1:0:0|t:31,Shadow:0") == nil)
+ns.Inspect.SelfTalents = function() return { { name = "Beast: Mastery", points = 21 }, { name = "Marks,man", points = 5 } } end
 drain()
 Comms.BroadcastSelf()
 out = drain()

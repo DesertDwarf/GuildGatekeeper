@@ -195,7 +195,18 @@ local function BuildTalents()
     if not trees then return nil end
     local parts = {}
     for i, t in ipairs(trees) do
-        parts[i] = (t.name:gsub("[;:,|%c]", "")):sub(1, 30) .. ":" .. t.points
+        -- At most 30 bytes, cut on a whole UTF-8 letter (ruRU/CJK names).
+        local name = (t.name:gsub("[;:,|%c]", "")):sub(1, 30)
+        -- Drop a trailing letter that the cut left incomplete: find where the
+        -- last letter starts (a byte that isn't 128-191) and check its length.
+        local start = #name
+        while start > 0 and name:byte(start) >= 128 and name:byte(start) < 192 do start = start - 1 end
+        if start > 0 then
+            local lead = name:byte(start)
+            local need = lead >= 240 and 4 or lead >= 224 and 3 or lead >= 192 and 2 or 1
+            if #name - start + 1 < need then name = name:sub(1, start - 1) end
+        end
+        parts[i] = name .. ":" .. t.points
     end
     return "TP1;" .. table.concat(parts, ",")
 end
@@ -303,6 +314,7 @@ local function ParseTalents(text)
         local name, points = pair:match("^([^:]+):(%d+)$")
         points = tonumber(points)
         if not (name and points and #name <= 30 and points <= 100) then return nil end
+        if name:find("[|%c]") then return nil end   -- no color, texture, or link codes
         trees[#trees + 1] = { name = name, points = points }
     end
     if #trees < 2 or #trees > 5 then return nil end
