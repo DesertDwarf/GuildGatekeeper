@@ -8,7 +8,7 @@ ns.UI = UI
 local NAV_WIDTH = 150        -- left sidebar
 local WIDTH, HEIGHT = NAV_WIDTH + 1040, 540         -- default size
 local MIN_WIDTH, MIN_HEIGHT = NAV_WIDTH + 1020, 540  -- toolbar fits at 1020; the detail panel needs 540 px of height
-local COMPACT_WIDTH = 580   -- just the rank list, used while docked to Blizzard's rank panel
+local COMPACT_WIDTH = 640   -- just the rank list (rows end at 616 px with Up/Down/Delete), used while docked to Blizzard's rank panel
 local ROW_HEIGHT = 18
 local DETAIL_WIDTH = 300
 
@@ -154,6 +154,9 @@ function UI.EnterCompact()
     UI.Show("ranks")
     frame:SetWidth(COMPACT_WIDTH)
     if UI.grip then UI.grip:Hide() end
+    -- The logo badge would cover the page's first line (no sidebar under it
+    -- here) and crowd Blizzard's panel beside it.
+    if UI.badge then UI.badge:Hide() end
     nav.frame:Hide()
     nav.divider:Hide()
     UI.AnchorPage(pages.ranks, true)
@@ -168,6 +171,7 @@ function UI.ExitCompact()
     end
     UI.compact = false
     if UI.grip then UI.grip:Show() end
+    if UI.badge then UI.badge:Show() end
     nav.frame:Show()
     nav.divider:SetShown(skin ~= nil)
     UI.AnchorPage(pages.ranks, false)
