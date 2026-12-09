@@ -17,7 +17,7 @@ Guild management for members and officers: a fuller roster with alts, charts, pr
 
 - Class: Addons. Allow Comments: on. Unlisted: off (Ric wants it findable).
 - Main category: Guild. Additional: Tooltip, Bags & Inventory (guild bank copy), Professions.
-- Game versions on upload: match the TOC (retail 120105 = 12.1.5, Forever 16001 = 1.60.1).
+- Game versions on upload: match the TOC (retail 120107 = 12.1.7, Forever 16001 = 1.60.1).
 - License: MIT. File release type: Beta (Alpha-only projects aren't in the CurseForge app).
 - File display name: `Guild Gatekeeper <version>`, e.g. `Guild Gatekeeper 0.4.0-beta.5`.
 

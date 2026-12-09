@@ -1,4 +1,4 @@
-## Interface: 16001, 120105
+## Interface: 16001, 120107
 ## Title: Guild Gatekeeper
 ## Notes: Guild roster, alt linking, and rank management for WoW: Forever and retail.
 ## Author: Ric Fischer

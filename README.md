@@ -1,6 +1,6 @@
 # Guild Gatekeeper
 
-A guild-management addon for **World of Warcraft: Forever** and **retail (Midnight)** (`## Interface: 16001, 120105`).
+A guild-management addon for **World of Warcraft: Forever** and **retail (Midnight)** (`## Interface: 16001, 120107`).
 
 > **Status:** public beta on CurseForge (see `CHANGELOG.md`). Formerly named Guild Guardian (until 0.4.0-beta.1).
 
