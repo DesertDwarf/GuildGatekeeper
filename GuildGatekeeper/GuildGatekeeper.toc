@@ -4,7 +4,7 @@
 ## Author: Ric Fischer
 ## Category: Guild
 ## IconTexture: Interface\AddOns\GuildGatekeeper\Media\Logo
-## Version: 0.4.0-beta.4
+## Version: 0.4.0-beta.5
 ## SavedVariables: GuildGatekeeperDB
 ## SavedVariablesPerCharacter: GuildGatekeeperCharDB
 ## OptionalDeps: EllesmereUI
