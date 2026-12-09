@@ -18,6 +18,7 @@ in-game What's new window shows that name in gold.
 - Member details can pop out: Settings > Window > "Member details: Beside the window" puts the details panel in its own frame on the window's right edge, so the roster list gets the full width. It moves, resizes, and scales with the window. Hide details (or its close button) still hides it. Not during combat.
 - Leveling tab (Levels page): everyone within 10 levels of the cap (50–59 on Forever), highest first, with their last level-up and levels gained in the last 7 days. It uses the class bar, "Active in the last 14 days", and "Mains only". Level-ups count from when Guild Gatekeeper started recording them on your computer.
 - Charts tab (Levels page): headline numbers (members at the cap, within 10 of it, average main level, who reached the cap this week and in the last 30 days), the level spread in bands of 10, and how many members were at the cap each day for the last 90 days. History comes from your own computer's roster scans, so it starts the day you install this version.
+- Gear window: "Gear…" in a member's details (or clicking their "Spec & item level") shows their equipped items laid out like the character sheet, with each item's level, the average item level, and when it was shared or inspected. Hover an item for its tooltip; shift-click links it in chat. It follows your roster selection while open. On retail, inspected gear also shows missing enchants (shared gear lists items only, so its enchants show as unknown).
 
 ## 0.4.0-beta.4 (2026-12-04)
 

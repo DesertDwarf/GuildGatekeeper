@@ -29,6 +29,7 @@ WhatsNew.lua
 Promotions.lua
 Comms.lua
 Inspect.lua
+Gear.lua
 Tooltips.lua
 ChatMains.lua
 Group.lua

@@ -258,17 +258,23 @@ local function ReadItemLevel(unit)
     return math.floor(v + 0.5)
 end
 
+-- Item IDs by slot, plus the full links (they carry enchants and the real
+-- item level, for the gear window).
 local function ReadItems(unit)
-    local items, any = {}, false
+    local items, links, any = {}, {}, false
     for slot = 1, 19 do
         local ok, id = pcall(GetInventoryItemID, unit, slot)
         id = ok and ns.Safe(id)
         if type(id) == "number" and id > 0 then
             items[slot] = id
             any = true
+            local okL, link = pcall(GetInventoryItemLink, unit, slot)
+            link = okL and ns.Safe(link)
+            if type(link) == "string" and #link < 400 then links[slot] = link end
         end
     end
-    return any and items or nil
+    if not any then return nil end
+    return items, next(links) and links or nil
 end
 
 local function Read(unit, guid)
@@ -277,11 +283,12 @@ local function Read(unit, guid)
     if not (members and e) then return end
     local specID, specName = ReadSpec(unit)
     local ilvl = ReadItemLevel(unit)
-    local items = ReadItems(unit)
+    local items, links = ReadItems(unit)
     if not (specName or ilvl or items) then return end
     local m = members[guid] or {}
     m.name = e.name
-    m.inspected = { specID = specID, specName = specName, ilvl = ilvl, items = items, ts = GetServerTime() }
+    m.inspected = { specID = specID, specName = specName, ilvl = ilvl, items = items, links = links,
+        ts = GetServerTime() }
     members[guid] = m
     ns.Roster.Reannotate()
 end

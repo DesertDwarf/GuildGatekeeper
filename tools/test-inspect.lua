@@ -34,6 +34,7 @@ stub("GetSpecializationInfoByID", function(id)
 end)
 stub("C_PaperDollInfo", { GetInspectItemLevel = function(u) return ilvlByGUID[units[u].guid] end })
 stub("GetInventoryItemID", function(u, slot) return slot == 5 and 2870 or nil end)
+stub("GetInventoryItemLink", function(u, slot) return slot == 5 and "|Hitem:2870:1843::::|h[Shining Chest]|h" or nil end)
 stub("CreateFrame", function() return { RegisterEvent = function() end, SetScript = function() end } end)
 -- Forever self: placeholder spec, talents in three trees (Ric: Beast Mastery).
 local treeSpent = { [11] = 21, [12] = 5, [13] = 0 }
@@ -86,6 +87,7 @@ local a = g.members.A.inspected
 check("ilvl rounded", a.ilvl == 20)
 check("placeholder spec dropped", a.specName == nil and a.specID == nil)
 check("gear stored", a.items[5] == 2870)
+check("item links stored for the gear window", a.links and a.links[5]:find("item:2870:1843", 1, true) and a.links[1] == nil)
 check("reannotated", reannotated == 1)
 
 -- Same member again soon: skipped (fresh).

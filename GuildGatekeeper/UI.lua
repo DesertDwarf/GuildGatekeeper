@@ -762,43 +762,16 @@ end
 -- Gear: equipped items by slot, from inspect (others) or the character itself.
 -- Shown as a tooltip when hovering the "Spec & item level" field.
 -------------------------------------------------------------------------------
-local GEAR_SLOTS = {
-    { 1, "HEADSLOT" }, { 2, "NECKSLOT" }, { 3, "SHOULDERSLOT" }, { 15, "BACKSLOT" },
-    { 5, "CHESTSLOT" }, { 4, "SHIRTSLOT" }, { 19, "TABARDSLOT" }, { 9, "WRISTSLOT" },
-    { 10, "HANDSSLOT" }, { 6, "WAISTSLOT" }, { 7, "LEGSSLOT" }, { 8, "FEETSLOT" },
-    { 11, "FINGER0SLOT" }, { 12, "FINGER1SLOT" }, { 13, "TRINKET0SLOT" }, { 14, "TRINKET1SLOT" },
-    { 16, "MAINHANDSLOT" }, { 17, "SECONDARYHANDSLOT" }, { 18, "RANGEDSLOT" },
-}
-
-local function GearOf(e)
-    if not e then return nil end
-    if e.isSelf then
-        local items = {}
-        for _, s in ipairs(GEAR_SLOTS) do
-            local ok, id = pcall(GetInventoryItemID, "player", s[1])
-            id = ok and ns.Safe(id)
-            if type(id) == "number" and id > 0 then items[s[1]] = id end
-        end
-        return next(items) and items or nil, nil
-    end
-    -- Shared (G1) or inspected, whichever is newer.
-    local r, i = e.reported, e.inspected
-    local shared = r and r.items and { r.items, r.gearTs or r.ts, "Shared" }
-    local seen = i and i.items and { i.items, i.ts, "Inspected" }
-    local pick = shared and seen and ((shared[2] or 0) >= (seen[2] or 0) and shared or seen) or shared or seen
-    if not pick then return nil end
-    return pick[1], pick[2], pick[3]
-end
-
 local gearPending = false
 local function ShowGearTooltip(owner, e)
-    local items, ts, source = GearOf(e)
-    if not items then return end
+    local g = ns.Gear.Of(e)
+    if not g then return end
+    local items, ts, source = g.items, g.ts, g.source
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:SetText(e.isSelf and "Your gear" or (e.name .. "'s gear"), 1, 1, 1)
     if ts then GameTooltip:AddLine((source or "Inspected") .. " " .. date("%Y-%m-%d %H:%M", ts), 0.6, 0.6, 0.6) end
     local loading = false
-    for _, s in ipairs(GEAR_SLOTS) do
+    for _, s in ipairs(ns.Gear.SLOTS) do
         local id = items[s[1]]
         if id then
             local name, _, quality, _, _, _, _, _, _, icon = C_Item.GetItemInfo(id)
@@ -815,6 +788,8 @@ local function ShowGearTooltip(owner, e)
             end
         end
     end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Click for the gear window (Gear…).", 0.6, 0.6, 0.6)
     GameTooltip:Show()
     -- Item names arrive from the server: redraw once they have.
     if loading and not gearPending then
@@ -912,6 +887,7 @@ local function RefreshDetail()
         detail.linkAlt:Disable()
         detail.setMain:Disable()
         detail.unlink:Disable()
+        detail.gear:Disable()
         return
     end
     detail.name:SetText(ClassColored(e.name, e.classFile))
@@ -939,6 +915,8 @@ local function RefreshDetail()
     local canEditNote = e.isSelf or (CanEditPublicNote and CanEditPublicNote())
         or (C_GuildInfo.CanEditOfficerNote and C_GuildInfo.CanEditOfficerNote())
     ns.Secure.SetFrameShown(detail.notes, canEditNote and true or false)
+    detail.gear:SetEnabled(ns.Gear.Of(e) ~= nil)
+    if UI.RefreshGearWindow then UI.RefreshGearWindow(e) end
 end
 
 function UI.Select(entry)
@@ -2779,6 +2757,247 @@ function UI.ShowWhatsNew(entries, from)
     d.bar:SetShown(d.scroll:HasScrollableExtent())
 end
 
+-------------------------------------------------------------------------------
+-- Gear window (B2·8): a member's equipped items laid out like the character
+-- sheet. Data and rules are in Gear.lua. Follows the roster selection while
+-- open. Hover an item for the game's tooltip; shift-click links it.
+-------------------------------------------------------------------------------
+do
+    local GEAR_W, GEAR_H = 620, 548
+    local SLOT, ROW, TEXT_W, BOTTOM_TEXT_W = 38, 44, 210, 140
+    local gearDialog
+    local gearEntryGUID
+    local gearLoading = false
+
+    local function SlotLabel(token, slot)
+        return _G[token] or ("Slot " .. slot)
+    end
+
+    local function MakeSlot(parent, s, side)
+        local slot, token = s[1], s[2]
+        local b = CreateFrame("Button", nil, parent)
+        b:SetSize(SLOT, SLOT)
+        b.slot, b.token = slot, token
+        local ok, _, emptyTex = pcall(GetInventorySlotInfo, token)
+        b.emptyTex = ok and emptyTex or nil
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetAllPoints()
+        b.border = b:CreateTexture(nil, "OVERLAY")
+        b.border:SetAllPoints()
+        b.border:SetTexture("Interface\\Common\\WhiteIconFrame")
+        b.name = Label(parent, "GameFontHighlightSmall")
+        b.info = Label(parent, "GameFontDisableSmall")
+        local w = side == "bottom" and BOTTOM_TEXT_W or TEXT_W
+        b.name:SetWidth(w)
+        b.info:SetWidth(w)
+        if side == "right" then
+            b.name:SetJustifyH("RIGHT")
+            b.info:SetJustifyH("RIGHT")
+            b.name:SetPoint("TOPRIGHT", b, "TOPLEFT", -8, -4)
+        else
+            b.name:SetPoint("TOPLEFT", b, "TOPRIGHT", 8, -4)
+        end
+        b.info:SetPoint(side == "right" and "TOPRIGHT" or "TOPLEFT", b.name,
+            side == "right" and "BOTTOMRIGHT" or "BOTTOMLEFT", 0, -3)
+        b:RegisterForClicks("LeftButtonUp")
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if self.link then
+                GameTooltip:SetHyperlink(self.link)
+            elseif self.id then
+                GameTooltip:SetItemByID(self.id)
+            else
+                GameTooltip:SetText(SlotLabel(self.token, self.slot), 1, 1, 1)
+                GameTooltip:AddLine("Empty", 0.6, 0.6, 0.6)
+            end
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+        b:SetScript("OnClick", function(self)
+            if not (self.id and IsModifiedClick("CHATLINK")) then return end
+            local link = self.link
+            if not link then
+                local _, l = C_Item.GetItemInfo(self.id)
+                link = l
+            end
+            if link then ChatEdit_InsertLink(link) end
+        end)
+        return b
+    end
+
+    local function BuildGearDialog()
+        local d = BuildActionDialog("GuildGatekeeperGearDialog", "Gear", GEAR_H)
+        d:SetWidth(GEAR_W)
+        d.cancel:SetText(CLOSE or "Close")
+        d.prompt:Hide()
+        d.who = Label(d, "GameFontNormalLarge")
+        d.who:SetPoint("TOPLEFT", 18, -34)
+        d.sub = Label(d, "GameFontHighlightSmall")
+        d.sub:SetPoint("TOPLEFT", d.who, "BOTTOMLEFT", 0, -5)
+        d.avg = Label(d, "GameFontNormalLarge")
+        d.avg:SetPoint("TOPRIGHT", -18, -34)
+        d.avg:SetJustifyH("RIGHT")
+        d.source = Label(d, "GameFontDisableSmall")
+        d.source:SetPoint("TOPRIGHT", d.avg, "BOTTOMRIGHT", 0, -5)
+        d.source:SetJustifyH("RIGHT")
+        d.slots = {}
+        local top = -92
+        for i, s in ipairs(ns.Gear.LEFT) do
+            local b = MakeSlot(d, s, "left")
+            b:SetPoint("TOPLEFT", 16, top - (i - 1) * ROW)
+            d.slots[s[1]] = b
+        end
+        for i, s in ipairs(ns.Gear.RIGHT) do
+            local b = MakeSlot(d, s, "right")
+            b:SetPoint("TOPRIGHT", -16, top - (i - 1) * ROW)
+            d.slots[s[1]] = b
+        end
+        d.bottomY = top - 8 * ROW - 8
+        d.bottom = {}
+        for _, s in ipairs(ns.Gear.BOTTOM) do
+            local b = MakeSlot(d, s, "bottom")
+            d.slots[s[1]] = b
+            d.bottom[#d.bottom + 1] = b
+        end
+        d.enchants = Label(d, "GameFontHighlightSmall")
+        d.enchants:SetPoint("BOTTOMLEFT", 18, 18)
+        d.enchants:SetPoint("RIGHT", d.cancel, "LEFT", -12, 0)
+        d.enchants:SetWordWrap(true)
+        d.enchants:SetMaxLines(2)
+        table.insert(UISpecialFrames, "GuildGatekeeperGearDialog")   -- Esc closes it
+        gearDialog = d
+    end
+
+    -- Main hand, off hand, and (Forever) ranged, centered under the columns.
+    local function LayoutBottom(d, showRanged)
+        local shown = {}
+        for _, b in ipairs(d.bottom) do
+            local on = b.slot ~= 18 or showRanged
+            b:SetShown(on)
+            b.name:SetShown(on)
+            b.info:SetShown(on)
+            if on then shown[#shown + 1] = b end
+        end
+        local cell, gap = SLOT + 8 + BOTTOM_TEXT_W, 12
+        local x = (GEAR_W - (#shown * cell + (#shown - 1) * gap)) / 2
+        for i, b in ipairs(shown) do
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", x + (i - 1) * (cell + gap), d.bottomY)
+        end
+    end
+
+    local function FillSlot(b, g, forever, checkEnchants)
+        local id = g and g.items[b.slot]
+        local link = id and g.links and g.links[b.slot] or nil
+        b.id, b.link = id, link
+        if not id then
+            b.icon:SetTexture(b.emptyTex or 136528)
+            b.icon:SetDesaturated(true)
+            b.icon:SetAlpha(0.5)
+            b.border:Hide()
+            b.name:SetText("|cff6a6a6a" .. SlotLabel(b.token, b.slot) .. "|r")
+            b.info:SetText("")
+            return
+        end
+        local name, _, quality, _, _, _, _, _, _, icon = C_Item.GetItemInfo(link or id)
+        if not icon and C_Item.GetItemIconByID then icon = C_Item.GetItemIconByID(id) end
+        b.icon:SetTexture(icon or 134400)
+        b.icon:SetDesaturated(false)
+        b.icon:SetAlpha(1)
+        local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality or 1]
+        if c and quality and quality > 1 then
+            b.border:SetVertexColor(c.r, c.g, c.b)
+            b.border:Show()
+        else
+            b.border:Hide()
+        end
+        if not name then
+            gearLoading = true
+            if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+            b.name:SetText("|cff8a8a8aloading…|r")
+        else
+            b.name:SetText(c and c.hex and (c.hex .. name .. "|r") or name)
+        end
+        local parts = {}
+        local lvl = ns.Gear.ItemLevel(id, link, forever)
+        if lvl then parts[#parts + 1] = "item level " .. lvl end
+        if checkEnchants and ns.Gear.ENCHANT_SLOTS[b.slot] then
+            parts[#parts + 1] = ns.Gear.EnchantID(link) == 0 and "|cffff5555no enchant|r" or "|cff40ff40enchanted|r"
+        end
+        b.info:SetText(table.concat(parts, " · "))
+    end
+
+    local function SlotNames(slots)
+        local names = {}
+        for _, slot in ipairs(slots) do
+            local token
+            for _, s in ipairs(ns.Gear.SLOTS) do if s[1] == slot then token = s[2] end end
+            names[#names + 1] = SlotLabel(token, slot)
+        end
+        return table.concat(names, ", ")
+    end
+
+    local function FillGear(e)
+        local d = gearDialog
+        gearEntryGUID = e and e.guid
+        gearLoading = false
+        local g = ns.Gear.Of(e)
+        local forever = ns.Gear.IsForever()
+        d.who:SetText(e and ClassColored(e.name, e.classFile) or "")
+        d.sub:SetText(e and ("Level %s %s"):format(e.level or "?", e.className or "") or "")
+        local avg, estimated = ns.Gear.Average(g, forever)
+        d.avg:SetText(avg and ("Item level %s%d"):format(estimated and "~" or "", avg) or "")
+        if not g then
+            d.source:SetText("")
+        elseif g.source == "Yours" then
+            d.source:SetText("Your character, right now")
+        else
+            d.source:SetText(g.source .. (g.ts and (" " .. date("%Y-%m-%d %H:%M", g.ts)) or ""))
+        end
+        local missing = g and ns.Gear.MissingEnchants(g.items, g.links, forever)
+        for _, b in pairs(d.slots) do FillSlot(b, g, forever, missing ~= nil) end
+        LayoutBottom(d, forever or (g and g.items[18] ~= nil))
+        if not g then
+            d.enchants:SetText("|cff8a8a8aNo gear known for this member yet: they don't share it, and Guild "
+                .. "Gatekeeper hasn't inspected them.|r")
+        elseif forever then
+            d.enchants:SetText("")
+        elseif not missing then
+            d.enchants:SetText("|cff8a8a8aEnchants unknown: shared gear lists the items only. Inspecting them "
+                .. "(target them with inspecting on) shows enchants.|r")
+        elseif #missing == 0 then
+            d.enchants:SetText("|cff40ff40Every enchantable slot is enchanted.|r")
+        else
+            d.enchants:SetText("|cffff5555Missing enchants:|r " .. SlotNames(missing))
+        end
+    end
+
+    function UI.ShowGear(e)
+        if not e then return end
+        if not gearDialog then BuildGearDialog() end
+        FillGear(e)
+        gearDialog:Show()
+    end
+
+    -- From RefreshDetail: follow the roster selection while the window is open.
+    function UI.RefreshGearWindow(e)
+        if not (gearDialog and gearDialog:IsShown() and e) then return end
+        FillGear(e)
+    end
+
+    -- Item names and icons arrive from the server: redraw once they have.
+    local redrawQueued = false
+    ns.On("GET_ITEM_INFO_RECEIVED", function()
+        if not (gearLoading and gearDialog and gearDialog:IsShown()) or redrawQueued then return end
+        redrawQueued = true
+        C_Timer.After(0.2, function()
+            redrawQueued = false
+            local e = gearEntryGUID and ns.Roster.byGUID[gearEntryGUID]
+            if e and gearDialog:IsShown() then FillGear(e) end
+        end)
+    end)
+end
+
 function UI.ShowBugReport()
     if not frame then return end
     if not bugDialog then
@@ -3297,6 +3516,26 @@ local function BuildRosterPage(page)
         self.entry = nil
         GameTooltip_Hide()
     end)
+    gearHover:SetScript("OnMouseUp", function(self)
+        local e = selectedGUID and ns.Roster.byGUID[selectedGUID]
+        if e and ns.Gear.Of(e) then UI.ShowGear(e) end
+    end)
+    -- Gear… opens the character-sheet view (B2·8), on its field's label line.
+    detail.gear = Button(d, "Gear…", 70, function()
+        local e = selectedGUID and ns.Roster.byGUID[selectedGUID]
+        if e then UI.ShowGear(e) end
+    end)
+    detail.gear:SetHeight(18)
+    detail.gear:SetPoint("BOTTOMRIGHT", detail.values.reported, "TOPRIGHT", 0, 0)
+    detail.gear:SetMotionScriptsWhileDisabled(true)
+    detail.gear:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Gear", 1, 1, 1)
+        GameTooltip:AddLine(self:IsEnabled() and "Their equipped items, laid out like the character sheet."
+            or "No gear yet: they don't share it, and Guild Gatekeeper hasn't inspected them.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    detail.gear:SetScript("OnLeave", GameTooltip_Hide)
 
     local function AltButton(text, width, tooltip, onClick)
         local b = Button(d, text, width, function()
