@@ -76,6 +76,13 @@ check("both pieces: joined", R.Receive("RC1;2500;0;2;2;dd", GM, true) and R.Get(
 check("pieces in either order", not R.Receive("RC1;2600;0;2;2;yy", GM, true) and R.Receive("RC1;2600;0;1;2;xx", GM, true)
     and R.Get().text == "xxyy")
 check("escape codes rejected", not R.Receive("RC1;2700;0;1;1;|Hitem:1|h[x]|h", GM, true))
+check("far-future timestamp rejected", not R.Receive("RC1;999999999;0;1;1;Forever", GM, true))
+local multi = ("Ж"):rep(120)   -- 240 bytes: two pieces, the cut between whole letters
+g.recruit = { text = multi, ts = 2650, by = "Gemma" }
+local parts = R.Messages()
+g.recruit = { text = "x", ts = 2650, by = "Gemma" }
+check("multibyte text in two pieces, cut on a letter", #parts == 2 and R.Receive(parts[2]:gsub(";2650;", ";2660;"), GM, true) == false
+    and R.Receive((parts[1]:gsub(";2650;", ";2660;")), GM, true) and R.Get().text == multi)
 check("malformed rejected", not R.Receive("RC1;x;0;1;1;a", GM, true) and not R.Receive("RC1;2800;0;3;2;a", GM, true)
     and not R.Receive("RC1;2800;0;1;3;a", GM, true) and not R.Receive("RC1;2800;5;1;1;a", GM, true))
 
@@ -86,8 +93,10 @@ check("joined channels, disabled left out", #list == 3 and list[2].id == 2 and l
 check("find by base name", R.FindChannel("General").id == 1 and R.FindChannel("Off") == nil)
 g.recruit = { text = "Join us", ts = 1, by = "Gemma" }
 check("not posted yet", R.SincePosted("Trade") == nil)
+C_ChatInfo = { SendChatMessage = function(text, kind, _, id) sent[#sent + 1] = { text = text, kind = kind, id = id, new = true } end }
 local ok = R.Post("Trade")
-check("posted to the channel by number", ok and sent[1].text == "Join us" and sent[1].kind == "CHANNEL" and sent[1].id == 2)
+check("posted to the channel by number, via C_ChatInfo", ok and sent[1].text == "Join us" and sent[1].kind == "CHANNEL"
+    and sent[1].id == 2 and sent[1].new)
 now = now + 120
 check("since posted", R.SincePosted("Trade") == 120)
 local ok2, why = R.Post("Guild Recruitment")

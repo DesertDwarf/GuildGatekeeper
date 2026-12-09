@@ -4460,13 +4460,18 @@ do
     end
 
     local function UpdateCount()
+        if not rc.post then return end   -- still building
         local text = ns.Recruit.Clean(rc.edit:GetText())
         local n = #text
         rc.count:SetText(("%d / %d"):format(n, ns.Recruit.MAX))
         local r = ns.Recruit.Get()
         local saved = r and r.text or ""
-        rc.save:SetEnabled(ns.Recruit.CanEdit() and text ~= saved)
+        local changed = text ~= saved
+        rc.save:SetEnabled(ns.Recruit.CanEdit() and changed)
         rc.revert:SetEnabled(rc.edit:GetText() ~= saved)
+        -- Post sends the saved message, so it waits until changes are saved.
+        rc.post:SetEnabled(ns.cdb.recruitChannel ~= nil and saved ~= "" and not changed)
+        rc.unsaved:SetShown(changed and ns.Recruit.CanEdit())
     end
 
     local function PostedText(base)
@@ -4480,9 +4485,11 @@ do
         if not rc.edit then return end
         local r = ns.Recruit.Get()
         local canEdit = ns.Recruit.CanEdit()
-        -- Don't overwrite what the player is typing (unless asked to).
-        if force or not rc.dirty then
-            rc.edit:SetText(r and r.text or "")
+        -- Don't overwrite what the player is typing (unless asked to), but a
+        -- player who can't edit always sees the real message.
+        local saved = r and r.text or ""
+        if force or not canEdit or not rc.dirty then
+            rc.edit:SetText(saved)
             rc.dirty = false
         end
         rc.edit:SetEnabled(canEdit)
@@ -4501,7 +4508,6 @@ do
         rc.allow.Text:SetFontObject(IsGuildLeader() and "GameFontHighlight" or "GameFontDisable")
         rc.channel:GenerateMenu()
         local base = ns.cdb.recruitChannel
-        rc.post:SetEnabled(base ~= nil and r ~= nil and (r.text or "") ~= "")
         rc.chatBox:SetEnabled(r ~= nil and (r.text or "") ~= "")
         rc.status:SetText(PostedText(base))
         UpdateCount()
@@ -4657,6 +4663,9 @@ do
         rc.chatBox:SetScript("OnLeave", GameTooltip_Hide)
         rc.status = Label(page, "GameFontDisableSmall")
         rc.status:SetPoint("TOPLEFT", chLabel, "BOTTOMLEFT", 0, -14)
+        rc.unsaved = Label(page, "GameFontNormalSmall", "Save your changes to post them.")
+        rc.unsaved:SetPoint("LEFT", rc.chatBox, "RIGHT", 12, 0)
+        rc.unsaved:Hide()
 
         page:SetScript("OnShow", function() UI.RefreshRecruit() end)
         ns.Recruit.onReceived = function()

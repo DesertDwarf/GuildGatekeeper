@@ -127,9 +127,17 @@ function Recruit.Receive(raw, entry, officer)
     local current = Recruit.Get()
     if not isGM and not (officer and current and current.allowOfficers) then return false end
     if current and (current.ts or 0) >= ts then return false end
+    if ts > GetServerTime() + 86400 then return false end   -- a far-future ts would lock the message
     local key = (entry.guid or entry.name) .. ":" .. ts
-    local pending = incoming[key] or { count = count, pieces = {} }
-    incoming[key] = pending
+    local pending = incoming[key]
+    if not pending then
+        -- Half-received pairs that never completed: don't let them pile up.
+        local n = 0
+        for _ in pairs(incoming) do n = n + 1 end
+        if n >= 20 then incoming = {} end
+        pending = { count = count, pieces = {} }
+        incoming[key] = pending
+    end
     if pending.count ~= count then return false end
     pending.pieces[part] = piece
     for i = 1, count do
@@ -196,7 +204,11 @@ function Recruit.Post(base)
     if not text or text == "" then return false, "There's no recruiting message yet." end
     local c = Recruit.FindChannel(base)
     if not c then return false, ("You're not in the %s channel."):format(base or "?") end
-    SendChatMessage(text, "CHANNEL", nil, c.id)
+    -- C_ChatInfo.SendChatMessage is the current name; the global is an
+    -- older alias that may not exist on every client.
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    if not send then return false, "This client can't post chat messages from addons." end
+    send(text, "CHANNEL", nil, c.id)
     Recruit.NotePosted(base)
     return true
 end
