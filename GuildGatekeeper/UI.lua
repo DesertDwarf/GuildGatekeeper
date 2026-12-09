@@ -2687,7 +2687,8 @@ local bugDialog
 -- (WhatsNew.lua decides what to show; /gg new and Settings reopen it).
 -------------------------------------------------------------------------------
 local whatsNewDialog
-function UI.ShowWhatsNew(entries)
+-- `from`: the version the player updated from (shown at login only).
+function UI.ShowWhatsNew(entries, from)
     if not whatsNewDialog then
         local d = BuildActionDialog("GuildGatekeeperWhatsNewDialog", "Guild Gatekeeper: What's new", 460)
         d:SetWidth(560)
@@ -2748,6 +2749,9 @@ function UI.ShowWhatsNew(entries)
         return fs:GetStringHeight()
     end
     entries = entries or {}
+    if from and #entries > 0 then
+        y = y + Place(Str("GameFontDisable"), 0, WIDTH, ("Updated from %s to %s"):format(from, ns.version)) + 14
+    end
     for i, e in ipairs(entries) do
         if i > 1 then y = y + 18 end
         local head = "|cffffd100" .. e.version .. "|r"

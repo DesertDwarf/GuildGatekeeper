@@ -44,5 +44,11 @@ check("lead-in split", lead == "Promotions" and rest == "the Guild Master sets g
 check("no lead-in without a colon", W.Lead("Promotions list dims offline members, like the roster.") == nil)
 check("no lead-in when the colon is deep in a sentence",
     W.Lead("Days in the guild come from joins, or else from the day it saw them: shown as 21+") == nil)
+db = { lastVersion = "0.4.0-beta.4" }
+local _, from = W.Check(db, "0.4.0-beta.6", log)
+check("reports the version updated from", from == "0.4.0-beta.4")
+db = { guideSeen = true }
+local e2, from2 = W.Check(db, "0.4.0-beta.6", log)
+check("no 'from' for players from before the window existed", e2 and from2 == nil)
 check("generated changelog loads", loadfile("../GuildGatekeeper/Changelog.lua") ~= nil)
 print(("test-whatsnew: %d checks passed"):format(pass))

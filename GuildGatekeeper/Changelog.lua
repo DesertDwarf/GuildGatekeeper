@@ -4,15 +4,15 @@ local _, ns = ...
 ns.CHANGELOG = {
     { version = "0.4.0-beta.4", date = "2026-12-04", lines = {
         "Professions page: every profession with how many guildmates have it, including the ones nobody in the guild has, and who has the one you pick, with skill levels for guildmates who share. \"Online only\" finds someone who can craft right now; Whisper (or double-click) to ask them. Forever lists its nine professions; retail adds Inscription and Jewelcrafting.",
-        "Management page (officers only), with two tabs: Promotions (new) and Inactive (moved here from its own page). The Ranks page's \"Officers only\" setting now covers just the Audit log, since Management is always officers-only.",
+        "Management page: officers only, with two tabs, Promotions (new) and Inactive (moved here from its own page). The Ranks page's \"Officers only\" setting now covers just the Audit log, since Management is always officers-only.",
         "Promotions: the Guild Master sets guidelines per rank under \"Guidelines…\": days in the guild, level, and how recently online. Members who meet them are listed, and Promote moves the selected member up one rank. They're only suggestions: Guild Gatekeeper never promotes anyone by itself, and officers can promote whoever they choose. Guidelines are synced to everyone who runs Guild Gatekeeper.",
-        "Promotions list dims offline members, like the roster.",
+        "Promotions: the list dims offline members, like the roster.",
         "Ranks page: \"Rename / permissions…\" explains that rank permissions, such as who can edit officer notes, are set in Blizzard's rank panel (Blizzard blocks addons from changing them).",
-        "Days in the guild come from joins in the Audit log, or else from the day Guild Gatekeeper first saw the member (shown as \"21+ days\"), since WoW doesn't tell addons when someone joined.",
+        "Days in the guild: these come from joins in the Audit log, or else from the day Guild Gatekeeper first saw the member (shown as \"21+ days\"), since WoW doesn't tell addons when someone joined.",
     } },
     { version = "0.4.0-beta.3", date = "2026-11-30", lines = {
         "Window size shortcut: hold Ctrl and scroll the mouse wheel over the window to make it larger or smaller (the Window size steps, 80% to 150%). The window stays centered on the same spot. Not in combat. \"Reset window size and position\" (and /gg reset) now puts Window size back to 100% too.",
-        "The window's logo badge no longer hides behind the frame's border with Blizzard's default look.",
+        "Logo badge: it no longer hides behind the frame's border with Blizzard's default look.",
     } },
     { version = "0.4.0-beta.2", date = "2026-11-29", lines = {
         "New logo: the window badge, minimap button, and AddOns list icon.",
@@ -29,8 +29,8 @@ ns.CHANGELOG = {
         "Roles: Tank, Healer, and DPS from class and spec. A Roles chart, specs grouped by role on the Specs chart, a Role filter on the roster, and an optional Role column.",
         "Inactive page: players away 14 to 180 days, alts under their main, with Remove.",
         "Guildmate tooltips: rank and main/alt, plus spec and item level when known.",
-        "Getting started page, opened the first time you open Guild Gatekeeper.",
-        "Characters without a guild see a short explanation instead of empty pages.",
+        "Getting started page: opens the first time you open Guild Gatekeeper.",
+        "No guild: characters without a guild see a short explanation instead of empty pages.",
         "Bank: notes tabs that this character's rank can't view.",
     } },
 }

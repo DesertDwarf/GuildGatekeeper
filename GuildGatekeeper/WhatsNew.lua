@@ -27,10 +27,11 @@ function WhatsNew.EntriesSince(last, current, changelog)
 end
 
 -- Decides what to show at login and records the version. Returns the
--- entries to show, or nil.
+-- entries to show (or nil) and the version the player had before, when known.
 function WhatsNew.Check(db, current, changelog)
     if type(db) ~= "table" or not ns.Version.Parse(current) then return nil end   -- "dev": never
     local last = db.lastVersion
+    local from = last
     if last == nil then
         if not db.guideSeen then
             db.lastVersion = current          -- first install
@@ -45,7 +46,8 @@ function WhatsNew.Check(db, current, changelog)
     end
     db.lastVersion = current
     local entries = WhatsNew.EntriesSince(last, current, changelog)
-    return #entries > 0 and entries or nil
+    if #entries == 0 then return nil end
+    return entries, from
 end
 
 -- The entries for the running version alone (/gg new, Settings).
@@ -78,17 +80,17 @@ function WhatsNew.Text(entries)
 end
 
 -- At login, after things settle and out of combat.
-local pending
+local pending, pendingFrom
 local function ShowPending()
     if not pending then return end
     if InCombatLockdown() then return end   -- PLAYER_REGEN_ENABLED tries again
     local entries = pending
     pending = nil
-    if ns.UI and ns.UI.ShowWhatsNew then ns.UI.ShowWhatsNew(entries) end
+    if ns.UI and ns.UI.ShowWhatsNew then ns.UI.ShowWhatsNew(entries, pendingFrom) end
 end
 
 ns.On("PLAYER_LOGIN", function()
-    pending = WhatsNew.Check(ns.db, ns.version)
+    pending, pendingFrom = WhatsNew.Check(ns.db, ns.version)
     if pending then C_Timer.After(5, ShowPending) end
 end)
 ns.On("PLAYER_REGEN_ENABLED", function()
