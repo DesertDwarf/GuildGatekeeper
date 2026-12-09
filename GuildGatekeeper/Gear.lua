@@ -47,18 +47,24 @@ function Gear.EnchantID(link)
     return tonumber(enchant) or 0
 end
 
--- Slots with an item but no enchant, in slot order. nil when enchants can't
--- be checked (no links, or Forever).
+-- Slots with an item but no enchant, in slot order, and how many
+-- enchantable items couldn't be checked (no link). nil when enchants can't
+-- be checked at all (no links, or Forever).
 function Gear.MissingEnchants(items, links, forever)
-    if forever or type(links) ~= "table" then return nil end
-    local missing = {}
+    if forever or type(links) ~= "table" then return nil, 0 end
+    local missing, unknown = {}, 0
     for _, s in ipairs(Gear.SLOTS) do
         local slot = s[1]
-        if Gear.ENCHANT_SLOTS[slot] and items and items[slot] and Gear.EnchantID(links[slot]) == 0 then
-            missing[#missing + 1] = slot
+        if Gear.ENCHANT_SLOTS[slot] and items and items[slot] then
+            local enchant = Gear.EnchantID(links[slot])
+            if enchant == 0 then
+                missing[#missing + 1] = slot
+            elseif enchant == nil then
+                unknown = unknown + 1
+            end
         end
     end
-    return missing
+    return missing, unknown
 end
 
 local function OwnGear()
@@ -91,7 +97,8 @@ function Gear.Of(e)
     local r, i = e.reported, e.inspected
     local shared = r and r.items and { items = r.items, ilvl = r.ilvl, ts = r.gearTs or r.ts, source = "Shared" }
     local seen = i and i.items and { items = i.items, links = i.links, ilvl = i.ilvl, ts = i.ts, source = "Inspected" }
-    if shared and seen then return (shared.ts or 0) >= (seen.ts or 0) and shared or seen end
+    -- On a tie, inspected wins: it has links (enchants, real item levels).
+    if shared and seen then return (shared.ts or 0) > (seen.ts or 0) and shared or seen end
     return shared or seen
 end
 

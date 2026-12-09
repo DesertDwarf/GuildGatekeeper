@@ -1854,7 +1854,8 @@ local function ItemRowScripts(row)
     end)
     row:SetScript("OnLeave", GameTooltip_Hide)
     row:SetScript("OnClick", function(self)
-        if self.link and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then ChatEdit_InsertLink(self.link) end
+        local insert = (ChatFrameUtil and ChatFrameUtil.InsertLink) or ChatEdit_InsertLink
+        if self.link and IsModifiedClick("CHATLINK") and insert then insert(self.link) end
     end)
 end
 
@@ -2828,7 +2829,9 @@ do
                 local _, l = C_Item.GetItemInfo(self.id)
                 link = l
             end
-            if link then ChatEdit_InsertLink(link) end
+            -- ChatEdit_InsertLink is only a deprecation fallback on both clients.
+            local insert = (ChatFrameUtil and ChatFrameUtil.InsertLink) or ChatEdit_InsertLink
+            if link and insert then insert(link) end
         end)
         return b
     end
@@ -2930,7 +2933,12 @@ do
         local lvl = ns.Gear.ItemLevel(id, link, forever)
         if lvl then parts[#parts + 1] = "item level " .. lvl end
         if checkEnchants and ns.Gear.ENCHANT_SLOTS[b.slot] then
-            parts[#parts + 1] = ns.Gear.EnchantID(link) == 0 and "|cffff5555no enchant|r" or "|cff40ff40enchanted|r"
+            local enchant = ns.Gear.EnchantID(link)   -- nil: no link, so unknown
+            if enchant == 0 then
+                parts[#parts + 1] = "|cffff5555no enchant|r"
+            elseif enchant then
+                parts[#parts + 1] = "|cff40ff40enchanted|r"
+            end
         end
         b.info:SetText(table.concat(parts, " · "))
     end
@@ -2962,7 +2970,8 @@ do
         else
             d.source:SetText(g.source .. (g.ts and (" " .. date("%Y-%m-%d %H:%M", g.ts)) or ""))
         end
-        local missing = g and ns.Gear.MissingEnchants(g.items, g.links, forever)
+        local missing, unknown = nil, 0
+        if g then missing, unknown = ns.Gear.MissingEnchants(g.items, g.links, forever) end
         for _, b in pairs(d.slots) do FillSlot(b, g, forever, missing ~= nil) end
         LayoutBottom(d, forever or (g and g.items[18] ~= nil))
         if not g then
@@ -2973,10 +2982,12 @@ do
         elseif not missing then
             d.enchants:SetText("|cff8a8a8aEnchants unknown: shared gear lists the items only. Inspecting them "
                 .. "(target them with inspecting on) shows enchants.|r")
-        elseif #missing == 0 then
-            d.enchants:SetText("|cff40ff40Every enchantable slot is enchanted.|r")
-        else
+        elseif #missing > 0 then
             d.enchants:SetText("|cffff5555Missing enchants:|r " .. SlotNames(missing))
+        elseif unknown > 0 then
+            d.enchants:SetText("|cff8a8a8aNo missing enchants found, but some items couldn't be read.|r")
+        else
+            d.enchants:SetText("|cff40ff40Every enchantable slot is enchanted.|r")
         end
     end
 
@@ -3524,7 +3535,8 @@ local function BuildRosterPage(page)
         self.entry = nil
         GameTooltip_Hide()
     end)
-    gearHover:SetScript("OnMouseUp", function(self)
+    gearHover:SetScript("OnMouseUp", function(self, button)
+        if button ~= "LeftButton" then return end
         local e = selectedGUID and ns.Roster.byGUID[selectedGUID]
         if e and ns.Gear.Of(e) then UI.ShowGear(e) end
     end)

@@ -39,8 +39,10 @@ check("missing: enchantable slots without an enchant, in slot order", #m == 2 an
 check("neck and off hand aren't checked", not G.ENCHANT_SLOTS[2] and not G.ENCHANT_SLOTS[17])
 check("no links: unknown, not missing", G.MissingEnchants(items, nil, false) == nil)
 check("Forever: never checked", G.MissingEnchants(items, links, true) == nil)
-check("an item whose link is unknown isn't flagged",
-    #G.MissingEnchants({ [1] = 1 }, {}, false) == 0)
+local m2, unknown = G.MissingEnchants({ [1] = 1, [3] = 3 }, { [3] = "item:3:9::" }, false)
+check("an item whose link is unknown isn't flagged, but counted as unknown", #m2 == 0 and unknown == 1)
+check("tie: inspected wins (it has links)",
+    G.Of({ reported = { items = { [1] = 1 }, ts = 5 }, inspected = { items = { [1] = 2 }, ts = 5 } }).source == "Inspected")
 
 -- Gear.Of: newer of shared and inspected; own gear live.
 local shared = { items = { [1] = 1 }, ilvl = 200, ts = 100, gearTs = 150 }
