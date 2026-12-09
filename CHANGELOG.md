@@ -19,6 +19,7 @@ in-game What's new window shows that name in gold.
 - Leveling tab (Levels page): everyone within 10 levels of the cap (50–59 on Forever), highest first, with their last level-up and levels gained in the last 7 days. It uses the class bar, "Active in the last 14 days", and "Mains only". Level-ups count from when Guild Gatekeeper started recording them on your computer.
 - Charts tab (Levels page): headline numbers (members at the cap, within 10 of it, average main level, who reached the cap this week and in the last 30 days), the level spread in bands of 10, and how many members were at the cap each day for the last 90 days. History comes from your own computer's roster scans, so it starts the day you install this version.
 - Gear window: "Gear…" in a member's details (or clicking their "Spec & item level") shows their equipped items laid out like the character sheet, with each item's level, the average item level, and when it was shared or inspected. Hover an item for its tooltip; shift-click links it in chat. It follows your roster selection while open. On retail, inspected gear also shows missing enchants (shared gear lists items only, so its enchants show as unknown).
+- Talents (Forever): guildmates who share now also send their points per talent tree. Their details show them next to the spec ("Holy · 31 / 20 / 0"), hovering "Spec & item level" names the trees, and Columns adds an optional "Talents" column you can sort by. Hidden on retail, which has specs.
 
 ## 0.4.0-beta.4 (2026-12-04)
 

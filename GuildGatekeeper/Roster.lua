@@ -265,6 +265,13 @@ Roster.SORT_VALUES = {
         return r and r.order or nil
     end,
     ilvl        = function(e) return e.ilvl end,
+    talents     = function(e)   -- the most points in one tree (Forever)
+        local most
+        for _, t in ipairs(e.talents or {}) do
+            if not most or t.points > most then most = t.points end
+        end
+        return most
+    end,
     gg          = function(e) return Lower(e.ggVersion) end,
     note        = function(e) return Lower(e.note) end,
     officerNote = function(e) return Lower(e.officerNote) end,

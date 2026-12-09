@@ -23,6 +23,7 @@ local COLUMNS = {
     { key = "lastOnline",  label = "Last seen",    width = 70,  sort = "lastSeen", default = true },
     { key = "professions", label = "Professions",  width = 210, sort = "professions", default = true },
     { key = "spec",        label = "Spec",         width = 100, sort = "spec", source = "shared or inspected" },
+    { key = "talents",     label = "Talents",      width = 70,  sort = "talents", source = "points per tree, shared", forever = true },
     { key = "role",        label = "Role",         width = 60,  sort = "role", source = "from class and spec" },
     { key = "ilvl",        label = "iLvl",         width = 40,  sort = "ilvl", numeric = true, source = "shared or inspected" },
     { key = "gg",          label = "GG",           width = 90,  sort = "gg", source = "Guild Gatekeeper version they run" },
@@ -293,6 +294,7 @@ end
 local function ColumnShown(col)
     if col.always then return true end
     if col.officer and not CanViewOfficerNote() then return false end
+    if col.forever and not ns.Gear.IsForever() then return false end   -- retail has specs
     local chosen = ns.db.settings.columns
     if chosen and chosen[col.key] ~= nil then return chosen[col.key] end
     return col.default == true
@@ -322,6 +324,7 @@ local function CellText(key, e)
     if key == "level" then return e.level or "" end
     if key == "lastOnline" then return e.online and "|cff40ff40online|r" or (e.lastOnline or "") end
     if key == "spec" then return e.specName or "" end
+    if key == "talents" then return ns.Inspect.TalentText(e.talents) or "" end
     if key == "role" then
         local r = ns.Stats.ROLE_BY_KEY[e.role or ""]
         if not r then return "" end
@@ -645,7 +648,7 @@ local function OpenColumnsMenu(owner)
     MenuUtil.CreateContextMenu(owner, function(_, root)
         root:CreateTitle("Show columns")
         for _, col in ipairs(MovableColumns()) do
-            if not (col.officer and not CanViewOfficerNote()) then
+            if not (col.officer and not CanViewOfficerNote()) and not (col.forever and not ns.Gear.IsForever()) then
                 local label = col.source and (col.label .. " (" .. col.source .. ")") or col.label
                 root:CreateCheckbox(label, function() return ColumnShown(col) end, function()
                     ns.db.settings.columns = ns.db.settings.columns or {}
@@ -770,6 +773,8 @@ local function ShowGearTooltip(owner, e)
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:SetText(e.isSelf and "Your gear" or (e.name .. "'s gear"), 1, 1, 1)
     if ts then GameTooltip:AddLine((source or "Inspected") .. " " .. date("%Y-%m-%d %H:%M", ts), 0.6, 0.6, 0.6) end
+    local talents = ns.Inspect.TalentText(e.talents, true)
+    if talents then GameTooltip:AddLine("Talents: " .. talents, 1, 0.82, 0) end
     local loading = false
     for _, s in ipairs(ns.Gear.SLOTS) do
         local id = items[s[1]]
@@ -805,6 +810,8 @@ local function ReportedText(e)
     local r = e.reported
     if e.isSelf then
         local text = ns.Comms.IsSharing() and "You are sharing your data" or "|cff8a8a8aYou are not sharing (see Settings)|r"
+        local talents = ns.Inspect.TalentText(e.talents)
+        if talents then text = text .. " · talents " .. talents end
         return text .. "\n|cff8a8a8aHover here to see your gear|r"
     end
     -- One line per source: shared by GG, and seen by inspecting.
@@ -812,6 +819,7 @@ local function ReportedText(e)
         if not d then return "|cff8a8a8a" .. prefix .. missing .. "|r" end
         local parts = {}
         if d.specName then parts[#parts + 1] = d.specName end
+        if d.talents then parts[#parts + 1] = ns.Inspect.TalentText(d.talents) end
         if d.ilvl then parts[#parts + 1] = "item level " .. d.ilvl end
         if #parts == 0 then parts[1] = "gear only" end
         parts[#parts + 1] = "|cffaaaaaa" .. date("%Y-%m-%d %H:%M", d.ts) .. "|r"

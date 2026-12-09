@@ -163,9 +163,9 @@ function Inspect.SpecRole(id)
     return type(role) == "string" and role or nil
 end
 
--- Forever has talent trees instead of specs: the "spec" is the tree with the
--- most points spent (as Blizzard's talent frame headers show), nil on a tie.
-local function TreeSpec(configID)
+-- Forever has talent trees instead of specs. Points spent per tree, in the
+-- talent frame's order: { { name = "Holy", points = 31 }, ... }, or nil.
+local function TreePoints(configID)
     local T = C_Traits
     if not (configID and T and T.GetConfigInfo and T.GetGroupDisplayInfoByTreeID and T.GetGroupCurrencyInfo) then
         return nil
@@ -184,17 +184,56 @@ local function TreeSpec(configID)
         local c = type(gi.currencyInfos) == "table" and gi.currencyInfos[1]
         spent[gi.traitNodeGroupID] = c and tonumber(ns.Safe(c.spent)) or 0
     end
-    local best, most, tie = nil, 0, false
+    local out = {}
     for _, d in ipairs(displays) do
-        local s = spent[d.groupID] or 0
-        if s > most then
-            best, most, tie = ns.Safe(d.displayName), s, false
-        elseif s == most and s > 0 then
+        local name = ns.Safe(d.displayName)
+        out[#out + 1] = { name = type(name) == "string" and name or "?", points = spent[d.groupID] or 0 }
+    end
+    return out
+end
+
+-- The "spec" is the tree with the most points spent (as Blizzard's talent
+-- frame headers show), nil on a tie or with no points.
+function Inspect.TopTree(trees)
+    local best, most, tie = nil, 0, false
+    for _, t in ipairs(trees or {}) do
+        if t.points > most then
+            best, most, tie = t.name, t.points, false
+        elseif t.points == most and t.points > 0 then
             tie = true
         end
     end
-    if tie or type(best) ~= "string" or best == "" then return nil end
+    if tie or type(best) ~= "string" or best == "" or best == "?" then return nil end
     return best
+end
+
+local function TreeSpec(configID)
+    return Inspect.TopTree(TreePoints(configID))
+end
+
+-- Talent points as text: "31 / 20 / 0", or with names
+-- ("Discipline 31 · Holy 20 · Shadow 0"). nil without points.
+function Inspect.TalentText(trees, withNames)
+    if type(trees) ~= "table" or #trees == 0 then return nil end
+    local parts = {}
+    for i, t in ipairs(trees) do
+        parts[i] = withNames and (t.name .. " " .. t.points) or tostring(t.points)
+    end
+    return table.concat(parts, withNames and " · " or " / ")
+end
+
+-- The player's own points per tree (Forever only: retail has specs), or nil.
+function Inspect.SelfTalents()
+    local build = GetBuildInfo and select(4, GetBuildInfo())
+    if not (type(build) == "number" and build < 20000) then return nil end
+    if not (C_ClassTalents and C_ClassTalents.GetActiveConfigID) then return nil end
+    local ok, configID = pcall(C_ClassTalents.GetActiveConfigID)
+    local trees = ok and TreePoints(ns.Safe(configID))
+    if not trees then return nil end
+    for _, t in ipairs(trees) do
+        if t.points > 0 then return trees end
+    end
+    return nil
 end
 
 -- The player's own spec: (specID, name). specID is 0 for a talent-tree name.
@@ -339,12 +378,14 @@ function Inspect.Annotate(members)
             e.inspected = nil
             e.specID, e.specName = Inspect.SelfSpec()
             e.ilvl = Inspect.SelfItemLevel()
+            e.talents = Inspect.SelfTalents()
         else
             local m = store and store[e.guid]
             e.inspected = m and m.inspected or nil
             e.specName = Newest(e.reported, e.inspected, "specName")
             e.specID = Newest(e.reported, e.inspected, "specID")
             e.ilvl = Newest(e.reported, e.inspected, "ilvl")
+            e.talents = e.reported and e.reported.talents or nil   -- shared only (Forever)
         end
         -- Tank / Healer / DPS (Stats.Role): the game's answer for the spec,
         -- else from the class or the spec's name.

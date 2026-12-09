@@ -151,6 +151,24 @@ check("newer share beats older inspect", list[3].ilvl == 310 and list[3].specNam
 check("self ignores inspect", list[4].inspected == nil)
 check("self spec from talent trees", list[4].specName == "Beast Mastery")
 check("self ilvl like the character sheet", list[4].ilvl == 17)
+check("self talents only on Forever", list[4].talents == nil and Inspect.SelfTalents() == nil)
+stub("GetBuildInfo", function() return "1.16.1", "1", "", 16001 end)
+local trees = Inspect.SelfTalents()
+check("Forever self talents in tree order", trees and #trees == 3 and trees[1].name == "Beast Mastery"
+    and trees[1].points == 21 and trees[2].points == 5 and trees[3].points == 0)
+check("talent text", Inspect.TalentText(trees) == "21 / 5 / 0"
+    and Inspect.TalentText(trees, true) == "Beast Mastery 21 · Marksmanship 5 · Survival 0")
+check("no talent text without trees", Inspect.TalentText(nil) == nil and Inspect.TalentText({}) == nil)
+Inspect.Annotate(list)
+check("self talents annotated on Forever", list[4].talents and list[4].talents[1].points == 21)
+list[3].reported.talents = { { name = "Arms", points = 31 }, { name = "Fury", points = 20 } }
+Inspect.Annotate(list)
+check("shared talents annotated", list[3].talents[1].name == "Arms")
+local zero = treeSpent[11]
+treeSpent[11], treeSpent[12] = 0, 0
+check("no points spent: no talents", Inspect.SelfTalents() == nil)
+treeSpent[11], treeSpent[12] = zero, 5
+stub("GetBuildInfo", nil)
 treeSpent[12] = 21
 check("tied trees: no spec", select(2, Inspect.SelfSpec()) == nil)
 

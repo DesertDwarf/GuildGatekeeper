@@ -260,6 +260,29 @@ out = drain()
 check("gear follows the self report", out[1].text:find("^S1;") and out[2] and out[2].text == "G1;1:111,16:222")
 stub("GetInventoryItemID", nil)
 
+-- Talent points per tree (TP1, Forever): attached to the report, kept across S1.
+receive("TP1;Holy:31,Shadow:20,Discipline:0", "Manny Member")
+local tal = g.members[MEM.guid].reported.talents
+check("talents stored", tal and #tal == 3 and tal[1].name == "Holy" and tal[1].points == 31 and tal[3].points == 0)
+receive("S1;0.2.0-dev;70;Retribution;60;-;-", "Manny Member")
+check("talents kept across reports", g.members[MEM.guid].reported.talents == tal)
+receive("TP1;Holy:31,Shadow:200", "Manny Member")
+check("too many points rejects the message", g.members[MEM.guid].reported.talents == tal)
+receive("TP1;Holy:31", "Manny Member")
+check("one tree rejects the message", g.members[MEM.guid].reported.talents == tal)
+receive("TP1;Holy:1,Shadow:2", "Grand Master")
+check("talents without a report ignored", not (g.members[GM.guid] and g.members[GM.guid].reported))
+check("parse rejects junk", Comms.ParseTalents("Holy;31") == nil and Comms.ParseTalents("") == nil
+    and Comms.ParseTalents(("A:1,"):rep(6) .. "A:1") == nil)
+check("retail sends no talents", Comms.BuildTalents() == nil)
+ns.Inspect.SelfTalents = function() return { { name = "Beast: Mastery", points = 21 }, { name = "Marks,man", points = 5 } } end
+check("talent message strips separators", Comms.BuildTalents() == "TP1;Beast Mastery:21,Marksman:5")
+drain()
+Comms.BroadcastSelf()
+out = drain()
+check("talents follow the self report", out[1].text:find("^S1;") and out[#out].text == "TP1;Beast Mastery:21,Marksman:5")
+ns.Inspect.SelfTalents = function() return nil end
+
 -- Officers-only pages (P1): only from the GM; newer wins; hidden below the officer rank.
 receive("P1;audit;9000", "Olive Officer")
 check("officer can't set pages", not Alts.OfficersOnly("audit"))

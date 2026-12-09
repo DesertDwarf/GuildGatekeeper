@@ -4,6 +4,7 @@
 --   S1;ver;specID;specName;ilvl;prof1;prof2   self report (only if sharing is on)
 --                                             profN = "name:rank:max" or "-"
 --   G1;slot:itemID,slot:itemID,...            equipped gear (sent right after S1)
+--   TP1;tree:points,tree:points,...           points per talent tree, Forever only (after G1)
 --   H1;ver                                    hello from a player who doesn't share
 --   T1;order;rankName;ts                      GM's officer rank (links alts)
 --   P1;page,page|-;ts                         GM's officers-only pages
@@ -187,11 +188,25 @@ local function BuildGear()
     return #parts > 0 and ("G1;" .. table.concat(parts, ",")) or nil
 end
 
--- The self report, then the gear (receivers attach the gear to the report).
+-- Points per talent tree (Forever), or nil. Tree names lose the
+-- separators this message uses.
+local function BuildTalents()
+    local trees = ns.Inspect.SelfTalents()
+    if not trees then return nil end
+    local parts = {}
+    for i, t in ipairs(trees) do
+        parts[i] = (t.name:gsub("[;:,|%c]", "")):sub(1, 30) .. ":" .. t.points
+    end
+    return "TP1;" .. table.concat(parts, ",")
+end
+
+-- The self report, then the gear and talents (receivers attach them to the report).
 local function SendSelf(channel, target)
     Send(BuildSelfReport(), channel, target)
     local gear = BuildGear()
     if gear then Send(gear, channel, target) end
+    local talents = BuildTalents()
+    if talents then Send(talents, channel, target) end
 end
 
 function Comms.BroadcastSelf()
@@ -259,6 +274,7 @@ local function StoreReport(entry, parts)
         ver = parts[2], specID = specID, specName = specName,
         ilvl = tonumber(parts[5]), profs = table.concat(profs, " · "), ts = GetServerTime(),
         items = old and old.items, gearTs = old and old.gearTs,   -- G1 follows with fresh gear
+        talents = old and old.talents,                            -- and TP1 with talents
     }
     g.members[entry.guid] = m
 end
@@ -277,6 +293,23 @@ local function ParseGear(text)
     return n > 0 and items or nil
 end
 Comms.ParseGear = ParseGear
+
+-- "Holy:31,Shadow:20,Discipline:0" -> { { name, points }, ... } (2 to 5
+-- trees, 0-100 points each), or nil if malformed.
+local function ParseTalents(text)
+    if type(text) ~= "string" or text == "" or #text > 200 then return nil end
+    local trees = {}
+    for pair in text:gmatch("[^,]+") do
+        local name, points = pair:match("^([^:]+):(%d+)$")
+        points = tonumber(points)
+        if not (name and points and #name <= 30 and points <= 100) then return nil end
+        trees[#trees + 1] = { name = name, points = points }
+    end
+    if #trees < 2 or #trees > 5 then return nil end
+    return trees
+end
+Comms.ParseTalents = ParseTalents
+Comms.BuildTalents = BuildTalents
 
 -- May this sender change alt links?
 local function CanSendLinks(entry)
@@ -386,6 +419,17 @@ handlers.G1 = function(parts, entry)
     local items = ParseGear(parts[2])
     if not items then return end
     r.items, r.gearTs = items, GetServerTime()
+    RefreshSoon()
+end
+
+handlers.TP1 = function(parts, entry)
+    local g = ns.GuildData()
+    local m = g and g.members[entry.guid]
+    local r = m and m.reported
+    if not r then return end   -- talents belong to a report (S1 comes first)
+    local trees = ParseTalents(parts[2])
+    if not trees then return end
+    r.talents = trees
     RefreshSoon()
 end
 
