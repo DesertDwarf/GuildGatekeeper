@@ -2713,21 +2713,58 @@ function UI.ShowWhatsNew(entries)
         ScrollUtil.InitScrollBoxWithScrollBar(scroll, bar, view)
         Skin("ScrollBar", bar)
         d.bar = bar
-        d.text = child:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        d.text:SetPoint("TOPLEFT")
-        d.text:SetWidth(490)
-        d.text:SetJustifyH("LEFT")
-        d.text:SetJustifyV("TOP")
-        d.text:SetWordWrap(true)
-        d.text:SetSpacing(3)
+        d.strings = {}
         d.child, d.scroll = child, scroll
         table.insert(UISpecialFrames, "GuildGatekeeperWhatsNewDialog")   -- Esc closes it
         whatsNewDialog = d
     end
     local d = whatsNewDialog
-    local text = ns.WhatsNew.Text(entries or {})
-    d.text:SetText(text ~= "" and text or "Nothing new to show.")
-    d.child:SetHeight(d.text:GetStringHeight() + 8)
+    -- One font string per heading and bullet, so wrapped lines keep their
+    -- indent and bullets get room between them. The "Feature name:" that
+    -- starts most bullets is picked out so the list is easy to scan.
+    local WIDTH, INDENT = 480, 16
+    local used = 0
+    local function Str(template)
+        used = used + 1
+        local fs = d.strings[used]
+        if not fs then
+            fs = d.child:CreateFontString(nil, "ARTWORK")
+            fs:SetJustifyH("LEFT")
+            fs:SetJustifyV("TOP")
+            fs:SetWordWrap(true)
+            d.strings[used] = fs
+        end
+        fs:SetFontObject(template)
+        fs:SetSpacing(template == "GameFontHighlight" and 3 or 0)
+        fs:ClearAllPoints()
+        fs:Show()
+        return fs
+    end
+    local y = 0
+    local function Place(fs, x, width, text)
+        fs:SetWidth(width)
+        fs:SetText(text)
+        fs:SetPoint("TOPLEFT", d.child, "TOPLEFT", x, -y)
+        return fs:GetStringHeight()
+    end
+    entries = entries or {}
+    for i, e in ipairs(entries) do
+        if i > 1 then y = y + 18 end
+        local head = "|cffffd100" .. e.version .. "|r"
+            .. (e.date ~= "" and ("   |cff8a8a8a" .. e.date .. "|r") or "")
+        y = y + Place(Str("GameFontNormalLarge"), 0, WIDTH, head) + 8
+        for _, line in ipairs(e.lines) do
+            local lead, rest = ns.WhatsNew.Lead(line)
+            local text = lead and ("|cffffd100" .. lead .. ":|r " .. rest) or line
+            Place(Str("GameFontNormal"), 2, INDENT, "|cffffd100•|r")
+            y = y + Place(Str("GameFontHighlight"), INDENT, WIDTH - INDENT, text) + 8
+        end
+    end
+    if #entries == 0 then
+        y = y + Place(Str("GameFontHighlight"), 0, WIDTH, "Nothing new to show.")
+    end
+    for j = used + 1, #d.strings do d.strings[j]:Hide() end
+    d.child:SetHeight(y + 4)
     d:Show()
     d.scroll:FullUpdate(ScrollBoxConstants.UpdateImmediately)
     d.scroll:ScrollToBegin(true)

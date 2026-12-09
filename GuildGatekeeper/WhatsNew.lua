@@ -59,6 +59,13 @@ function WhatsNew.Current(current, changelog)
 end
 
 -- Text for the window: a gold header per version, a bullet per line.
+-- Most changelog bullets start with the feature they're about ("Promotions:
+-- ..."). Returns that lead-in and the rest, or nil when there isn't a short one.
+function WhatsNew.Lead(line)
+    local lead, rest = line:match("^([^:]+):%s+(.+)$")
+    if lead and #lead <= 40 and not lead:find("[.,;]") then return lead, rest end
+end
+
 function WhatsNew.Text(entries)
     local parts = {}
     for i, e in ipairs(entries) do

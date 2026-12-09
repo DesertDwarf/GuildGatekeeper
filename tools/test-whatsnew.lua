@@ -39,5 +39,10 @@ check("unreleased build shows the newest", W.Current("0.4.0-beta.9", log)[1].ver
 local text = W.Text({ log[1], log[2] })
 check("text: header and bullets", text:find("0.4.0-beta.6", 1, true) and text:find("• six", 1, true)
     and text:find("• five", 1, true))
+local lead, rest = W.Lead("Promotions: the Guild Master sets guidelines")
+check("lead-in split", lead == "Promotions" and rest == "the Guild Master sets guidelines")
+check("no lead-in without a colon", W.Lead("Promotions list dims offline members, like the roster.") == nil)
+check("no lead-in when the colon is deep in a sentence",
+    W.Lead("Days in the guild come from joins, or else from the day it saw them: shown as 21+") == nil)
 check("generated changelog loads", loadfile("../GuildGatekeeper/Changelog.lua") ~= nil)
 print(("test-whatsnew: %d checks passed"):format(pass))
