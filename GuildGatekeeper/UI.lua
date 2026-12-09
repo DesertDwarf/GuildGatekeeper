@@ -3343,6 +3343,8 @@ end)
 -- (Stats.Crafters). Skill levels come from sharing; Blizzard's roster
 -- lists names only.
 -------------------------------------------------------------------------------
+local BuildProfessionsPage   -- defined in the block below (keeps the main chunk under Lua's 200-local limit)
+do
 local craftUI = {}
 local CRAFT_LIST_WIDTH = 210
 local CRAFT_COLUMNS = {
@@ -3485,7 +3487,7 @@ function UI.RefreshProfessions()
     UpdateCraftWhisper()
 end
 
-local function BuildProfessionsPage(page)
+function BuildProfessionsPage(page)
     local online = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
     online:SetSize(24, 24)
     online:SetPoint("LEFT", page, "TOPLEFT", 14, -44)
@@ -3551,12 +3553,15 @@ local function BuildProfessionsPage(page)
     hint:SetPoint("TOPLEFT", left, "BOTTOMLEFT", 6, -4)
     hint:SetPoint("RIGHT", right, "RIGHT", -6, 0)
 end
+end
 
 -------------------------------------------------------------------------------
 -- Inactive (a tab of the Management page): players whose characters have all been offline at least N
 -- days, each main followed by its alts (Stats.Inactive). Remove… uses the
 -- same confirmation as the roster's details.
 -------------------------------------------------------------------------------
+local BuildInactivePage   -- defined in the block below (keeps the main chunk under Lua's 200-local limit)
+do
 local inactiveUI = {}
 local INACTIVE_DAYS = { 14, 30, 60, 90, 180 }
 local INACTIVE_COLUMNS = {
@@ -3665,7 +3670,7 @@ function UI.RefreshInactive()
     UpdateInactiveRemove()
 end
 
-local function BuildInactivePage(page)
+function BuildInactivePage(page)
     local daysLabel = Label(page, "GameFontHighlight", "Away at least:")
     daysLabel:SetPoint("LEFT", page, "TOPLEFT", 18, -44)
     local daysDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
@@ -3757,6 +3762,7 @@ end
 
 ns.On("PLAYER_REGEN_DISABLED", UpdateInactiveRemove)
 ns.On("PLAYER_REGEN_ENABLED", UpdateInactiveRemove)
+end
 
 -------------------------------------------------------------------------------
 -- Management page (officers only): promotion suggestions from the Guild
@@ -4201,6 +4207,8 @@ end
 -- as two tabs like Management. History comes from Levels.lua (this
 -- computer's own roster scans).
 -------------------------------------------------------------------------------
+local BuildLevelsPage   -- defined in the block below (keeps the main chunk under Lua's 200-local limit)
+do
 local levelsUI = { views = {}, tabs = {} }
 local LEVELS_VIEWS = {
     { key = "leveling", label = "Leveling" },
@@ -4480,7 +4488,7 @@ function UI.RefreshLevels()
     LEVELS_REFRESH[view]()
 end
 
-local function BuildLevelsPage(page)
+function BuildLevelsPage(page)
     levelsUI.page = page
     local prev
     for _, v in ipairs(LEVELS_VIEWS) do
@@ -4520,11 +4528,14 @@ local function BuildLevelsPage(page)
     line:SetPoint("TOPLEFT", page, "TOPLEFT", 10, -57)
     line:SetPoint("TOPRIGHT", page, "TOPRIGHT", -10, -57)
 end
+end
 
 -------------------------------------------------------------------------------
 -- Getting started page: a short checklist with live status. Opens by itself
 -- the first time the window is shown.
 -------------------------------------------------------------------------------
+local BuildGuidePage   -- defined in the block below (keeps the main chunk under Lua's 200-local limit)
+do
 local guideUI = { steps = {} }
 local ICON_DONE = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local ICON_TODO = "Interface\\RaidFrame\\ReadyCheck-Waiting"
@@ -4617,7 +4628,7 @@ local function ConfirmHideGuide()
     StaticPopup_Show("GUILDGATEKEEPER_HIDE_GUIDE")
 end
 
-local function BuildGuidePage(page)
+function BuildGuidePage(page)
     guideUI.page = page
     local title = Label(page, "GameFontNormalLarge", "Getting started")
     title:SetPoint("TOPLEFT", 20, -44)
@@ -4656,6 +4667,7 @@ local function BuildGuidePage(page)
     guideUI.hideNote:SetPoint("RIGHT", guideUI.hide, "LEFT", -10, 0)
     guideUI.hide:Hide()
     guideUI.hideNote:Hide()
+end
 end
 
 -------------------------------------------------------------------------------

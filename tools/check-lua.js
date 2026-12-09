@@ -10,12 +10,25 @@
 const fs = require('fs');
 const path = require('path');
 const luaparse = require('luaparse');
+const { limits, MAX_LOCALS, MAX_UPVALUES } = require('./lua-limits');
+const { lua, lauxlib, to_luastring } = require('fengari');
+
+// Compile with a real Lua compiler too (fengari, Lua 5.3): catches compile
+// errors luaparse accepts. Lua 5.1's 60-upvalue limit is checked separately
+// (lua-limits.js), since 5.3 allows 255.
+function compileError(file, src) {
+  const L = lauxlib.luaL_newstate();
+  if (lauxlib.luaL_loadbuffer(L, to_luastring(src), null, to_luastring('@' + file)) === 0) return null;
+  return lua.lua_tojsstring(L, -1);
+}
 
 const addonDir = path.join(__dirname, '..', 'GuildGatekeeper');
 const files = fs.readdirSync(addonDir).filter((f) => f.endsWith('.lua')).sort();
 let failed = 0;
 const badEscapes = [];
 const earlyUses = [];
+const overLimit = [];
+const nearLimit = [];
 
 for (const file of files) {
   const src = fs.readFileSync(path.join(addonDir, file), 'utf8');
@@ -25,6 +38,12 @@ for (const file of files) {
   } catch (e) {
     failed++;
     console.log(`FAIL ${file}: ${e.message}`);
+    continue;
+  }
+  const compileErr = compileError(file, src);
+  if (compileErr) {
+    failed++;
+    console.log(`FAIL ${compileErr}`);
     continue;
   }
   const globals = new Set();
@@ -49,9 +68,18 @@ for (const file of files) {
     if (st.type === 'FunctionDeclaration' && st.isLocal && st.identifier) fileLocals.add(st.identifier.name);
   }
   for (const name of globals) if (fileLocals.has(name)) earlyUses.push(`${file}: ${name}`);
+  for (const f of limits(ast)) {
+    const where = `${file}:${f.line} ${f.name}`;
+    if (f.maxLocals > MAX_LOCALS) overLimit.push(`${where}: ${f.maxLocals} locals (max ${MAX_LOCALS})`);
+    else if (f.maxLocals > MAX_LOCALS - 20) nearLimit.push(`${where}: ${f.maxLocals} locals (max ${MAX_LOCALS})`);
+    if (f.upvalues > MAX_UPVALUES) overLimit.push(`${where}: ${f.upvalues} upvalues (max ${MAX_UPVALUES})`);
+    else if (f.upvalues > MAX_UPVALUES - 8) nearLimit.push(`${where}: ${f.upvalues} upvalues (max ${MAX_UPVALUES})`);
+  }
   console.log(`OK   ${file}\n     globals: ${[...globals].sort().join(' ')}`);
 }
 
 for (const b of badEscapes) console.log(`ESCAPE ${b}`);
 for (const u of earlyUses) console.log(`EARLY  ${u} (local used above its declaration)`);
-process.exit(failed || badEscapes.length || earlyUses.length ? 1 : 0);
+for (const l of nearLimit) console.log(`NEAR   ${l}`);
+for (const l of overLimit) console.log(`LIMIT  ${l} - the file won't load in game`);
+process.exit(failed || badEscapes.length || earlyUses.length || overLimit.length ? 1 : 0);
