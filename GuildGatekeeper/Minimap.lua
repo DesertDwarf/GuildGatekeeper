@@ -38,7 +38,7 @@ local SECTIONS = {
 }
 
 local function OpenMenu(owner)
-    MenuUtil.CreateContextMenu(owner, function(_, root)
+    ns.Menu.Context(owner, function(_, root)
         root:CreateTitle("Guild Gatekeeper")
         for _, s in ipairs(SECTIONS) do
             if not (s.key == "guide" and ns.db.settings.hideGuide) then   -- hidden from Settings

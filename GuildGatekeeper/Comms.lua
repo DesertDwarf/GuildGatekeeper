@@ -683,7 +683,9 @@ local function AskConsent()
         OnHide = function() if ns.db.settings.shareData == nil then Comms.SetSharing(false) end end,
         timeout = 0, whileDead = true, hideOnEscape = true,
     }
-    StaticPopup_Show("GUILDGATEKEEPER_SHARE")
+    -- GG's own popup with the Gamepad UI on (Menu.lua); Blizzard's otherwise.
+    local show = (ns.Menu and ns.Menu.Popup) or StaticPopup_Show
+    show("GUILDGATEKEEPER_SHARE")
 end
 
 -- Register at load (before any reply can arrive), not at login.

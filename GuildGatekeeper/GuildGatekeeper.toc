@@ -13,6 +13,7 @@
 ## AddonCompartmentFuncOnLeave: GuildGatekeeper_OnAddonCompartmentLeave
 
 Core.lua
+Menu.lua
 Migrate.lua
 BugReport.lua
 AuditLog.lua

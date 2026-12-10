@@ -77,6 +77,8 @@ end
 
 local function Skin(kind, widget, secure, after)
     if not widget then return end
+    -- With the Gamepad UI on, dropdowns are GG's own buttons (Menu.lua).
+    if kind == "Dropdown" and widget.ggPadDropdown then kind = "Button" end
     local item = { kind, widget, secure, after }
     skinQueue[#skinQueue + 1] = item
     ApplySkin(item)
@@ -595,7 +597,7 @@ local function OpenFilterMenu(owner)
             classNames[e.classFile] = e.className or e.classFile
         end
     end
-    MenuUtil.CreateContextMenu(owner, function(_, root)
+    ns.Menu.Context(owner, function(_, root)
         root:CreateCheckbox(("Runs Guild Gatekeeper (%d)"):format(ggCount),
             function() return f.ggOnly == true end, function()
                 f.ggOnly = not f.ggOnly or nil
@@ -645,7 +647,7 @@ local function OpenFilterMenu(owner)
 end
 
 local function OpenColumnsMenu(owner)
-    MenuUtil.CreateContextMenu(owner, function(_, root)
+    ns.Menu.Context(owner, function(_, root)
         root:CreateTitle("Show columns")
         for _, col in ipairs(MovableColumns()) do
             if not (col.officer and not CanViewOfficerNote()) and not (col.forever and not ns.Gear.IsForever()) then
@@ -956,7 +958,7 @@ local function ConfirmDelete(index, name)
         OnAccept = function(_, data) ns.Ranks.Delete(data) end,
         timeout = 0, whileDead = true, hideOnEscape = true,
     }
-    StaticPopup_Show("GUILDGATEKEEPER_DELETE_RANK", name, nil, index)
+    ns.Menu.Popup("GUILDGATEKEEPER_DELETE_RANK", name, nil, index)
 end
 
 local OFFICER_NOTE_TEXT = {
@@ -1089,7 +1091,7 @@ local function BuildRanksPage(page)
     -- in GG (links alts, sees officers-only pages).
     local linkLabel = Label(inset, "GameFontNormal", "Officer ranks:")
     linkLabel:SetPoint("BOTTOMLEFT", 12, 50)
-    local dd = CreateFrame("DropdownButton", nil, inset, "WowStyle1DropdownTemplate")
+    local dd = ns.Menu.Dropdown(inset)
     dd:SetWidth(170)
     dd:SetPoint("LEFT", linkLabel, "RIGHT", 10, 0)
     dd:SetDefaultText("Not set")
@@ -1561,7 +1563,7 @@ function UI.RefreshCharts()
 end
 
 local function BuildChartsPage(page)
-    local modeDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    local modeDD = ns.Menu.Dropdown(page)
     modeDD:SetWidth(130)
     modeDD:SetPoint("LEFT", page, "TOPLEFT", 18, -44)
     modeDD:SetupMenu(function(_, root)
@@ -1726,7 +1728,7 @@ local function BuildAuditPage(page)
     end)
     Skin("EditBox", search)
 
-    local dd = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    local dd = ns.Menu.Dropdown(page)
     dd:SetWidth(160)
     dd:SetPoint("LEFT", search, "RIGHT", 14, 0)
     dd:SetupMenu(function(_, root)
@@ -1993,7 +1995,7 @@ local function BuildBankPage(page)
     end)
     Skin("EditBox", search)
 
-    local viewDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    local viewDD = ns.Menu.Dropdown(page)
     viewDD:SetWidth(120)
     viewDD:SetPoint("LEFT", search, "RIGHT", 14, 0)
     viewDD:SetupMenu(function(_, root)
@@ -2005,7 +2007,7 @@ local function BuildBankPage(page)
     Skin("Dropdown", viewDD)
     bankUI.viewDD = viewDD
 
-    local tabDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    local tabDD = ns.Menu.Dropdown(page)
     tabDD:SetWidth(150)
     tabDD:SetPoint("LEFT", viewDD, "RIGHT", 8, 0)
     tabDD:SetupMenu(function(_, root)
@@ -2025,7 +2027,7 @@ local function BuildBankPage(page)
     Skin("Dropdown", tabDD)
     bankUI.tabDD = tabDD
 
-    local category = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    local category = ns.Menu.Dropdown(page)
     category:SetWidth(150)
     category:SetPoint("LEFT", tabDD, "RIGHT", 8, 0)
     category:SetupMenu(function(_, root)
@@ -2098,7 +2100,7 @@ function UI.PromptReload()
         OnAccept = function() ReloadUI() end,
         timeout = 0, whileDead = true, hideOnEscape = true,
     }
-    StaticPopup_Show("GUILDGATEKEEPER_RELOAD")
+    ns.Menu.Popup("GUILDGATEKEEPER_RELOAD")
 end
 
 -- Called whenever a setting changes, from either GG's page or EUI's.
@@ -2199,7 +2201,7 @@ local function BuildSettingsPage(page)
     -- Declared main: the player's own hint for officers.
     local mainLabel = Label(page, "GameFontHighlight", "My main character:")
     mainLabel:SetPoint("TOPLEFT", inspectNote, "BOTTOMLEFT", 0, -16)
-    local mainDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    local mainDD = ns.Menu.Dropdown(page)
     mainDD:SetWidth(200)
     mainDD:SetPoint("LEFT", mainLabel, "RIGHT", 10, 0)
     mainDD:SetDefaultText("Not set")
@@ -2223,7 +2225,7 @@ local function BuildSettingsPage(page)
     -- Planned role, per character (Roles.lua).
     local roleLabel = Label(page, "GameFontHighlight", "My planned role:")
     roleLabel:SetPoint("TOPLEFT", mainNote, "BOTTOMLEFT", 0, -16)
-    local roleDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    local roleDD = ns.Menu.Dropdown(page)
     roleDD:SetWidth(160)
     roleDD:SetPoint("LEFT", roleLabel, "RIGHT", 10, 0)
     roleDD:SetupMenu(function(_, root)
@@ -2381,7 +2383,7 @@ local function BuildSettingsPage(page)
     windowHeader:SetPoint("TOPLEFT", newer, "BOTTOMLEFT", 4, -28)
     local scaleLabel = Label(page, "GameFontHighlight", "Window size:")
     scaleLabel:SetPoint("TOPLEFT", windowHeader, "BOTTOMLEFT", 0, -16)
-    local scaleDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    local scaleDD = ns.Menu.Dropdown(page)
     scaleDD:SetWidth(110)
     scaleDD:SetPoint("LEFT", scaleLabel, "RIGHT", 10, 0)
     scaleDD:SetupMenu(function(_, root)
@@ -2394,7 +2396,7 @@ local function BuildSettingsPage(page)
     settingsUI.scaleDD = scaleDD
     local detailLabel = Label(page, "GameFontHighlight", "Member details:")
     detailLabel:SetPoint("LEFT", scaleDD, "RIGHT", 20, 0)
-    local detailDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    local detailDD = ns.Menu.Dropdown(page)
     detailDD:SetWidth(170)
     detailDD:SetPoint("LEFT", detailLabel, "RIGHT", 10, 0)
     detailDD:SetupMenu(function(_, root)
@@ -2649,7 +2651,7 @@ end
 local function BuildExportDialog()
     local d = BuildCopyDialog("GuildGatekeeperExportDialog", "Export the roster")
 
-    d.format = CreateFrame("DropdownButton", nil, d, "WowStyle1DropdownTemplate")
+    d.format = ns.Menu.Dropdown(d)
     d.format:SetWidth(170)
     d.format:SetPoint("BOTTOMLEFT", 14, 14)
     d.format:SetupMenu(function(_, root)
@@ -3117,7 +3119,7 @@ function UI.InviteAllShown()
         timeout = 0, whileDead = true, hideOnEscape = true,
         enterClicksFirstButton = false,
     }
-    StaticPopup_Show("GUILDGATEKEEPER_INVITE_ALL", text, nil, list)
+    ns.Menu.Popup("GUILDGATEKEEPER_INVITE_ALL", text, nil, list)
 end
 
 -- Joining or leaving a group changes who can be invited.
@@ -3127,7 +3129,7 @@ end)
 
 function UI.OpenMemberMenu(owner, e)
     if not e then return end
-    MenuUtil.CreateContextMenu(owner, function(_, root)
+    ns.Menu.Context(owner, function(_, root)
         root:CreateTitle(e.name)
         local invite = root:CreateButton("Invite to group", function() ns.Group.Invite(e) end)
         invite:SetEnabled(ns.Group.Invitable(e) and ns.Group.CanInvite())
@@ -3989,7 +3991,7 @@ end
 function BuildInactivePage(page)
     local daysLabel = Label(page, "GameFontHighlight", "Away at least:")
     daysLabel:SetPoint("LEFT", page, "TOPLEFT", 18, -44)
-    local daysDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    local daysDD = ns.Menu.Dropdown(page)
     daysDD:SetWidth(100)
     daysDD:SetPoint("LEFT", daysLabel, "RIGHT", 8, 0)
     daysDD:SetupMenu(function(_, root)
@@ -4004,7 +4006,7 @@ function BuildInactivePage(page)
     Skin("Dropdown", daysDD)
     inactiveUI.daysDD = daysDD
 
-    local rankDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+    local rankDD = ns.Menu.Dropdown(page)
     rankDD:SetWidth(150)
     rankDD:SetPoint("LEFT", daysDD, "RIGHT", 10, 0)
     rankDD:SetupMenu(function(_, root)
@@ -4530,7 +4532,7 @@ do
                 OnAccept = function(_, data) DoPost(data) end,   -- a click, so posting is allowed
                 timeout = 0, whileDead = true, hideOnEscape = true,
             }
-            StaticPopup_Show("GUILDGATEKEEPER_REPOST", base, MinutesAgo(since), base)
+            ns.Menu.Popup("GUILDGATEKEEPER_REPOST", base, MinutesAgo(since), base)
             return
         end
         DoPost(base)
@@ -4623,7 +4625,7 @@ do
         postTitle:SetPoint("TOPLEFT", allow, "BOTTOMLEFT", 6, -18)
         local chLabel = Label(page, "GameFontHighlight", "Channel:")
         chLabel:SetPoint("TOPLEFT", postTitle, "BOTTOMLEFT", 0, -14)
-        local dd = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+        local dd = ns.Menu.Dropdown(page)
         dd:SetWidth(200)
         dd:SetPoint("LEFT", chLabel, "RIGHT", 10, 0)
         dd:SetDefaultText("Pick a channel")
@@ -5176,7 +5178,7 @@ local function ConfirmHideGuide()
         OnAccept = function() UI.SetGuideHidden(true) end,
         timeout = 0, whileDead = true, hideOnEscape = true,
     }
-    StaticPopup_Show("GUILDGATEKEEPER_HIDE_GUIDE")
+    ns.Menu.Popup("GUILDGATEKEEPER_HIDE_GUIDE")
 end
 
 function BuildGuidePage(page)
