@@ -43,7 +43,22 @@ local function MoneyLogTab() return MaxTabs() + 1 end
 local function Num(v) v = ns.Safe(v) return type(v) == "number" and v or nil end
 local function Str(v) v = ns.Safe(v) return type(v) == "string" and v ~= "" and v or nil end
 local function MyGUID() return UnitGUID and Str(UnitGUID("player")) or nil end
-local function MyRankOrder() return ns.Roster and ns.Roster.myRankOrder or nil end
+-- This character's rank, read from the server now (the roster scan can lag
+-- a promotion by a moment, and a shared tab can't be taken back).
+local function MyRankOrder()
+    local club = C_Club
+    if club and club.GetGuildClubId and club.GetMemberInfoForSelf then
+        local okId, clubId = pcall(club.GetGuildClubId)
+        clubId = okId and ns.Safe(clubId)
+        if clubId then
+            local ok, me = pcall(club.GetMemberInfoForSelf, clubId)
+            local order = ok and type(me) == "table" and ns.Safe(me.guildRankOrder)
+            if type(order) == "number" then return order end
+        end
+    end
+    return ns.Roster and ns.Roster.myRankOrder or nil
+end
+Bank.MyRankOrder = MyRankOrder
 
 -------------------------------------------------------------------------------
 -- Contents
@@ -360,8 +375,9 @@ local function Resolve(it)
     link = ok and Str(link)
     if link then
         it.link, it.quality, it.icon = link, Num(quality) or it.quality, ns.Safe(icon) or it.icon
-    else
-        Bank.waitingForItems = true   -- the game is fetching it; refresh when it arrives
+    elseif (it.tries or 0) < 3 then
+        it.tries = (it.tries or 0) + 1   -- an item this game version doesn't have: stop asking
+        Bank.waitingForItems = true      -- the game is fetching it; refresh when it arrives
     end
 end
 local refreshQueued = false
@@ -621,28 +637,38 @@ function Bank.Outgoing(full)
     return out
 end
 
--- Newest time of the copy this character would share (0: nothing).
-function Bank.ShareNewest()
+-- "BD1;moneyTs;tab1Ts;...": the times of the copy this character would
+-- share, per tab (0: none), or nil when there is nothing to share. Per tab,
+-- because ranks see different tabs: one newest time would hide a tab only
+-- an older copy has.
+function Bank.Digest()
     local bank = Bank.Data()
-    local newest = 0
-    if not bank then return 0 end
-    if bank.moneyTs and not bank.moneyFrom then newest = bank.moneyTs end
+    if not bank then return nil end
+    local times, any = {}, false
+    times[1] = (bank.moneyTs and not bank.moneyFrom) and bank.moneyTs or 0
+    any = times[1] > 0
     for tab = 1, MaxTabs() do
         local t = bank.tabs[tab]
-        if Shareable(t) and (t.ts or 0) > newest then newest = t.ts end
+        times[tab + 1] = Shareable(t) and (t.ts or 0) or 0
+        any = any or times[tab + 1] > 0
     end
-    return newest
+    if not any then return nil end
+    for i, ts in ipairs(times) do times[i] = ("%.0f"):format(ts) end
+    return "BD1;" .. table.concat(times, ";")
 end
 
--- Newest time of anything in the local copy, own or received.
-function Bank.Newest()
+-- Whether a digest (its fields after "BD1") has gold or a tab newer than ours.
+function Bank.Behind(parts)
     local bank = Bank.Data()
-    local newest = bank and bank.moneyTs or 0
+    if not bank then return false end
+    local money = tonumber(parts[2])
+    if money and money > (bank.moneyTs or 0) and money <= GetServerTime() + 86400 then return true end
     for tab = 1, MaxTabs() do
-        local t = bank and bank.tabs[tab]
-        if t and (t.ts or 0) > newest then newest = t.ts end
+        local ts = tonumber(parts[tab + 2])
+        local t = bank.tabs[tab]
+        if ts and ts > 0 and ts <= GetServerTime() + 86400 and ts > (t and t.ts or 0) then return true end
     end
-    return newest
+    return false
 end
 
 local incoming = {}

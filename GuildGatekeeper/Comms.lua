@@ -356,6 +356,18 @@ local function CanSendLinks(entry)
     return order ~= nil and entry.rankOrder <= order
 end
 
+-- Guild bank copy (Bank.lua). An officer shares only with officers at
+-- their own rank or higher (lower rankOrder); both ends check it. My rank
+-- is read from the server each time (Bank.MyRankOrder).
+local function BankRecipient(e)   -- may get my copy
+    local mine = ns.Bank.MyRankOrder()
+    return mine ~= nil and e.rankOrder ~= nil and CanSendLinks(e) and ns.Alts.CanLink() and e.rankOrder <= mine
+end
+local function BankSender(e)      -- may send me theirs
+    local mine = ns.Bank.MyRankOrder()
+    return mine ~= nil and e.rankOrder ~= nil and CanSendLinks(e) and ns.Alts.CanLink() and e.rankOrder >= mine
+end
+
 local greeted = {}     -- sender -> true once we've answered their GUILD hello
 local served = {}      -- sender -> GetTime() of last full link dump to them
 local requestedAt = 0  -- last Q1 we sent
@@ -425,8 +437,9 @@ local function AnswerHello(sender)
             if count > 0 then Send(("OD;%d;%d"):format(count, newest), "WHISPER", sender) end
             local kc, kcNewest = ns.KeyCrafts.Digest()
             if kc > 0 then Send(("KCD;%d;%d"):format(kc, kcNewest), "WHISPER", sender) end
-            local bankNewest = ns.Bank.ShareNewest()
-            if bankNewest > 0 then Send(("BD1;%d"):format(bankNewest), "WHISPER", sender) end
+            local entry = EntryForSender(sender)
+            local digest = entry and BankRecipient(entry) and ns.Bank.Digest()
+            if digest then Send(digest, "WHISPER", sender) end
         end
     end)
 end
@@ -692,21 +705,10 @@ handlers.RP1 = function(parts, entry, sender, channel)
     if name and ns.Raids.onReceived then ns.Raids.onReceived(name, entry.name) end
 end
 
--- Guild bank copy (Bank.lua). An officer shares only with officers at
--- their own rank or higher (lower rankOrder); both ends check it.
-local function BankPeer(e)
-    local mine = ns.Roster.myRankOrder
-    return mine ~= nil and e.rankOrder ~= nil and CanSendLinks(e) and ns.Alts.CanLink()
-end
-local function BankRecipient(e)   -- may get my copy
-    return BankPeer(e) and e.rankOrder <= ns.Roster.myRankOrder
-end
-local function BankSender(e)      -- may send me theirs
-    return BankPeer(e) and e.rankOrder >= ns.Roster.myRankOrder
-end
-
--- Whispers the changed part of the bank copy to every eligible officer
--- online. Returns how many officers.
+-- After a visit: whispers the changed part of the bank copy, then a digest
+-- of every tab's time, to every eligible officer online. The digest lets an
+-- officer holding a different (older) copy of an unchanged tab ask for ours.
+-- Returns how many officers.
 function Comms.ShareBank()
     if not IsInGuild() then return 0 end
     local to = {}
@@ -715,6 +717,8 @@ function Comms.ShareBank()
     end
     if #to == 0 then return 0 end   -- nothing marked as shared: the next visit sends it
     local msgs = ns.Bank.Outgoing(false)
+    local digest = ns.Bank.Digest()
+    if digest then msgs[#msgs + 1] = digest end
     if #msgs == 0 then return 0 end
     for _, name in ipairs(to) do
         for _, msg in ipairs(msgs) do Send(msg, "WHISPER", name) end
@@ -735,8 +739,7 @@ end
 local bankAskedAt, bankServed = {}, {}
 handlers.BD1 = function(parts, entry, sender, channel)
     if channel ~= "WHISPER" or not BankSender(entry) then return end
-    local newest = tonumber(parts[2])
-    if not (newest and newest > ns.Bank.Newest()) then return end
+    if not ns.Bank.Behind(parts) then return end
     if GetTime() - (bankAskedAt[sender] or -1000) > 30 then
         bankAskedAt[sender] = GetTime()
         Send("BQ1", "WHISPER", sender)

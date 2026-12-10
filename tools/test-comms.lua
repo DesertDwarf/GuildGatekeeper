@@ -542,7 +542,8 @@ do
     bank.tabs[1].canView[ME.guid] = 3
     bank.tabs[1].items[1].count = 6
     check("same-rank officer gets it", Comms.ShareBank() == 2 and anySent(drain(), "^BK1;", "Olive Officer"))
-    check("unchanged: nothing sent", Comms.ShareBank() == 0 and #drain() == 0)
+    local out2 = (Comms.ShareBank() == 2) and drain() or {}
+    check("unchanged: only the per-tab digest goes out", #out2 == 2 and anySent(out2, "^BD1;0;%d+;0;0;0;0;0;0;0$", "Olive Officer"))
 
     local tab2 = ("BK1;5;1;1;2~%d~Ore~0~1zx.5"):format(now)
     receive(tab2, "Manny Member", "WHISPER")
@@ -556,16 +557,38 @@ do
     receive(("BG1;99000000000;%d"):format(now), "Olive Officer", "WHISPER")
     check("bank gold kept", bank.money == 99000000000 and bank.moneyFrom == "Olive Officer")
 
-    receive(("BD1;%d"):format(now + 100), "Olive Officer", "WHISPER")
-    check("behind on the bank: asks with BQ1", anySent(drain(), "^BQ1$", "Olive Officer"))
-    receive(("BD1;%d"):format(now + 100), "Olive Officer", "WHISPER")
+    receive(("BD1;0;0;%d"):format(bank.tabs[2].ts), "Olive Officer", "WHISPER")
+    check("digest no newer than ours: doesn't ask", not anySent(drain(), "^BQ1$", nil))
+    -- Our gold and tab 1 are newer, but their tab 5 (which our rank may not see) is newer still.
+    receive(("BD1;0;0;0;0;0;%d"):format(now + 100), "Olive Officer", "WHISPER")
+    check("behind on one tab: asks with BQ1", anySent(drain(), "^BQ1$", "Olive Officer"))
+    receive(("BD1;0;0;0;0;0;%d"):format(now + 100), "Olive Officer", "WHISPER")
     check("asks once per 30 s", not anySent(drain(), "^BQ1$", nil))
     receive("BQ1", "Manny Member", "WHISPER")
     check("BQ1 from a member ignored", not anySent(drain(), "^BK1;", nil))
+    Roster.myRankOrder = 2
+    bank.tabs[1].canView[ME.guid] = 2
+    receive("BQ1", "Olive Officer", "WHISPER")
+    check("BQ1 from a lower-rank officer ignored", not anySent(drain(), "^BK1;", nil))
+    Roster.myRankOrder = 3
+    bank.tabs[1].canView[ME.guid] = 3
     receive("BQ1", "Olive Officer", "WHISPER")
     out = drain()
     check("BQ1 answered with own tabs only", anySent(out, "^BK1;%d+;1;1;1~", "Olive Officer") and not anySent(out, "^BK1;%d+;1;1;2~", nil))
     check("received gold not passed on", not anySent(out, "^BG1;", nil))
+    receive("BQ1", "Olive Officer", "WHISPER")
+    check("BQ1 answered once per 60 s", not anySent(drain(), "^BK1;", nil))
+    -- A hello from an officer gets the digest; from a member it doesn't.
+    local NEWO = member("Player-1-0010", "Nell Newofficer", 3)
+    Roster.members[#Roster.members + 1] = NEWO
+    Roster.byGUID[NEWO.guid] = NEWO
+    receive("H1;0.4.0", "Nell Newofficer")
+    check("officer's hello gets the bank digest", anySent(drain(), "^BD1;", "Nell Newofficer"))
+    local NEWM = member("Player-1-0011", "Mo Newmember", 4)
+    Roster.members[#Roster.members + 1] = NEWM
+    Roster.byGUID[NEWM.guid] = NEWM
+    receive("H1;0.4.0", "Mo Newmember")
+    check("member's hello doesn't", not anySent(drain(), "^BD1;", nil))
 end
 
 -- Guild history (History.lua): only the Guild Master's text is accepted or served.

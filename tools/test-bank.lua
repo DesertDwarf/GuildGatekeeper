@@ -11,8 +11,9 @@ stub("MAX_GUILDBANK_TABS", 8)
 stub("GetMoneyString", function(c) return ("%dg"):format(c // 10000) end)
 
 local g = {}
+local ev = {}
 local ns = {
-    On = function() end,
+    On = function(event, fn) ev[event] = fn end,
     Safe = function(v) return v end,
     IsSecret = function() return false end,
     GuildData = function() return g end,
@@ -124,7 +125,7 @@ do
     ns.Roster.myRankOrder = 4
     check("rank changed since the visit: tab not shared", #Bank.Outgoing(true) == 1)
     ns.Roster.myRankOrder = 3
-    check("share newest is our own copy", Bank.ShareNewest() == now - 10)
+    check("digest: our gold and tab 1 only", Bank.Digest() == ("BD1;%.0f;%.0f;0;0;0;0;0;0;0"):format(now - 10, now - 10))
 
     -- A full tab of 98 different items splits into pieces that fit.
     local items = {}
@@ -152,9 +153,76 @@ do
     check("shared tabs listed", #Bank.SharedTabs() == 1 and Bank.SharedTabs()[1].from == "Olive")
     check("gold: newer applied", Bank.ApplyMoney("500", tostring(now - 1), "Olive") and bank.money == 500 and bank.moneyFrom == "Olive")
     check("gold: older ignored", not Bank.ApplyMoney("1", tostring(now - 100), "Bob") and bank.money == 500)
-    check("gold: received gold is never passed on", Bank.ShareNewest() == 0)
+    check("gold: received gold is never passed on", Bank.Digest() == nil)
     check("bad piece refused", Bank.ReceivePiece("BK1;1;1;1;1~1~x|y~0~", from) == nil
         and Bank.ReceivePiece("BK1;1;1;13;abc", from) == nil and Bank.ReceivePiece("BK1;1;2;1;abc", from) == nil)
+end
+
+-- A real visit: what the character's rank viewed is recorded at its current
+-- rank (read from the server), and sharing starts only once every answer is in.
+do
+    now = 1800001000
+    local timers = {}
+    stub("C_Timer", { After = function(_, fn) timers[#timers + 1] = fn end })
+    local function run() local n = 0 while #timers > 0 and n < 200 do n = n + 1; table.remove(timers, 1)() end end
+    local rank = 2
+    stub("C_Club", { GetGuildClubId = function() return 7 end,
+        GetMemberInfoForSelf = function() return rank and { guildRankOrder = rank } or nil end })
+    ns.Roster.myRankOrder = 5   -- stale cache: the server read wins
+    local viewable = { true, false }
+    stub("GetNumGuildBankTabs", function() return 2 end)
+    stub("GetGuildBankTabInfo", function(tab) return "T" .. tab, 1000 + tab, viewable[tab] end)
+    stub("GetGuildBankItemLink", function(tab, slot) return slot == 1 and ("|Hitem:%d::|h[x]|h"):format(100 + tab) or nil end)
+    stub("GetGuildBankItemInfo", function() return 1, 3 end)
+    stub("GetGuildBankMoney", function() return 5000 end)
+    local bank = Bank.Data()
+    for k in pairs(bank.tabs) do bank.tabs[k] = nil end
+    local done = 0
+    Bank.onVisitDone = function() done = done + 1 end
+
+    ev.GUILDBANKFRAME_OPENED()
+    run()
+    check("visit finished: sharing starts once", done == 1)
+    check("viewed tab recorded at the server's rank", bank.tabs[1] and bank.tabs[1].canView["Player-1-ME"] == 2)
+    check("tab this rank can't view isn't saved", bank.tabs[2] == nil)
+    check("our own gold", bank.money == 5000 and bank.moneyFrom == nil)
+    ev.GUILDBANKFRAME_CLOSED()
+
+    -- Leaving mid-visit: nothing is shared.
+    ev.GUILDBANKFRAME_OPENED()
+    table.remove(timers, 1)()   -- the first question only
+    ev.GUILDBANKFRAME_CLOSED()
+    run()
+    check("closed mid-visit: no share", done == 1)
+
+    -- The GM takes tab 1 away from this rank: no longer shareable.
+    viewable[1] = false
+    ev.GUILDBANKFRAME_OPENED()
+    run()
+    ev.GUILDBANKFRAME_CLOSED()
+    check("tab no longer viewable: not shareable", bank.tabs[1].canView["Player-1-ME"] == nil and Bank.Digest():match(";0;0;0;0;0;0;0;0$"))
+
+    -- Rank unknown: recorded as not shareable.
+    viewable[1] = true
+    rank = nil
+    ns.Roster.myRankOrder = nil
+    ev.GUILDBANKFRAME_OPENED()
+    run()
+    ev.GUILDBANKFRAME_CLOSED()
+    check("unknown rank: nothing shareable", bank.tabs[1].canView["Player-1-ME"] == false and #Bank.Outgoing(true) == 1)
+
+    -- Behind: gold or any one tab newer than ours.
+    bank.tabs[3] = { name = "x", ts = now, items = {} }
+    check("not behind", not Bank.Behind({ "BD1", "1", "1", "0", tostring(now) }))
+    check("behind on gold", Bank.Behind({ "BD1", tostring(now + 5) }))
+    check("behind on a tab we don't have", Bank.Behind({ "BD1", "0", "0", "0", "0", "0", "0", "0", "0", tostring(now) }))
+    check("future times ignored", not Bank.Behind({ "BD1", tostring(now + 90000) }))
+
+    -- Unresolvable items stop asking after a few tries.
+    stub("GetItemInfo", function() return nil end)
+    bank.tabs[3].items = { { id = 999999, count = 1, link = "item:999999" } }
+    for _ = 1, 5 do Bank.waitingForItems = false; Bank.Items() end
+    check("gives up on an unknown item", bank.tabs[3].items[1].tries == 3 and not Bank.waitingForItems)
 end
 
 print(("all %d checks passed"):format(pass))
