@@ -7,7 +7,7 @@ in-game What's new window shows that name in gold.
 
 ## 0.4.0-beta.6 (2026-12-09)
 
-- Gamepad fix: with WoW Forever's Gamepad UI on, opening or closing Guild Gatekeeper's dropdowns, right-click menus, and Yes/No popups no longer causes "ADDON FORBIDDEN: SetPreferredGamepadInteractTarget()" errors or blocks the controller until a reload. With the Gamepad UI on, Guild Gatekeeper now uses menus and popups of its own; with keyboard and mouse, nothing changes.
+- Gamepad fix: GG's dropdowns, menus, and popups no longer cause "ADDON FORBIDDEN" errors with WoW Forever's Gamepad UI on.
 
 ## 0.4.0-beta.5 (2026-12-08)
 

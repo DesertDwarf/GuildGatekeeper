@@ -3,7 +3,7 @@ local _, ns = ...
 
 ns.CHANGELOG = {
     { version = "0.4.0-beta.6", date = "2026-12-09", lines = {
-        "Gamepad fix: with WoW Forever's Gamepad UI on, opening or closing Guild Gatekeeper's dropdowns, right-click menus, and Yes/No popups no longer causes \"ADDON FORBIDDEN: SetPreferredGamepadInteractTarget()\" errors or blocks the controller until a reload. With the Gamepad UI on, Guild Gatekeeper now uses menus and popups of its own; with keyboard and mouse, nothing changes.",
+        "Gamepad fix: GG's dropdowns, menus, and popups no longer cause \"ADDON FORBIDDEN\" errors with WoW Forever's Gamepad UI on.",
     } },
     { version = "0.4.0-beta.5", date = "2026-12-08", lines = {
         "Guild Guardian carry-over: if the old GuildGuardian addon is still installed and enabled, Guild Gatekeeper brings over its settings, alt links, audit log, and bank copy once at login (never overwriting anything newer), then says you can delete the old folder.",
