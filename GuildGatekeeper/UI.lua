@@ -1949,7 +1949,8 @@ function UI.RefreshBank()
     end
 
     if bank and bank.money then
-        bankUI.money:SetText(ns.Bank.Money(bank.money) .. "  |cffaaaaaasaved "
+        bankUI.money:SetText(ns.Bank.Money(bank.money) .. "  |cffaaaaaa"
+            .. (bank.moneyFrom and ("from " .. bank.moneyFrom .. ", ") or "saved ")
             .. date("%Y-%m-%d %H:%M", bank.moneyTs) .. "|r")
     else
         bankUI.money:SetText("")
@@ -1977,6 +1978,16 @@ function UI.RefreshBank()
     elseif #blocked > 1 then
         note = ("This character's rank can't see these guild bank tabs: %s. They're shown because "
             .. "another of your characters saved them."):format(table.concat(blocked, ", "))
+    end
+    -- Tabs another officer shared (Bank.lua, B3·14).
+    local shared = ns.Bank.SharedTabs()
+    if #shared > 0 then
+        local parts = {}
+        for _, t in ipairs(shared) do
+            parts[#parts + 1] = ("%s (%s, %s)"):format(t.name, t.from, date("%m-%d %H:%M", t.ts))
+        end
+        local line = "Shared by other officers: " .. table.concat(parts, ", ") .. "."
+        note = note and (note .. " " .. line) or line
     end
     bankUI.note:SetText(note or "")
     bankUI.note:SetShown(note ~= nil)
@@ -2019,7 +2030,8 @@ local function BuildBankPage(page)
             local t = bank and bank.tabs[tab]
             if t then
                 local label = t.name
-                if ns.Bank.IsBlocked(tab) then label = label .. " |cff8a8a8a(not this character)|r" end
+                if t.from then label = label .. " |cff8a8a8a(from " .. t.from .. ")|r"
+                elseif ns.Bank.IsBlocked(tab) then label = label .. " |cff8a8a8a(not this character)|r" end
                 root:CreateRadio(label, function(key) return bankUI.tab == key end,
                     function(key) bankUI.tab = key UI.RefreshBank() end, tab)
             end

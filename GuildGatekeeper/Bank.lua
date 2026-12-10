@@ -43,6 +43,7 @@ local function MoneyLogTab() return MaxTabs() + 1 end
 local function Num(v) v = ns.Safe(v) return type(v) == "number" and v or nil end
 local function Str(v) v = ns.Safe(v) return type(v) == "string" and v ~= "" and v or nil end
 local function MyGUID() return UnitGUID and Str(UnitGUID("player")) or nil end
+local function MyRankOrder() return ns.Roster and ns.Roster.myRankOrder or nil end
 
 -------------------------------------------------------------------------------
 -- Contents
@@ -82,8 +83,12 @@ local function SaveTab(tab)
     local blocked = old and old.blocked or {}
     local me = MyGUID()
     if me then blocked[me] = nil end
+    -- `canView[guid]` = the rank order that character had when it viewed
+    -- this tab: what it may share with other officers (B3·14).
+    local canView = old and old.canView or {}
+    if me then canView[me] = MyRankOrder() or false end
     bank.tabs[tab] = { name = name or ("Tab " .. tab), icon = icon, ts = GetServerTime(), items = items,
-        blocked = blocked }
+        blocked = blocked, canView = canView }
 end
 
 local function SaveTabNames()
@@ -101,6 +106,7 @@ local function SaveTabNames()
             t.hidden = nil    -- older builds' account-wide flag
             t.blocked = t.blocked or {}
             if me then t.blocked[me] = (not viewable) or nil end
+            if me and not viewable and t.canView then t.canView[me] = nil end
         end
         if t and viewable then
             t.name, t.icon = name or t.name, icon or t.icon
@@ -113,7 +119,7 @@ local function SaveMoney()
     local ok, money = pcall(GetGuildBankMoney)
     money = ok and Num(money)
     if bank and money then
-        bank.money, bank.moneyTs = money, GetServerTime()
+        bank.money, bank.moneyTs, bank.moneyFrom = money, GetServerTime(), nil
     end
 end
 
@@ -226,6 +232,7 @@ end
 -- Asking the server, one question at a time
 -------------------------------------------------------------------------------
 local queue, current = {}, nil   -- items: { kind = "tab"|"log"|"money", tab }
+local visitPending = false       -- true until every question of this visit is answered
 
 local function Finish(step)
     if step.kind == "tab" then
@@ -255,7 +262,13 @@ end
 function Next()
     if current or not atBank then return end
     current = table.remove(queue, 1)
-    if not current then return end
+    if not current then
+        if visitPending then
+            visitPending = false
+            if Bank.onVisitDone then Bank.onVisitDone() end   -- Comms shares the copy
+        end
+        return
+    end
     local step = current
     if step.kind == "tab" then
         pcall(QueryGuildBankTab, step.tab)
@@ -284,6 +297,7 @@ local function AskEverything()
         end
     end
     queue[#queue + 1] = { kind = "money", tab = MoneyLogTab() }
+    visitPending = true
     SaveTabNames()
     SaveMoney()
     Notify()
@@ -300,6 +314,7 @@ local function Opened()
 end
 local function Closed()
     atBank = false
+    visitPending = false
     wipe(queue)
     current = nil
 end
@@ -335,6 +350,30 @@ local function ItemName(link)
     return link and link:match("%[(.-)%]") or "?"
 end
 
+-- A received item has only "item:ID"; once the game has the item cached,
+-- swap in its real link (name, colour, shift-click) and icon.
+local function Resolve(it)
+    if not it.id or (it.link and it.link:find("|H", 1, true)) then return end
+    local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if not get then return end
+    local ok, _, link, quality, _, _, _, _, _, _, icon = pcall(get, it.id)
+    link = ok and Str(link)
+    if link then
+        it.link, it.quality, it.icon = link, Num(quality) or it.quality, ns.Safe(icon) or it.icon
+    else
+        Bank.waitingForItems = true   -- the game is fetching it; refresh when it arrives
+    end
+end
+local refreshQueued = false
+ns.On("GET_ITEM_INFO_RECEIVED", function()
+    if not Bank.waitingForItems or refreshQueued then return end
+    refreshQueued = true
+    C_Timer.After(0.5, function()
+        refreshQueued, Bank.waitingForItems = false, false
+        Notify()
+    end)
+end)
+
 -- Items to list: { tab, tabName, link, name, count, icon, quality }, by tab then name.
 function Bank.Items(tabFilter, text)
     local bank = Bank.Data()
@@ -345,7 +384,9 @@ function Bank.Items(tabFilter, text)
         local t = bank.tabs[tab]
         if t and (tabFilter == nil or tabFilter == tab) then
             for _, it in ipairs(t.items or {}) do
+                Resolve(it)
                 local name = ItemName(it.link)
+                if name == "?" and it.id then name = ("item %d"):format(it.id) end
                 if text == "" or name:lower():find(text, 1, true) then
                     out[#out + 1] = { tab = tab, tabName = t.name, link = it.link, name = name,
                         count = it.count, icon = it.icon, quality = it.quality }
@@ -373,7 +414,8 @@ end
 function Bank.BlockedTabNames()
     local out = {}
     for tab = 1, MaxTabs() do
-        if Bank.IsBlocked(tab) then out[#out + 1] = Bank.TabName(tab) end
+        local t = Bank.Data().tabs[tab]
+        if Bank.IsBlocked(tab) and not (t and t.from) then out[#out + 1] = Bank.TabName(tab) end
     end
     return out
 end
@@ -444,5 +486,246 @@ function Bank.LogEntries(category, tabFilter, text)
         end
     end
     table.sort(out, function(a, b) return a.ts > b.ts end)
+    return out
+end
+
+-------------------------------------------------------------------------------
+-- Sharing with officers (B3·14)
+--
+-- After a visit, an officer whispers the tabs their own rank viewed, and the
+-- gold, to the officers online at their rank or higher who run GG (Comms.lua
+-- picks them). Only tabs that changed since the last share are sent; an
+-- officer who logs in later hears the newest copy's time (BD1) and asks for
+-- everything (BQ1). A received tab replaces the local copy only when newer
+-- and remembers who sent it (tab.from); received tabs are never passed on.
+-- Logs stay on each computer.
+--   BG1;money;ts
+--   BK1;id;part;parts;piece   one tab; the pieces join into
+--       tab~ts~name~icon~id.count,id.count,...   (ids and counts in base 36;
+--       variants of one item are added together)
+-------------------------------------------------------------------------------
+Bank.PIECE = 200
+Bank.MAX_PARTS = 12
+local MAX_COUNT = 1000000
+local SHARE_TTL = 30
+
+local DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
+local function B36(n)
+    if n == 0 then return "0" end
+    local s = ""
+    while n > 0 do
+        local d = n % 36
+        s = DIGITS:sub(d + 1, d + 1) .. s
+        n = (n - d) / 36
+    end
+    return s
+end
+
+local function CleanTabName(name)
+    name = tostring(name or ""):gsub("[~;|%c]", ""):gsub("^%s+", ""):gsub("%s+$", "")
+    return ns.Recruit.Cut(name, 32)
+end
+
+local function ItemID(it)
+    return it.id or (it.link and tonumber(it.link:match("item:(%d+)")))
+end
+
+-- A tab this character saw at the bank itself, at its current rank.
+local function Shareable(t)
+    local me, rank = MyGUID(), MyRankOrder()
+    return t ~= nil and not t.from and me ~= nil and rank ~= nil and t.canView ~= nil and t.canView[me] == rank
+end
+
+-- "tab~ts~name~icon~items" and the hash of everything but ts.
+function Bank.EncodeTab(tab)
+    local bank = Bank.Data()
+    local t = bank and bank.tabs[tab]
+    if not t then return nil end
+    local counts, ids = {}, {}
+    for _, it in ipairs(t.items or {}) do
+        local id = ItemID(it)
+        if id and id > 0 then
+            if not counts[id] then ids[#ids + 1] = id end
+            counts[id] = math.min((counts[id] or 0) + (it.count or 1), MAX_COUNT)
+        end
+    end
+    table.sort(ids)
+    local parts = {}
+    for i = 1, math.min(#ids, SLOTS_PER_TAB) do parts[i] = B36(ids[i]) .. "." .. B36(counts[ids[i]]) end
+    local icon = type(t.icon) == "number" and t.icon or 0
+    local body = ("%s~%d~%s"):format(CleanTabName(t.name), icon, table.concat(parts, ","))
+    local h = #body
+    for i = 1, #body do h = (h * 31 + body:byte(i)) % 2147483647 end
+    return ("%d~%.0f~%s"):format(tab, t.ts or 0, body), ("%x"):format(h)
+end
+
+function Bank.DecodeTab(text)
+    if type(text) ~= "string" or #text > Bank.PIECE * Bank.MAX_PARTS then return nil end
+    local tab, ts, name, icon, list = text:match("^(%d+)~(%d+)~([^~]*)~(%d+)~([%w%.,]*)$")
+    tab, ts, icon = tonumber(tab), tonumber(ts), tonumber(icon)
+    if not (tab and ts and icon and tab >= 1 and tab <= MaxTabs()) then return nil end
+    if ts > GetServerTime() + 86400 then return nil end
+    name = CleanTabName(name)
+    local rec = { tab = tab, ts = ts, name = name ~= "" and name or ("Tab " .. tab), icon = icon > 0 and icon or nil,
+        items = {} }
+    local seen = {}
+    for pair in list:gmatch("[^,]+") do
+        local id, count = pair:match("^(%w+)%.(%w+)$")
+        id, count = tonumber(id or "", 36), tonumber(count or "", 36)
+        if not (id and count and id > 0 and id < 10000000 and count >= 1 and count <= MAX_COUNT) or seen[id] then
+            return nil
+        end
+        seen[id] = true
+        rec.items[#rec.items + 1] = { id = id, count = count }
+        if #rec.items > SLOTS_PER_TAB then return nil end
+    end
+    return rec
+end
+
+-- Messages to send: the gold, then each shareable tab. `full`: every tab
+-- (for one officer who asked); otherwise only tabs changed since the last
+-- share, which are then marked as shared.
+function Bank.Outgoing(full)
+    local bank = Bank.Data()
+    local out = {}
+    if not bank then return out end
+    bank.shared = bank.shared or {}
+    if bank.money and bank.moneyTs and not bank.moneyFrom and (full or bank.shared.money ~= bank.money) then
+        -- %.0f: gold in copper passes 2^31, too big for %d in the game's Lua.
+        out[#out + 1] = ("BG1;%.0f;%.0f"):format(bank.money, bank.moneyTs)
+        if not full then bank.shared.money = bank.money end
+    end
+    local now = GetServerTime()
+    for tab = 1, MaxTabs() do
+        local t = bank.tabs[tab]
+        if Shareable(t) then
+            local text, hash = Bank.EncodeTab(tab)
+            if text and (full or bank.shared[tab] ~= hash) then
+                if not full then bank.shared[tab] = hash end
+                local pieces = {}
+                repeat
+                    local piece = ns.Recruit.Cut(text, Bank.PIECE)   -- never splits a UTF-8 tab name
+                    if piece == "" then piece = text:sub(1, 1) end
+                    pieces[#pieces + 1] = piece
+                    text = text:sub(#piece + 1)
+                until text == ""
+                if #pieces <= Bank.MAX_PARTS then
+                    local id = (now % 100000) * 10 + tab - 1
+                    for i, piece in ipairs(pieces) do
+                        out[#out + 1] = ("BK1;%d;%d;%d;%s"):format(id, i, #pieces, piece)
+                    end
+                end
+            end
+        end
+    end
+    return out
+end
+
+-- Newest time of the copy this character would share (0: nothing).
+function Bank.ShareNewest()
+    local bank = Bank.Data()
+    local newest = 0
+    if not bank then return 0 end
+    if bank.moneyTs and not bank.moneyFrom then newest = bank.moneyTs end
+    for tab = 1, MaxTabs() do
+        local t = bank.tabs[tab]
+        if Shareable(t) and (t.ts or 0) > newest then newest = t.ts end
+    end
+    return newest
+end
+
+-- Newest time of anything in the local copy, own or received.
+function Bank.Newest()
+    local bank = Bank.Data()
+    local newest = bank and bank.moneyTs or 0
+    for tab = 1, MaxTabs() do
+        local t = bank and bank.tabs[tab]
+        if t and (t.ts or 0) > newest then newest = t.ts end
+    end
+    return newest
+end
+
+local incoming = {}
+
+-- A BK1 piece from an officer. Returns the decoded tab once complete.
+function Bank.ReceivePiece(raw, entry)
+    if type(raw) ~= "string" or #raw > 255 then return nil end
+    local id, part, count, piece = raw:match("^BK1;(%d+);(%d+);(%d+);(.*)$")
+    id, part, count = tonumber(id), tonumber(part), tonumber(count)
+    if not (id and part and count and count >= 1 and count <= Bank.MAX_PARTS and part >= 1 and part <= count) then
+        return nil
+    end
+    if piece == "" or piece:find("[;|%c]") then return nil end
+    local now = GetTime()
+    for key, p in pairs(incoming) do
+        if now - p.t > SHARE_TTL then incoming[key] = nil end
+    end
+    local who = entry.guid or entry.name
+    local key = who .. ":" .. id
+    local pending = incoming[key]
+    if pending and pending.count ~= count then pending = nil end
+    if not pending then
+        -- At most one tab per bank tab (plus one) arriving from an officer at once.
+        local open, oldestKey, oldestT = 0, nil, math.huge
+        for k, p in pairs(incoming) do
+            if p.who == who then
+                open = open + 1
+                if p.t < oldestT then oldestKey, oldestT = k, p.t end
+            end
+        end
+        if open > MaxTabs() then incoming[oldestKey] = nil end
+        pending = { count = count, pieces = {}, t = now, who = who }
+        incoming[key] = pending
+    end
+    pending.pieces[part] = piece
+    for i = 1, count do
+        if not pending.pieces[i] then return nil end
+    end
+    incoming[key] = nil
+    return Bank.DecodeTab(table.concat(pending.pieces))
+end
+
+-- Keeps a received tab if it is newer than ours. `from`: the sender's name.
+function Bank.ApplyTab(rec, from)
+    local bank = Bank.Data()
+    if not (bank and rec) then return false end
+    local old = bank.tabs[rec.tab]
+    if old and (old.ts or 0) >= rec.ts then return false end
+    local items = {}
+    for _, r in ipairs(rec.items) do
+        local it = { id = r.id, count = r.count, link = "item:" .. r.id }
+        if C_Item and C_Item.GetItemIconByID then
+            local ok, icon = pcall(C_Item.GetItemIconByID, r.id)
+            if ok then it.icon = ns.Safe(icon) end
+        end
+        items[#items + 1] = it
+    end
+    bank.tabs[rec.tab] = { name = rec.name, icon = rec.icon or (old and old.icon), ts = rec.ts, items = items,
+        from = tostring(from or "?"):gsub("%-.*$", ""), blocked = old and old.blocked or {},
+        canView = old and old.canView or nil }
+    if (bank.numTabs or 0) < rec.tab then bank.numTabs = rec.tab end
+    Notify()
+    return true
+end
+
+function Bank.ApplyMoney(money, ts, from)
+    local bank = Bank.Data()
+    money, ts = tonumber(money), tonumber(ts)
+    if not (bank and money and ts and money >= 0 and money < 1e14 and ts <= GetServerTime() + 86400) then return false end
+    if bank.moneyTs and bank.moneyTs >= ts then return false end
+    bank.money, bank.moneyTs = money, ts
+    bank.moneyFrom = (tostring(from or "?"):gsub("%-.*$", ""))
+    Notify()
+    return true
+end
+
+-- Tabs in the copy that came from another officer: { { tab, name, from, ts } }.
+function Bank.SharedTabs()
+    local out = {}
+    local bank = Bank.Data()
+    for tab = 1, MaxTabs() do
+        local t = bank and bank.tabs[tab]
+        if t and t.from then out[#out + 1] = { tab = tab, name = t.name, from = t.from, ts = t.ts } end
+    end
     return out
 end

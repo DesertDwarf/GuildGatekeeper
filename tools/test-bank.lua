@@ -76,4 +76,85 @@ check("not blocked for another character", not Bank.IsBlocked(2) and #Bank.Block
 stub("UnitGUID", nil)
 check("no GUID: nothing blocked", not Bank.IsBlocked(2))
 
+-- Sharing with officers (B3·14).
+do
+    now = 1800000000   -- a real server time (the clock above overflows this VM's 32-bit integers)
+    stub("UnitGUID", function() return "Player-1-ME" end)
+    stub("GetTime", function() return now end)
+    ns.Roster = { myRankOrder = 3 }
+    ns.Recruit = { Cut = function(text, max) return text:sub(1, max) end }
+    local bank = Bank.Data()
+    for k in pairs(bank.tabs) do bank.tabs[k] = nil end
+    bank.money, bank.moneyTs, bank.moneyFrom = 123456789012, now - 10, nil   -- 12 million gold: past 2^31 copper
+    bank.tabs[1] = { name = "Mats; ~one|", ts = now - 10, canView = { ["Player-1-ME"] = 3 }, items = {
+        { link = "|cff|Hitem:2589::::::::|h[Linen Cloth]|h|r", count = 20 },
+        { link = "|cff|Hitem:2589:1::::::::|h[Linen Cloth]|h|r", count = 5 },   -- a variant: added together
+        { link = "|cff|Hitem:14047::::::::|h[Runecloth]|h|r", count = 200 },
+        { link = "|cff|Hbattlepet:39:1:0:100:10:10:0|h[Pet]|h|r", count = 1 },  -- not an item: left out
+    } }
+    bank.tabs[2] = { name = "Officer", ts = now - 10, canView = { ["Player-OTHER-ALT"] = 2 }, items = {} }
+    bank.tabs[3] = { name = "Shared", ts = now - 10, from = "Olive", canView = { ["Player-1-ME"] = 3 }, items = {} }
+
+    local text = Bank.EncodeTab(1)
+    check("encode: name cleaned, variants added, ids sorted", text == ("1~%.0f~Mats one~0~1zx.p,au7.5k"):format(now - 10))
+    local rec = Bank.DecodeTab(text)
+    check("decode round trip", rec and rec.tab == 1 and rec.name == "Mats one" and #rec.items == 2
+        and rec.items[1].id == 2589 and rec.items[1].count == 25 and rec.items[2].id == 14047 and rec.items[2].count == 200)
+    check("decode: bad tab", Bank.DecodeTab("9~1~x~0~") == nil and Bank.DecodeTab("0~1~x~0~") == nil)
+    check("decode: future ts", Bank.DecodeTab(("1~%.0f~x~0~"):format(now + 90000)) == nil)
+    check("decode: duplicate item", Bank.DecodeTab("1~1~x~0~1zt.p,1zt.1") == nil)
+    check("decode: zero count", Bank.DecodeTab("1~1~x~0~1zt.0") == nil)
+    check("decode: junk", Bank.DecodeTab("1~1~x~0~1zt") == nil and Bank.DecodeTab(nil) == nil)
+    check("decode: empty name becomes Tab n", Bank.DecodeTab("2~1~~0~").name == "Tab 2")
+
+    local out = Bank.Outgoing(false)
+    local tabs, gold = {}, nil
+    for _, m in ipairs(out) do
+        local t = m:match("^BK1;%d+;1;%d+;(%d+)~")
+        if t then tabs[#tabs + 1] = tonumber(t) end
+        if m:match("^BG1;") then gold = m end
+    end
+    check("gold sent without overflow", gold == ("BG1;123456789012;%.0f"):format(now - 10))
+    check("only the tab this character's rank viewed (not an alt's, not a received one)", #tabs == 1 and tabs[1] == 1)
+    check("nothing new: nothing sent", #Bank.Outgoing(false) == 0)
+    bank.tabs[1].items[3].count = 199
+    local again = Bank.Outgoing(false)
+    check("a changed tab is sent again, the gold isn't", #again == 1 and again[1]:match("^BK1;"))
+    check("full sends everything again", #Bank.Outgoing(true) == 2)
+    ns.Roster.myRankOrder = 4
+    check("rank changed since the visit: tab not shared", #Bank.Outgoing(true) == 1)
+    ns.Roster.myRankOrder = 3
+    check("share newest is our own copy", Bank.ShareNewest() == now - 10)
+
+    -- A full tab of 98 different items splits into pieces that fit.
+    local items = {}
+    for i = 1, 98 do items[i] = { link = ("|Hitem:%d::|h[x]|h"):format(200000 + i * 37), count = 1000 } end
+    bank.tabs[4] = { name = ("N"):rep(40), ts = now - 5, canView = { ["Player-1-ME"] = 3 }, items = items }
+    local big = Bank.Outgoing(true)
+    local fits = true
+    for _, m in ipairs(big) do fits = fits and #m <= 255 end
+    check("every message fits in 255 bytes", fits)
+    local from = { guid = "Player-1-OFF", name = "Olive-Realm" }
+    -- Feed every BK1 back in, out of order, as if another officer sent it.
+    for k in pairs(bank.tabs) do bank.tabs[k] = nil end
+    bank.money, bank.moneyTs = nil, nil
+    local got = {}
+    for i = #big, 1, -1 do
+        local r = big[i]:match("^BK1;") and Bank.ReceivePiece(big[i], from)
+        if r then got[r.tab] = r end
+    end
+    check("all tabs reassembled", got[1] and got[4] and #got[4].items == 98)
+    check("received tab kept, with sender", Bank.ApplyTab(got[4], "Olive-Realm") and bank.tabs[4].from == "Olive"
+        and bank.tabs[4].items[1].link:match("^item:%d+$"))
+    check("older copy of the same tab ignored", not Bank.ApplyTab({ tab = 4, ts = now - 50, name = "x", items = {} }, "Bob"))
+    check("received tab is never passed on", #Bank.Outgoing(true) == 0)
+    check("received tab not counted as 'another of your characters'", #Bank.BlockedTabNames() == 0)
+    check("shared tabs listed", #Bank.SharedTabs() == 1 and Bank.SharedTabs()[1].from == "Olive")
+    check("gold: newer applied", Bank.ApplyMoney("500", tostring(now - 1), "Olive") and bank.money == 500 and bank.moneyFrom == "Olive")
+    check("gold: older ignored", not Bank.ApplyMoney("1", tostring(now - 100), "Bob") and bank.money == 500)
+    check("gold: received gold is never passed on", Bank.ShareNewest() == 0)
+    check("bad piece refused", Bank.ReceivePiece("BK1;1;1;1;1~1~x|y~0~", from) == nil
+        and Bank.ReceivePiece("BK1;1;1;13;abc", from) == nil and Bank.ReceivePiece("BK1;1;2;1;abc", from) == nil)
+end
+
 print(("all %d checks passed"):format(pass))

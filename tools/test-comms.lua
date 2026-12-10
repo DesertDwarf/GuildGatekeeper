@@ -69,7 +69,7 @@ local ns = {
     version = "0.2.0-dev",
     db = { settings = { shareData = true } },
 }
-for _, f in ipairs({ "Roster", "Alts", "Declared", "Roles", "Promotions", "Recruit", "Recipes", "KeyCrafts", "Raids", "Comms", "Inspect" }) do
+for _, f in ipairs({ "Bank", "Roster", "Alts", "Declared", "Roles", "Promotions", "Recruit", "Recipes", "KeyCrafts", "Raids", "Comms", "Inspect" }) do
     assert(loadfile("../GuildGatekeeper/" .. f .. ".lua"))("GuildGatekeeper", ns)
 end
 local Roster, Alts, Comms = ns.Roster, ns.Alts, ns.Comms
@@ -522,6 +522,50 @@ do
     local got = R.Load("MC (from Olive Officer)")
     check("plan from an officer saved", got and got.slots[1] == MEM.guid and got.slots[2] == ALT.guid)
     check("officer told", heard == "MC (from Olive Officer)/Olive Officer")
+end
+
+-- Guild bank copy (Bank.lua): only officers at the sender's rank or higher.
+do
+    local B = ns.Bank
+    local bank = B.Data()
+    bank.tabs[1] = { name = "Mats", ts = now, canView = { [ME.guid] = 3 }, items = { { link = "|Hitem:2589::|h[Linen]|h", count = 5 } } }
+    OFF.online, OFF.ggVersion = true, "0.4.0"          -- rank 3, same as mine
+    GM.online, GM.ggVersion = true, "0.4.0"            -- rank 1, higher
+    MEM.online, MEM.ggVersion = true, "0.4.0"          -- not an officer
+    Roster.myRankOrder = 2
+    bank.tabs[1].canView[ME.guid] = 2   -- viewed at rank 2
+    check("lower-ranked officer doesn't get my copy", Comms.ShareBank() == 1)
+    local out = drain()
+    check("sent to the GM", anySent(out, "^BK1;%d+;1;1;1~", "Grand Master"))
+    check("not to an officer below my rank, nor a member", not anySent(out, "^BK1;", "Olive Officer") and not anySent(out, "^BK1;", "Manny Member"))
+    Roster.myRankOrder = 3
+    bank.tabs[1].canView[ME.guid] = 3
+    bank.tabs[1].items[1].count = 6
+    check("same-rank officer gets it", Comms.ShareBank() == 2 and anySent(drain(), "^BK1;", "Olive Officer"))
+    check("unchanged: nothing sent", Comms.ShareBank() == 0 and #drain() == 0)
+
+    local tab2 = ("BK1;5;1;1;2~%d~Ore~0~1zx.5"):format(now)
+    receive(tab2, "Manny Member", "WHISPER")
+    check("bank tab from a member ignored", bank.tabs[2] == nil)
+    receive(tab2, "Grand Master", "WHISPER")
+    check("bank tab from a higher rank ignored", bank.tabs[2] == nil)
+    receive(tab2, "Olive Officer", "GUILD")
+    check("bank tab on the guild channel ignored", bank.tabs[2] == nil)
+    receive(tab2, "Olive Officer", "WHISPER")
+    check("bank tab from a same-rank officer kept", bank.tabs[2] and bank.tabs[2].from == "Olive Officer" and bank.tabs[2].items[1].id == 2589)
+    receive(("BG1;99000000000;%d"):format(now), "Olive Officer", "WHISPER")
+    check("bank gold kept", bank.money == 99000000000 and bank.moneyFrom == "Olive Officer")
+
+    receive(("BD1;%d"):format(now + 100), "Olive Officer", "WHISPER")
+    check("behind on the bank: asks with BQ1", anySent(drain(), "^BQ1$", "Olive Officer"))
+    receive(("BD1;%d"):format(now + 100), "Olive Officer", "WHISPER")
+    check("asks once per 30 s", not anySent(drain(), "^BQ1$", nil))
+    receive("BQ1", "Manny Member", "WHISPER")
+    check("BQ1 from a member ignored", not anySent(drain(), "^BK1;", nil))
+    receive("BQ1", "Olive Officer", "WHISPER")
+    out = drain()
+    check("BQ1 answered with own tabs only", anySent(out, "^BK1;%d+;1;1;1~", "Olive Officer") and not anySent(out, "^BK1;%d+;1;1;2~", nil))
+    check("received gold not passed on", not anySent(out, "^BG1;", nil))
 end
 
 print(("all %d checks passed"):format(pass))

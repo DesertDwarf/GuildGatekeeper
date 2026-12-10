@@ -20,6 +20,8 @@
 --   RD1 / RQ1 / RL1                           recipe lists, digest / request / piece (Recipes.lua)
 --   KC1 / KCD / KCQ                           key crafts: record / digest / request (KeyCrafts.lua)
 --   RP1;id;part;parts;piece                   a shared raid plan, officer to officer (Raids.lua)
+--   BG1 / BK1 / BD1 / BQ1                     guild bank copy, officer to officers at their rank or
+--                                             higher: gold / a tab / digest / request (Bank.lua)
 --
 -- Flow: on login each player broadcasts S1 (or H1) to GUILD. Everyone who
 -- hears a GUILD hello for the first time this session whispers back their own
@@ -419,6 +421,8 @@ local function AnswerHello(sender)
             if count > 0 then Send(("OD;%d;%d"):format(count, newest), "WHISPER", sender) end
             local kc, kcNewest = ns.KeyCrafts.Digest()
             if kc > 0 then Send(("KCD;%d;%d"):format(kc, kcNewest), "WHISPER", sender) end
+            local bankNewest = ns.Bank.ShareNewest()
+            if bankNewest > 0 then Send(("BD1;%d"):format(bankNewest), "WHISPER", sender) end
         end
     end)
 end
@@ -682,6 +686,63 @@ handlers.RP1 = function(parts, entry, sender, channel)
     if not plan then return end
     local name = ns.Raids.StoreReceived(plan, entry.name)
     if name and ns.Raids.onReceived then ns.Raids.onReceived(name, entry.name) end
+end
+
+-- Guild bank copy (Bank.lua). An officer shares only with officers at
+-- their own rank or higher (lower rankOrder); both ends check it.
+local function BankPeer(e)
+    local mine = ns.Roster.myRankOrder
+    return mine ~= nil and e.rankOrder ~= nil and CanSendLinks(e) and ns.Alts.CanLink()
+end
+local function BankRecipient(e)   -- may get my copy
+    return BankPeer(e) and e.rankOrder <= ns.Roster.myRankOrder
+end
+local function BankSender(e)      -- may send me theirs
+    return BankPeer(e) and e.rankOrder >= ns.Roster.myRankOrder
+end
+
+-- Whispers the changed part of the bank copy to every eligible officer
+-- online. Returns how many officers.
+function Comms.ShareBank()
+    if not IsInGuild() then return 0 end
+    local to = {}
+    for _, e in ipairs(ns.Roster.members) do
+        if e.online and not e.isSelf and e.ggVersion and BankRecipient(e) then to[#to + 1] = e.name end
+    end
+    if #to == 0 then return 0 end   -- nothing marked as shared: the next visit sends it
+    local msgs = ns.Bank.Outgoing(false)
+    if #msgs == 0 then return 0 end
+    for _, name in ipairs(to) do
+        for _, msg in ipairs(msgs) do Send(msg, "WHISPER", name) end
+    end
+    return #to
+end
+ns.Bank.onVisitDone = function() Comms.ShareBank() end
+
+handlers.BG1 = function(parts, entry, sender, channel)
+    if channel ~= "WHISPER" or not BankSender(entry) then return end
+    ns.Bank.ApplyMoney(parts[2], parts[3], entry.name)
+end
+handlers.BK1 = function(parts, entry, sender, channel)
+    if channel ~= "WHISPER" or not BankSender(entry) then return end
+    local rec = ns.Bank.ReceivePiece(table.concat(parts, ";"), entry)
+    if rec then ns.Bank.ApplyTab(rec, entry.name) end
+end
+local bankAskedAt, bankServed = {}, {}
+handlers.BD1 = function(parts, entry, sender, channel)
+    if channel ~= "WHISPER" or not BankSender(entry) then return end
+    local newest = tonumber(parts[2])
+    if not (newest and newest > ns.Bank.Newest()) then return end
+    if GetTime() - (bankAskedAt[sender] or -1000) > 30 then
+        bankAskedAt[sender] = GetTime()
+        Send("BQ1", "WHISPER", sender)
+    end
+end
+handlers.BQ1 = function(parts, entry, sender, channel)
+    if channel ~= "WHISPER" or not BankRecipient(entry) then return end
+    if GetTime() - (bankServed[sender] or -1000) < 60 then return end
+    bankServed[sender] = GetTime()
+    for _, msg in ipairs(ns.Bank.Outgoing(true)) do Send(msg, "WHISPER", sender) end
 end
 
 -- Whispers a plan to every officer online who runs GG. Returns how many.
