@@ -452,8 +452,13 @@ do
         return n
     end
     R.SetOwn(165, "Leatherworking", { 3001, 3002, 3010 })
+    R.SetOwn(165, "Leatherworking", { 3001, 3002, 3010, 3011 })
+    runTimers()
     out = drain()
-    check("changed list goes to the guild, with a digest", count(out, "GUILD") == 1 and anySent(out, "^RD1;165:", nil))
+    local digests = 0
+    for _, m in ipairs(out) do if m.text:match("^RD1;") then digests = digests + 1 end end
+    check("changes send one digest, not the list", digests == 1 and anySent(out, "^RD1;165:", nil)
+        and count(out, "GUILD") == 0)
     receive("RQ1;165", "Manny Member", "WHISPER")
     out = drain()
     check("one asker: whispered", count(out, "WHISPER") == 1 and count(out, "GUILD") == 0)

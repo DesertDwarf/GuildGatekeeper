@@ -16,9 +16,11 @@
 -- recipes per message, where plain IDs fit 30. Pieces join with "," and
 -- decode once all have arrived; the hash checks the result.
 --
--- Lists are sent when they change, and digests (RD1) at login and to
--- newcomers, so a guildmate asks (RQ1) only for lists it doesn't have yet.
--- A list is replaced whole; a profession missing from a digest is dropped.
+-- Only digests are broadcast: at login, to newcomers, and 20 s after my
+-- lists last changed. A guildmate asks (RQ1) only for lists it doesn't have
+-- yet, and accepts pieces only for a list it asked for (the skill and hash
+-- of the sender's last digest). A list is replaced whole; a profession
+-- missing from a digest is dropped.
 local _, ns = ...
 
 local Recipes = {}
@@ -27,6 +29,8 @@ ns.Recipes = Recipes
 Recipes.PIECE = 200        -- bytes of encoded IDs per RL1 message
 Recipes.MAX_IDS = 3000     -- sanity limit per list
 Recipes.MAX_PARTS = 40
+Recipes.MAX_SKILLS = 8     -- lists per member (2 professions + cooking etc., with room)
+Recipes.PENDING_TTL = 30   -- seconds a half-received list waits for its other pieces
 
 -- English fallbacks for the base professions' skill lines (the game's own
 -- name is used when it has one).
@@ -161,6 +165,7 @@ end
 function Recipes.SetOwn(skill, name, ids)
     if not ns.cdb then return false end
     ns.cdb.recipes = ns.cdb.recipes or {}
+    if #Recipes.Encode(ids) > Recipes.MAX_PARTS then return false end   -- too long to send
     local hash = Recipes.Hash(ids)
     local old = ns.cdb.recipes[skill]
     if old and old.hash == hash and old.name == name then return false end
@@ -230,7 +235,10 @@ function ScanSoon(delay)
     end)
 end
 
-ns.On("TRADE_SKILL_SHOW", function() ScanSoon() end)
+ns.On("TRADE_SKILL_SHOW", function()
+    retries = 0
+    ScanSoon()
+end)
 ns.On("TRADE_SKILL_LIST_UPDATE", function() ScanSoon() end)
 
 -------------------------------------------------------------------------------
@@ -269,19 +277,28 @@ local function MemberTable(guid, create)
     return m
 end
 
+-- guid:skill -> hash, from the sender's last digest: the only lists we accept.
+local expected = {}
+
 -- A digest from `guid`. Drops their lists for professions it no longer
 -- names. Returns the skills to ask for (missing or different), and whether
 -- anything was dropped.
 function Recipes.ApplyDigest(guid, text)
     if type(text) ~= "string" or #text > 250 then return {}, false end
-    local listed = {}
+    local listed, n = {}, 0
     if text ~= "-" then
         for pair in text:gmatch("[^,]+") do
             local skill, hash = pair:match("^(%d+):(%x+)$")
             skill = tonumber(skill)
             if not (skill and #hash <= 8) then return {}, false end
+            n = n + 1
+            if n > Recipes.MAX_SKILLS then return {}, false end
             listed[skill] = hash
         end
+    end
+    -- The lists we'll accept pieces for: exactly those this digest names.
+    for key in pairs(expected) do
+        if key:sub(1, #guid + 1) == guid .. ":" then expected[key] = nil end
     end
     local m = MemberTable(guid, false)
     local have = m and m.recipes or {}
@@ -294,15 +311,39 @@ function Recipes.ApplyDigest(guid, text)
     end
     local want = {}
     for skill, hash in pairs(listed) do
-        if not (have[skill] and have[skill].hash == hash) then want[#want + 1] = skill end
+        if not (have[skill] and have[skill].hash == hash) then
+            want[#want + 1] = skill
+            expected[guid .. ":" .. skill] = hash
+        end
     end
     table.sort(want)
     return want, dropped
 end
 
 -- Incoming pieces, per sender, skill and hash, until all have arrived.
+-- Each waits PENDING_TTL seconds; at most 2 per sender and 60 in all (the
+-- oldest goes first).
 local incoming = {}
-local incomingCount = 0
+
+local function Prune(guid)
+    local now = GetTime()
+    local total, mine = 0, 0
+    local oldest, oldestMine
+    for key, p in pairs(incoming) do
+        if now - p.t > Recipes.PENDING_TTL then
+            incoming[key] = nil
+        else
+            total = total + 1
+            if not oldest or p.t < incoming[oldest].t then oldest = key end
+            if p.guid == guid then
+                mine = mine + 1
+                if not oldestMine or p.t < incoming[oldestMine].t then oldestMine = key end
+            end
+        end
+    end
+    if mine >= 2 then incoming[oldestMine] = nil
+    elseif total >= 60 then incoming[oldest] = nil end
+end
 
 -- RL1 from `entry`. Returns true when a whole list was stored.
 function Recipes.Receive(raw, entry)
@@ -311,15 +352,17 @@ function Recipes.Receive(raw, entry)
     skill, part, count = tonumber(skill), tonumber(part), tonumber(count)
     if not (skill and part and count and #hash <= 8) then return false end
     if count < 1 or count > Recipes.MAX_PARTS or part < 1 or part > count then return false end
-    local m = MemberTable(entry.guid, false)
-    if m and m.recipes and m.recipes[skill] and m.recipes[skill].hash == hash then return false end
+    if expected[entry.guid .. ":" .. skill] ~= hash then return false end   -- not a list we asked for
     local key = entry.guid .. ":" .. skill .. ":" .. hash
     local pending = incoming[key]
+    if pending and GetTime() - pending.t > Recipes.PENDING_TTL then
+        incoming[key] = nil   -- too old: its other pieces are lost; start again
+        pending = nil
+    end
     if not pending then
-        if incomingCount >= 30 then incoming, incomingCount = {}, 0 end   -- never-completed lists
-        pending = { count = count, pieces = {} }
+        Prune(entry.guid)
+        pending = { count = count, pieces = {}, t = GetTime(), guid = entry.guid }
         incoming[key] = pending
-        incomingCount = incomingCount + 1
     end
     if pending.count ~= count then return false end
     pending.pieces[part] = piece
@@ -327,10 +370,10 @@ function Recipes.Receive(raw, entry)
         if not pending.pieces[i] then return false end
     end
     incoming[key] = nil
-    incomingCount = incomingCount - 1
     local ids = Recipes.Decode(table.concat(pending.pieces, ","))
     if not ids or Recipes.Hash(ids) ~= hash then return false end
-    m = MemberTable(entry.guid, true)
+    expected[entry.guid .. ":" .. skill] = nil
+    local m = MemberTable(entry.guid, true)
     if not m then return false end
     m.name = entry.name
     m.recipes = m.recipes or {}

@@ -7,6 +7,7 @@ local function stub(name, value) _G[name] = value end
 stub("C_Timer", { After = function(_, fn) timers[#timers + 1] = fn end })
 local function runTimers() while #timers > 0 do table.remove(timers, 1)() end end
 stub("GetServerTime", function() return now end)
+stub("GetTime", function() return now end)
 stub("InCombatLockdown", function() return false end)
 local profs = { "Alchemy", "Herbalism" }
 stub("GetProfessions", function() return 1, 2 end)
@@ -113,15 +114,38 @@ profs = { "Alchemy", "Herbalism" }
 local SENDER = { guid = "Player-1-0002", name = "Olive" }
 local hash = R.Hash(ids)
 local function msg(i) return ("RL1;171;%s;%d;%d;%s"):format(hash, i, #pieces, pieces[i]) end
+check("list nobody asked for rejected", R.Receive(msg(1), SENDER) == false)
+for i = 2, #pieces do R.Receive(msg(i), SENDER) end
+check("...even when all pieces arrive", g.members[SENDER.guid] == nil)
+check("digest asks for it", R.ApplyDigest(SENDER.guid, "171:" .. hash)[1] == 171)
 check("partial list not stored", R.Receive(msg(2), SENDER) == false and g.members[SENDER.guid] == nil)
 for i = #pieces, 3, -1 do R.Receive(msg(i), SENDER) end
 check("last piece completes it", R.Receive(msg(1), SENDER) == true)
 check("stored with hash", g.members[SENDER.guid].recipes[171].hash == hash and #g.members[SENDER.guid].recipes[171].ids == 400)
 check("same list again: nothing to do", R.Receive(msg(1), SENDER) == false)
+R.ApplyDigest(SENDER.guid, "171:" .. hash .. ",164:deadbeef")
 check("bad hash rejected", R.Receive("RL1;164;deadbeef;1;1;1,2,3", SENDER) == false and g.members[SENDER.guid].recipes[164] == nil)
+check("a hash the digest didn't name rejected", R.Receive(("RL1;164;%s;1;1;1,1,1"):format(R.Hash({ 1, 2, 3 })), SENDER) == false)
+check("too many lists in one digest ignored", #R.ApplyDigest(SENDER.guid, "1:a,2:a,3:a,4:a,5:a,6:a,7:a,8:a,9:a") == 0)
+R.ApplyDigest(SENDER.guid, "171:" .. hash .. ",164:deadbeef")
 check("garbage rejected", R.Receive("RL1;164;ab;1;1;|cffff0000x", SENDER) == false)
 check("too many parts rejected", R.Receive("RL1;164;ab;1;99;1", SENDER) == false)
 
+-- Half-received lists expire; a sender keeps at most 2 waiting.
+do
+    local big = {}
+    for i = 1, 300 do big[i] = 5000 + i * 101 end
+    local bp, bh = R.Encode(big), R.Hash(big)
+    check("big list has several pieces", #bp >= 3)
+    local OTHER = { guid = "Player-1-0009", name = "Ozzy" }
+    R.ApplyDigest(OTHER.guid, "202:" .. bh)
+    R.Receive(("RL1;202;%s;1;%d;%s"):format(bh, #bp, bp[1]), OTHER)
+    now = now + 31   -- the rest arrives too late: piece 1 has expired
+    for i = 2, #bp do R.Receive(("RL1;202;%s;%d;%d;%s"):format(bh, i, #bp, bp[i]), OTHER) end
+    check("expired piece: list not completed", not (g.members[OTHER.guid] and g.members[OTHER.guid].recipes))
+    R.Receive(("RL1;202;%s;1;%d;%s"):format(bh, #bp, bp[1]), OTHER)
+    check("resent piece completes it", g.members[OTHER.guid].recipes[202] ~= nil)
+end
 local want, dropped = R.ApplyDigest(SENDER.guid, "171:" .. hash .. ",197:abc")
 check("digest: asks only for the missing list", #want == 1 and want[1] == 197 and not dropped)
 want, dropped = R.ApplyDigest(SENDER.guid, "197:abc")
@@ -134,6 +158,7 @@ check("my lists by name", R.For(ME, "Alchemy") ~= nil and #R.For(ME, "Alchemy") 
 local matching = R.Matching(R.For(ME, "Alchemy"), "potion")
 check("search matches names, any case, sorted", #matching == 2 and matching[1] == "Minor Healing Potion")
 check("empty search lists every known name (unknown IDs skipped)", #R.Matching(R.For(ME, "Alchemy"), "") == 3)
+R.ApplyDigest(SENDER.guid, "171:" .. R.Hash({ 2330 }))
 R.Receive(("RL1;171;%s;1;1;%s"):format(R.Hash({ 2330 }), R.Encode({ 2330 })[1]), SENDER)
 local OLIVE = { guid = SENDER.guid }
 check("a guildmate's list by profession name", R.For(OLIVE, "Alchemy") and R.For(OLIVE, "Alchemy")[1] == 2330)

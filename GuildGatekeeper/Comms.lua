@@ -733,11 +733,17 @@ end
 ns.Promotions.onRules = function()
     SendRules("GUILD")
 end
-ns.Recipes.onChange = function(skill)
-    if IsInGuild() and Comms.IsSharing() then
-        SendRecipeList(skill, "GUILD")
-        Comms.SendRecipeDigest("GUILD")   -- lets everyone drop lists for professions I no longer have
-    end
+-- A changed list: only a new digest goes out, 20 s after the last change
+-- (learning several recipes in a row sends one). Whoever needs the list
+-- asks; several askers get one GUILD copy (RQ1 above).
+local recipeDigestPending = false
+ns.Recipes.onChange = function()
+    if recipeDigestPending then return end
+    recipeDigestPending = true
+    C_Timer.After(20, function()
+        recipeDigestPending = false
+        Comms.SendRecipeDigest("GUILD")
+    end)
 end
 ns.Recruit.onChange = function()
     if IsInGuild() then SendRecruit("GUILD") end
