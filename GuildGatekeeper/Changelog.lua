@@ -2,6 +2,13 @@
 local _, ns = ...
 
 ns.CHANGELOG = {
+    { version = "0.4.0-beta.7", date = "2026-12-10", lines = {
+        "Recipes: the Professions page shows how many recipes each crafter knows, and \"Find a recipe…\" lists who can make something.",
+        "Key crafts: officers list the guild's important crafts, with the classes they're good for; everyone sees who can make each one.",
+        "Raid planner: Management > Raids plans 10, 20, or 40-player groups by drag and drop, with role counts and warnings. Save plans, share them with officers, and invite everyone online.",
+        "Bank sharing: after a bank visit, officers share the gold and the tabs their rank can see with officers of the same rank or higher.",
+        "History: a new page for the guild's founding date, founders, and story, written by the Guild Master.",
+    } },
     { version = "0.4.0-beta.6", date = "2026-12-09", lines = {
         "Gamepad fix: GG's dropdowns, menus, and popups no longer cause \"ADDON FORBIDDEN\" errors with WoW Forever's Gamepad UI on.",
     } },
