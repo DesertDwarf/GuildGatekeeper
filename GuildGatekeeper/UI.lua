@@ -1133,9 +1133,12 @@ local function BuildRanksPage(page)
         cb:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetText(def[2] .. ": officers only", 1, 1, 1)
-            GameTooltip:AddLine("Hides this page in Guild Gatekeeper from ranks below the officer rank."
-                .. (def[1] == "audit" and " It only tidies their window: Blizzard's own guild log and roster "
-                    .. "still show the same things." or ""), nil, nil, nil, true)
+            GameTooltip:AddLine(def[1] == "audit"
+                and ("Hides this page in Guild Gatekeeper from ranks below the officer rank. It only tidies "
+                    .. "their window: Blizzard's own guild log and roster still show the same things.")
+                or ("Hides this page from ranks below the officer rank, and Guild Gatekeeper stops sending "
+                    .. "them the guild's story. Members who already received it keep their copy."),
+                nil, nil, nil, true)
             if not IsGuildLeader() then GameTooltip:AddLine("Only the Guild Master can change this.", 1, 0.3, 0.3, true) end
             GameTooltip:Show()
         end)
@@ -6211,9 +6214,7 @@ end
 
 local function UpdateCounter()
     local d = hi.dialog
-    local n = #(d.story:GetText() or "")
-    d.counter:SetText(("%d / %d"):format(n, ns.History.STORY_MAX))
-    d.counter:SetTextColor(n > ns.History.STORY_MAX and 1 or 0.6, n > ns.History.STORY_MAX and 0.3 or 0.6, 0.6)
+    d.counter:SetText(("%d / %d"):format(#(d.story:GetText() or ""), ns.History.STORY_MAX))
 end
 
 local function BuildEditDialog()
@@ -6233,10 +6234,20 @@ local function BuildEditDialog()
             name = strtrim(name)
             if name ~= "" and not have[name:lower()] then have[name:lower()] = true; list[#list + 1] = name end
         end
+        local left = 0
         for _, name in ipairs(names) do
-            if not have[name:lower()] then have[name:lower()] = true; list[#list + 1] = name end
+            if not have[name:lower()] then
+                have[name:lower()] = true
+                -- Only whole names: one that doesn't fit is left out (and counted).
+                if #table.concat(list, ", ") + 2 + #name <= ns.History.FOUNDERS_MAX then
+                    list[#list + 1] = name
+                else
+                    left = left + 1
+                end
+            end
         end
-        d.founders:SetText(ns.Recruit.Cut(table.concat(list, ", "), ns.History.FOUNDERS_MAX))
+        d.founders:SetText(table.concat(list, ", "))
+        if left > 0 then ns.Print(("%d charter name%s didn't fit in Founders."):format(left, left == 1 and "" or "s")) end
     end)
     d.charter:SetPoint("LEFT", foundersLabel, "RIGHT", 12, 0)
     d.charter:SetHeight(20)
@@ -6270,10 +6281,13 @@ local function BuildEditDialog()
     story:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     story:SetScript("OnTextChanged", UpdateCounter)
     story:SetScript("OnCursorChanged", function(_, _, y, _, h)
-        -- Keep the cursor in view while typing.
-        local top, height = scroll:GetVerticalScroll(), scroll:GetHeight()
-        if -y < top then scroll:SetVerticalScroll(-y)
-        elseif -y + h > top + height then scroll:SetVerticalScroll(-y + h - height) end
+        -- Keep the cursor in view while typing; next frame, once the scroll range has caught up.
+        C_Timer.After(0, function()
+            local top, height = scroll:GetVerticalScroll(), scroll:GetHeight()
+            local range = scroll:GetVerticalScrollRange()
+            if -y < top then scroll:SetVerticalScroll(math.max(0, -y))
+            elseif -y + h > top + height then scroll:SetVerticalScroll(math.min(range, -y + h - height)) end
+        end)
     end)
     scroll:SetScrollChild(story)
     scroll:SetScript("OnSizeChanged", function(self, w) story:SetWidth(math.max(100, w)) end)
@@ -6288,6 +6302,32 @@ local function BuildEditDialog()
         end
     end)
     d.save:SetPoint("RIGHT", d.cancel, "LEFT", -8, 0)
+    -- Restore: officers send their copy; it only fills these fields.
+    d.restore = Button(d, "Get the officers' copy", 170, function()
+        if ns.Comms.RestoreHistory() then
+            d.prompt:SetText("|cffffd100Asking the officers online for their copy…|r")
+        end
+    end)
+    d.restore:SetPoint("BOTTOMLEFT", 12, 12)
+    d.restore:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Get the officers' copy", 1, 1, 1)
+        GameTooltip:AddLine("For a new computer or a new Guild Master: officers online who run Guild Gatekeeper "
+            .. "send their copy of the history. It fills these fields; nothing changes until you Save.",
+            nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    d.restore:SetScript("OnLeave", GameTooltip_Hide)
+    ns.History.onRestored = function(h)
+        if not d:IsShown() then return end
+        d.founded:SetText(h.founded or "")
+        d.founders:SetText(h.founders or "")
+        d.story:SetText(h.story or "")
+        d.story:SetCursorPosition(0)
+        UpdateCounter()
+        d.prompt:SetText(("|cff40ff40Loaded %s's copy from %s.|r Review it, then Save."):format(
+            h.by or "?", date("%Y-%m-%d", h.ts)))
+    end
     table.insert(UISpecialFrames, "GuildGatekeeperHistoryEdit")
     hi.dialog = d
     return d
@@ -6300,6 +6340,11 @@ local function OpenEditor()
     d.founded:SetText(h.founded or "")
     d.founders:SetText(h.founders or "")
     d.story:SetText(h.story or "")
+    d.story:SetCursorPosition(0)
+    d.prompt:SetText(ns.History.Missing()
+        and "|cffffd100This computer has no copy of the guild's story.|r If you wrote one before, get the "
+            .. "officers' copy first: saving replaces it for everyone."
+        or "Everyone running Guild Gatekeeper sees this on the History page.")
     local names = ns.History.CharterNames()
     d.charter:SetShown(names ~= nil)
     if names then d.charter:SetText(("Add charter signers (%d)"):format(#names)) end
@@ -6326,6 +6371,8 @@ function UI.RefreshHistory()
             .. "Edit. Everyone running Guild Gatekeeper sees it here.|r"
             or "|cff8a8a8aThe Guild Master hasn't written the guild's story yet.|r"
     end
+    local w = hi.scroll:GetWidth()
+    if w and w > 0 then hi.story:SetWidth(w - 4) end
     hi.story:SetText(story)
     hi.child:SetHeight(math.max(hi.story:GetStringHeight() + 8, 10))
     hi.by:SetText(any and h.ts and ("|cff8a8a8aWritten by %s · %s|r"):format(h.by or "?", Day(h.ts)) or "")
@@ -6348,10 +6395,11 @@ function BuildHistoryPage(page)
     hi.founders:SetPoint("TOPLEFT", hi.founded, "BOTTOMLEFT", 0, -6)
     hi.founders:SetPoint("RIGHT", page, "RIGHT", -18, 0)
     hi.founders:SetWordWrap(true)
+    hi.founders:SetMaxLines(3)
 
     local inset = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
     Skin("Inset", inset)
-    inset:SetPoint("TOPLEFT", 10, -110)
+    inset:SetPoint("TOPLEFT", hi.founders, "BOTTOMLEFT", -8, -12)   -- below the founders, however many lines
     inset:SetPoint("BOTTOMRIGHT", -10, 48)
     local scroll = CreateFrame("ScrollFrame", nil, inset, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 12, -10)
@@ -6365,6 +6413,7 @@ function BuildHistoryPage(page)
     hi.story:SetJustifyV("TOP")
     hi.story:SetSpacing(3)
     hi.story:SetWordWrap(true)
+    hi.scroll = scroll
     scroll:SetScript("OnSizeChanged", function(_, w)
         child:SetWidth(w)
         hi.story:SetWidth(w - 4)

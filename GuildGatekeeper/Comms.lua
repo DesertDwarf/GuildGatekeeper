@@ -368,6 +368,12 @@ local function BankSender(e)      -- may send me theirs
     return mine ~= nil and e.rankOrder ~= nil and CanSendLinks(e) and ns.Alts.CanLink() and e.rankOrder >= mine
 end
 
+-- Who gets the guild history: everyone, or only officers when the GM made
+-- the History page officers-only.
+local function HistoryAudience(e)
+    return not ns.Alts.OfficersOnly("history") or CanSendLinks(e)
+end
+
 local greeted = {}     -- sender -> true once we've answered their GUILD hello
 local served = {}      -- sender -> GetTime() of last full link dump to them
 local requestedAt = 0  -- last Q1 we sent
@@ -425,7 +431,8 @@ local function AnswerHello(sender)
         SendRecruit("WHISPER", sender)
         SendDigest(sender)
         local history = IsGuildLeader() and ns.History.Get()
-        if history then Send(("GHD;%d"):format(history.ts or 0), "WHISPER", sender) end
+        local asker = history and EntryForSender(sender)
+        if asker and HistoryAudience(asker) then Send(("GHD;%d"):format(history.ts or 0), "WHISPER", sender) end
         local declared = ns.Declared.Message()
         if declared then Send(declared, "WHISPER", sender) end
         local role = ns.Roles.Message()
@@ -768,8 +775,13 @@ end
 
 -- Guild history (History.lua): only the Guild Master's text counts.
 handlers.GH1 = function(parts, entry)
-    if entry.rankOrder ~= 1 then return end
-    if ns.History.Receive(table.concat(parts, ";"), entry, entry.name) and ns.History.onReceived then
+    local raw = table.concat(parts, ";")
+    if entry.rankOrder ~= 1 then
+        -- An officer's copy, answering the GM's restore: fills the GM's editor only.
+        if IsGuildLeader() and CanSendLinks(entry) then ns.History.ReceiveRestore(raw, entry, entry.name) end
+        return
+    end
+    if ns.History.Receive(raw, entry, entry.name) and ns.History.onReceived then
         ns.History.onReceived()
     end
 end
@@ -783,11 +795,26 @@ handlers.GHD = function(parts, entry, sender)
         Send("GHQ", "WHISPER", sender)
     end
 end
-handlers.GHQ = function(parts, entry, sender)
-    if not IsGuildLeader() then return end
+handlers.GHQ = function(parts, entry, sender, channel)
     if GetTime() - (historyServed[sender] or -1000) < 60 then return end
-    historyServed[sender] = GetTime()
-    for _, msg in ipairs(ns.History.Messages()) do Send(msg, "WHISPER", sender) end
+    if IsGuildLeader() then
+        if not HistoryAudience(entry) then return end
+        historyServed[sender] = GetTime()
+        for _, msg in ipairs(ns.History.Messages()) do Send(msg, "WHISPER", sender) end
+    elseif channel == "GUILD" and entry.rankOrder == 1 and ns.Alts.CanLink() and ns.History.Get() then
+        -- The GM is restoring their copy: officers answer, spread out a little.
+        historyServed[sender] = GetTime()
+        Later(1, 6, function()
+            for _, msg in ipairs(ns.History.Messages()) do Send(msg, "WHISPER", sender) end
+        end)
+    end
+end
+-- Asks the officers for their copy of the guild's history (GM only).
+function Comms.RestoreHistory()
+    if not (IsInGuild() and IsGuildLeader()) then return false end
+    ns.History.StartRestore()
+    Send("GHQ", "GUILD")
+    return true
 end
 
 handlers.U1 = function(parts, entry)
@@ -897,7 +924,16 @@ ns.Recipes.onChange = function()
 end
 ns.History.onChange = function()
     if not IsInGuild() then return end
-    for _, msg in ipairs(ns.History.Messages()) do Send(msg, "GUILD") end
+    local msgs = ns.History.Messages()
+    if not ns.Alts.OfficersOnly("history") then
+        for _, msg in ipairs(msgs) do Send(msg, "GUILD") end
+        return
+    end
+    for _, e in ipairs(ns.Roster.members) do   -- officers-only: whisper the officers online who run GG
+        if e.online and not e.isSelf and e.ggVersion and CanSendLinks(e) then
+            for _, msg in ipairs(msgs) do Send(msg, "WHISPER", e.name) end
+        end
+    end
 end
 ns.KeyCrafts.onChange = function(rec)
     if IsInGuild() then Send(ns.KeyCrafts.Message(rec), "GUILD") end

@@ -108,16 +108,15 @@ end
 
 local incoming = {}
 
--- A GH1 piece from the GM (Comms checks the sender). Keeps the history once
--- complete and newer than ours; returns true then.
-function History.Receive(raw, entry, from)
-    if type(raw) ~= "string" or #raw > 255 then return false end
+-- Joins GH1 pieces; returns the decoded history once a set is complete.
+local function Assemble(raw, entry)
+    if type(raw) ~= "string" or #raw > 255 then return nil end
     local id, part, count, piece = raw:match("^GH1;(%d+);(%d+);(%d+);(.*)$")
     id, part, count = tonumber(id), tonumber(part), tonumber(count)
     if not (id and part and count and count >= 1 and count <= History.MAX_PARTS and part >= 1 and part <= count) then
-        return false
+        return nil
     end
-    if piece == "" or piece:find("[|%c]") then return false end
+    if piece == "" or piece:find("[|%c]") then return nil end
     local now = GetTime()
     for key, p in pairs(incoming) do
         if now - p.t > TTL then incoming[key] = nil end
@@ -126,24 +125,63 @@ function History.Receive(raw, entry, from)
     local pending = incoming[key]
     if pending and pending.count ~= count then pending = nil end
     if not pending then
-        local open = 0
-        for _ in pairs(incoming) do open = open + 1 end
-        if open >= 4 then wipe(incoming) end   -- only the GM sends: more than a few at once is junk
-        pending = { count = count, pieces = {}, t = now }
+        -- A few sets at once at most (the GM, or officers answering a restore); the oldest goes.
+        local open, oldestKey, oldestT = 0, nil, math.huge
+        for k, p in pairs(incoming) do
+            open = open + 1
+            if p.t < oldestT then oldestKey, oldestT = k, p.t end
+        end
+        if open >= 6 then incoming[oldestKey] = nil end
+        pending = { count = count, pieces = {} }
         incoming[key] = pending
     end
+    pending.t = now   -- each piece keeps the set alive (sends can pause in combat)
     pending.pieces[part] = piece
     for i = 1, count do
-        if not pending.pieces[i] then return false end
+        if not pending.pieces[i] then return nil end
     end
     incoming[key] = nil
-    local h = History.Decode(table.concat(pending.pieces))
+    return History.Decode(table.concat(pending.pieces))
+end
+
+-- A GH1 piece from the GM (Comms checks the sender). Keeps the history once
+-- complete and newer than ours; returns true then.
+function History.Receive(raw, entry, from)
+    local h = Assemble(raw, entry)
     local g = Store()
     if not (h and g) then return false end
     if g.history and (g.history.ts or 0) >= h.ts then return false end
     h.by = tostring(from or "?"):gsub("%-.*$", "")
     g.history = h
     return true
+end
+
+-- Restoring the GM's copy (a new computer, lost settings, a new GM): the GM
+-- asks the officers (Comms: GHQ to the guild) and their copies arrive here.
+-- The newest one only fills the GM's editor, never the stored copy: the GM
+-- reviews it and saves, so no one else's text goes out as the GM's.
+History.RESTORE_WAIT = 60
+local restoreUntil = 0
+function History.StartRestore()
+    restoreUntil = GetTime() + History.RESTORE_WAIT
+    History.restored = nil
+end
+function History.Restoring() return GetTime() < restoreUntil end
+
+function History.ReceiveRestore(raw, entry, from)
+    if not History.Restoring() then return false end
+    local h = Assemble(raw, entry)
+    if not h or (History.restored and History.restored.ts >= h.ts) then return false end
+    h.by = tostring(from or "?"):gsub("%-.*$", "")
+    History.restored = h
+    if History.onRestored then History.onRestored(h) end
+    return true
+end
+
+-- Whether the GM's own copy is missing (the editor offers a restore).
+function History.Missing()
+    local h = History.Get()
+    return not h or ((h.founded or "") == "" and (h.founders or "") == "" and (h.story or "") == "")
 end
 
 -------------------------------------------------------------------------------

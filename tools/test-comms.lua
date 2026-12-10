@@ -594,6 +594,7 @@ end
 -- Guild history (History.lua): only the Guild Master's text is accepted or served.
 do
     local Hi = ns.History
+    isGM = false
     local text = ("GH1;7;1;1;%d~2005~Gwen~Hello"):format(now)
     receive(text, "Olive Officer")
     check("history from an officer ignored", Hi.Get() == nil)
@@ -603,10 +604,53 @@ do
     check("history digest from an officer ignored", not anySent(drain(), "^GHQ$", nil))
     receive(("GHD;%d"):format(now + 100), "Grand Master", "WHISPER")
     check("behind on history: asks the GM", anySent(drain(), "^GHQ$", "Grand Master"))
-    receive(("GHD;%d"):format(now), "Grand Master", "WHISPER")
+    now = now + 31   -- past the 30 s ask limit, so only the comparison can stop the next ask
+    receive(("GHD;%d"):format(Hi.Get().ts), "Grand Master", "WHISPER")
     check("up to date: doesn't ask", not anySent(drain(), "^GHQ$", nil))
     receive("GHQ", "Manny Member", "WHISPER")
-    check("non-GM doesn't answer HQ", not anySent(drain(), "^GH1;", nil))
+    check("non-GM doesn't answer a whispered GHQ", not anySent(drain(), "^GH1;", nil))
+
+    -- Officers answer the GM's restore request (GHQ to the guild), by whisper.
+    receive("GHQ", "Grand Master", "GUILD")
+    check("officer sends its copy to the GM", anySent(drain(), "^GH1;%d+;1;1;%d+~2005~Gwen~Hello$", "Grand Master"))
+
+    -- As the GM: serving, broadcasting, the officers-only audience, and restoring.
+    isGM = true
+    g.history = nil
+    Hi.Set("2005", "Gwen", "Our story")
+    check("GM's change goes to the guild", anySent(drain(), "^GH1;%d+;1;1;%d+~2005~Gwen~Our story$", nil))
+    receive("GHQ", "Alty Alt", "WHISPER")
+    check("GM answers GHQ", anySent(drain(), "^GH1;", "Alty Alt"))
+    local NEWH = member("Player-1-0012", "Hal Hello", 4)
+    Roster.members[#Roster.members + 1] = NEWH
+    Roster.byGUID[NEWH.guid] = NEWH
+    receive("H1;0.4.0", "Hal Hello")
+    check("GM's hello reply carries the history time", anySent(drain(), "^GHD;%d+$", "Hal Hello"))
+
+    g.officerPages = { pages = { history = true }, ts = now }
+    Hi.Set("2005", "Gwen", "Officers only")
+    out = drain()
+    local toGuild = false
+    for _, m in ipairs(out) do if m.channel == "GUILD" and m.text:match("^GH1;") then toGuild = true end end
+    check("officers-only: whispered to an officer", anySent(out, "^GH1;", "Olive Officer"))
+    check("officers-only: not to the guild or a member", not toGuild and not anySent(out, "^GH1;", "Manny Member"))
+    receive("GHQ", "Manny Member", "WHISPER")
+    check("officers-only: a member's GHQ isn't answered", not anySent(drain(), "^GH1;", nil))
+    local NEWH2 = member("Player-1-0013", "Hana Hello", 4)
+    Roster.members[#Roster.members + 1] = NEWH2
+    Roster.byGUID[NEWH2.guid] = NEWH2
+    receive("H1;0.4.0", "Hana Hello")
+    check("officers-only: no history time for a member", not anySent(drain(), "^GHD;", nil))
+    g.officerPages = nil
+
+    check("GM asks the officers for a restore", Comms.RestoreHistory() and anySent(drain(), "^GHQ$", nil))
+    local before = Hi.Get().story
+    receive(("GH1;9;1;1;%d~1999~Old~Officer copy"):format(now + 5), "Olive Officer", "WHISPER")
+    check("restore: officer copy offered, stored copy unchanged", Hi.restored and Hi.restored.story == "Officer copy"
+        and Hi.Get().story == before)
+    receive(("GH1;10;1;1;%d~1999~Old~Member copy"):format(now + 9), "Manny Member", "WHISPER")
+    check("restore: a member's copy refused", Hi.restored.story == "Officer copy")
+    isGM = false
 end
 
 print(("all %d checks passed"):format(pass))
