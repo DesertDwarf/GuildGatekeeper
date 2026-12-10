@@ -516,6 +516,8 @@ do
     R.onReceived = function(name, from) heard = name .. "/" .. from end
     receive("RP1;5;1;1;10~Loot~1.1-0003", "Manny Member", "WHISPER")
     check("plan from a member ignored", R.Load("Loot (from Manny)") == nil and heard == nil)
+    receive("RP1;7;1;1;10~Raw~1.1-0003", "Olive Officer", "GUILD")
+    check("plan on the guild channel ignored", R.Load("Raw (from Olive Officer)") == nil)
     receive("RP1;6;1;1;10~MC~1.1-0003,2.1-0004", "Olive Officer", "WHISPER")
     local got = R.Load("MC (from Olive Officer)")
     check("plan from an officer saved", got and got.slots[1] == MEM.guid and got.slots[2] == ALT.guid)

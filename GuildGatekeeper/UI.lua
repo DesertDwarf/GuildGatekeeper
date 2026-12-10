@@ -5208,7 +5208,7 @@ local function StopDrag()
     local plan = Plan()
     if not plan then return end
     for i, slot in ipairs(rd.slots) do
-        if slot:IsShown() and slot:IsMouseOver() then
+        if slot:IsVisible() and slot:IsMouseOver() then
             if ns.Raids.Place(plan, guid, i) then MarkChanged() end
             UI.RefreshRaids()
             return
@@ -5436,7 +5436,7 @@ function UI.RefreshRaids()
     rd.invite:SetText(("Invite %d online"):format(#online))
     rd.invite:SetEnabled(#online > 0 and ns.Group.CanInvite())
     rd.share:SetEnabled(s.filled > 0)
-    rd.delete:SetEnabled(plan.name ~= nil and ns.Raids.Load(plan.name) ~= nil)
+    rd.delete:SetEnabled(plan.name ~= nil and ns.Raids.Has(plan.name))
     local title = plan.name and ("Plan: |cffffffff%s|r"):format(plan.name) or "Plan: |cffffffffnot saved yet|r"
     if plan.changed and plan.name then title = title .. "  |cffffd100(changed: Save to keep it)|r" end
     rd.title:SetText(title)
@@ -5499,6 +5499,8 @@ function BuildRaidsView(page)
         local p = Plan()
         if not p then return end
         AskName(p.name, function(name)
+            p = Plan()   -- the draft as it is now, not when the dialog opened
+            if not p then return end
             local saved = ns.Raids.Save(name, p)
             if saved then
                 p.name, p.changed = saved, nil
@@ -5507,11 +5509,23 @@ function BuildRaidsView(page)
         end)
     end)
     save:SetPoint("LEFT", rd.plans, "RIGHT", 10, 0)
+    StaticPopupDialogs.GUILDGATEKEEPER_DELETE_RAID_PLAN = {
+        text = "Delete the saved raid plan \"%s\"?",
+        button1 = DELETE or "Delete",
+        button2 = CANCEL or "Cancel",
+        OnAccept = function(_, name)
+            local p = Plan()
+            if ns.Raids.Delete(name) and p and p.name == name then p.name = nil end
+            UI.RefreshRaids()
+        end,
+        timeout = 0,
+        whileDead = true,
+        hideOnEscape = true,
+    }
     rd.delete = Button(page, DELETE or "Delete", 70, function()
         local p = Plan()
-        if p and p.name and ns.Raids.Delete(p.name) then
-            p.name = nil
-            UI.RefreshRaids()
+        if p and p.name and ns.Raids.Has(p.name) then
+            ns.Menu.Popup("GUILDGATEKEEPER_DELETE_RAID_PLAN", p.name, nil, p.name)
         end
     end)
     rd.delete:SetPoint("LEFT", save, "RIGHT", 6, 0)
@@ -5597,6 +5611,12 @@ function BuildRaidsView(page)
     rd.hint = Label(page, "GameFontDisableSmall")
     rd.hint:SetPoint("TOPLEFT", inset, "BOTTOMLEFT", 6, -4)
     rd.hint:SetPoint("RIGHT", page, "RIGHT", -12, 0)
+
+    -- A drag never outlives the view (Esc mid-drag, a tab switch).
+    page:HookScript("OnHide", function()
+        rd.dragGUID = nil
+        if rd.drag then rd.drag:Hide() end
+    end)
 
     ns.Raids.onReceived = function(name, sender)
         ns.Print(("%s shared the raid plan \"%s\". Load it from Management > Raids > Saved plans."):format(

@@ -170,6 +170,11 @@ function Raids.Load(name)
     return copy
 end
 
+function Raids.Has(name)
+    local store = Store()
+    return store ~= nil and store[name] ~= nil
+end
+
 function Raids.Delete(name)
     local store = Store()
     if not (store and store[name]) then return false end
@@ -249,13 +254,23 @@ function Raids.Receive(raw, entry)
     for key, p in pairs(incoming) do
         if now - p.t > 30 then incoming[key] = nil end
     end
-    local key = (entry.guid or entry.name) .. ":" .. id
+    local who = entry.guid or entry.name
+    local key = who .. ":" .. id
     local pending = incoming[key]
+    if pending and pending.count ~= count then pending = nil end   -- a new share reusing the id replaces it
     if not pending then
-        pending = { count = count, pieces = {}, t = now }
+        -- At most 3 plans arriving from one officer at a time; the oldest goes.
+        local open, oldestKey, oldestT = 0, nil, math.huge
+        for k, p in pairs(incoming) do
+            if p.who == who then
+                open = open + 1
+                if p.t < oldestT then oldestKey, oldestT = k, p.t end
+            end
+        end
+        if open >= 3 then incoming[oldestKey] = nil end
+        pending = { count = count, pieces = {}, t = now, who = who }
         incoming[key] = pending
     end
-    if pending.count ~= count then return nil end
     pending.pieces[part] = piece
     for i = 1, count do
         if not pending.pieces[i] then return nil end
@@ -269,8 +284,18 @@ end
 function Raids.StoreReceived(plan, sender)
     local store = Store()
     if not store then return nil end
-    local short = tostring(sender or "?"):gsub("%-.*$", "")
-    local name = Raids.CleanName(("%s (from %s)"):format(plan.name, short))
+    local short = Raids.CleanName((tostring(sender or "?"):gsub("%-.*$", "")))
+    if short == "" then short = "?" end
+    -- Cut the plan's name, not the suffix, so " (from X)" always survives;
+    -- never overwrite an officer's own plan (one without .from).
+    local suffix = (" (from %s)"):format(short)
+    local base = ns.Recruit.Cut(Raids.CleanName(plan.name), math.max(1, Raids.NAME_MAX - #suffix - 3))
+    local name = base .. suffix
+    local n = 2
+    while store[name] and not store[name].from do
+        name = ("%s %d%s"):format(base, n, suffix)
+        n = n + 1
+    end
     local copy = Raids.Copy(plan)
     copy.name, copy.ts, copy.from = name, GetServerTime(), short
     store[name] = copy

@@ -128,4 +128,28 @@ check("only the newest 10 shared plans kept", received == 10 and g.raidPlans["Pl
     and g.raidPlans["Plan 2 (from Bob)"] == nil and g.raidPlans[stored] == nil)
 check("own plans untouched", own == 1 and g.raidPlans["MC week 1"] ~= nil)
 
+-- A received plan never overwrites an officer's own plan, even with a 40-character name.
+local longName = "Molten Core week 12 main raid group A ok"
+check("long name is exactly 40", #longName == 40)
+local mine = R.New(10); mine.slots[1] = A
+R.Save(longName, mine)
+local back = R.New(10); back.name = longName; back.slots[1] = C
+local kept = R.StoreReceived(back, "Bobby-Realm")
+check("received name keeps its suffix and fits", kept:find(" %(from Bobby%)$") and #kept <= R.NAME_MAX)
+check("own plan untouched by a long shared name", g.raidPlans[longName].slots[1] == A and g.raidPlans[longName].from == nil)
+R.Save("Ony (from Bob)", mine)
+local q = R.New(10); q.name = "Ony"
+local again = R.StoreReceived(q, "Bob")
+check("own plan named like a shared one: shared copy gets a number", again == "Ony 2 (from Bob)"
+    and g.raidPlans["Ony (from Bob)"].from == nil)
+
+-- Reassembly: a reused id with a different count replaces the old pieces;
+-- one officer can have at most 3 plans arriving at once.
+clock = clock + 100
+check("first count", R.Receive("RP1;9;1;2;10~a", officer) == nil)
+check("same id, new count replaces", R.Receive("RP1;9;1;1;10~Solo~", officer) ~= nil)
+for id = 20, 23 do R.Receive(("RP1;%d;1;2;10~p%d"):format(id, id), officer) end
+check("oldest open plan from that officer dropped", R.Receive("RP1;20;2;2;~", officer) == nil)
+check("a newer one still completes", R.Receive("RP1;23;2;2;~", officer) ~= nil)
+
 print(("all %d checks passed"):format(pass))

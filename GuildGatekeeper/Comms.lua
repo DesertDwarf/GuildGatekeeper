@@ -676,8 +676,8 @@ handlers.KCQ = function(_, _, sender)
 end
 
 -- A raid plan another officer shared with us.
-handlers.RP1 = function(parts, entry)
-    if not (CanSendLinks(entry) and ns.Alts.CanLink()) then return end
+handlers.RP1 = function(parts, entry, sender, channel)
+    if channel ~= "WHISPER" or not (CanSendLinks(entry) and ns.Alts.CanLink()) then return end
     local plan = ns.Raids.Receive(table.concat(parts, ";"), entry)
     if not plan then return end
     local name = ns.Raids.StoreReceived(plan, entry.name)
