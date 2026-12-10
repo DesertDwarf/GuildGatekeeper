@@ -2,6 +2,9 @@
 local _, ns = ...
 
 ns.CHANGELOG = {
+    { version = "0.4.0-beta.6", date = "2026-12-09", lines = {
+        "Gamepad fix: with WoW Forever's Gamepad UI on, opening or closing Guild Gatekeeper's dropdowns, right-click menus, and Yes/No popups no longer causes \"ADDON FORBIDDEN: SetPreferredGamepadInteractTarget()\" errors or blocks the controller until a reload. With the Gamepad UI on, Guild Gatekeeper now uses menus and popups of its own; with keyboard and mouse, nothing changes.",
+    } },
     { version = "0.4.0-beta.5", date = "2026-12-08", lines = {
         "Guild Guardian carry-over: if the old GuildGuardian addon is still installed and enabled, Guild Gatekeeper brings over its settings, alt links, audit log, and bank copy once at login (never overwriting anything newer), then says you can delete the old folder.",
         "Level history: each roster scan records guildmates' level-ups (the history behind the new Levels page), and the Audit log gets \"Name reached level 60\" (or the retail cap) under a new Levels filter when a scan sees someone ding the cap. History starts when GG first sees someone, so nobody gets a fake \"reached max level\" on day one.",

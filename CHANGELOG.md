@@ -5,6 +5,10 @@ when uploading that version.
 Start each bullet with the feature's name and a colon ("Promotions: ..."); the
 in-game What's new window shows that name in gold.
 
+## 0.4.0-beta.6 (2026-12-09)
+
+- Gamepad fix: with WoW Forever's Gamepad UI on, opening or closing Guild Gatekeeper's dropdowns, right-click menus, and Yes/No popups no longer causes "ADDON FORBIDDEN: SetPreferredGamepadInteractTarget()" errors or blocks the controller until a reload. With the Gamepad UI on, Guild Gatekeeper now uses menus and popups of its own; with keyboard and mouse, nothing changes.
+
 ## 0.4.0-beta.5 (2026-12-08)
 
 - Guild Guardian carry-over: if the old GuildGuardian addon is still installed and enabled, Guild Gatekeeper brings over its settings, alt links, audit log, and bank copy once at login (never overwriting anything newer), then says you can delete the old folder.
