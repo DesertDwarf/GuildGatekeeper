@@ -650,7 +650,9 @@ handlers.KC1 = function(parts, entry)
     if rec and ns.KeyCrafts.Apply(rec) then RefreshSoon() end
 end
 
-local kcRequestedAt = 0
+-- Asked per officer, so a digest from an up-to-date officer still gets a
+-- request after one from an officer who was behind.
+local kcRequestedAt = {}
 local kcServed = {}
 handlers.KCD = function(parts, entry, sender)
     if not CanSendLinks(entry) then return end
@@ -658,8 +660,8 @@ handlers.KCD = function(parts, entry, sender)
     if not (count and newest) then return end
     local myCount, myNewest = ns.KeyCrafts.Digest()
     if newest > myNewest or (newest == myNewest and count > myCount) then
-        if GetTime() - kcRequestedAt > 30 then
-            kcRequestedAt = GetTime()
+        if GetTime() - (kcRequestedAt[sender] or -1000) > 30 then
+            kcRequestedAt[sender] = GetTime()
             Send("KCQ", "WHISPER", sender)
         end
     end

@@ -22,6 +22,7 @@ local KeyCrafts = {}
 ns.KeyCrafts = KeyCrafts
 
 KeyCrafts.NOTE_MAX = 80   -- bytes
+KeyCrafts.MAX_RECORDS = 200   -- live and removed; a removal makes room when needed
 
 local function Guild()
     return ns.GuildData and ns.GuildData()
@@ -76,11 +77,27 @@ local function Newer(a, b)
     return KeyCrafts.Message(a) > KeyCrafts.Message(b)
 end
 
+-- At the cap, a new recipe takes the place of the oldest removal record;
+-- with no removal to drop, it is refused (a runaway sender can't grow
+-- everyone's saved data or a newcomer's KCQ dump without limit).
+local function MakeRoom(list)
+    local n, oldest = 0, nil
+    for id, rec in pairs(list) do
+        n = n + 1
+        if not rec.live and (not oldest or rec.ts < list[oldest].ts) then oldest = id end
+    end
+    if n < KeyCrafts.MAX_RECORDS then return true end
+    if not oldest then return false end
+    list[oldest] = nil
+    return true
+end
+
 function KeyCrafts.Apply(rec)
     local list = Records()
     if not list then return false end
     local old = list[rec.id]
     if old and not Newer(rec, old) then return false end
+    if not old and not MakeRoom(list) then return false end
     list[rec.id] = rec
     return true
 end
@@ -157,9 +174,9 @@ function KeyCrafts.Parse(raw)
     if type(raw) ~= "string" or #raw > 255 then return nil end
     local id, skill, ts, live, classes, by, note = raw:match("^KC1;(%d+);(%d+);(%d+);([01]);([%d%.%-]+);([^;|]*);(.*)$")
     id, skill, ts = tonumber(id), tonumber(skill), tonumber(ts)
-    if not (id and skill and ts and id > 0 and id < 100000000) then return nil end
+    if not (id and skill and ts and id > 0 and id < 100000000 and skill < 100000) then return nil end
     if ts > GetServerTime() + 86400 then return nil end   -- a far-future ts would lock the record
-    if note:find("[;|%c]") or #note > KeyCrafts.NOTE_MAX or #by > 48 then return nil end
+    if note:find("[;|%c]") or #note > KeyCrafts.NOTE_MAX or #by > 48 or by:find("%c") then return nil end
     local list = KeyCrafts.ParseClasses(classes)
     if not list then return nil end
     return { id = id, skill = skill, ts = ts, live = live == "1",

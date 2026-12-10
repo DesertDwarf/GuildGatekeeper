@@ -3779,8 +3779,8 @@ local function OpenMenu(owner, id, crafters)
         if ns.KeyCrafts.CanEdit() then
             if online > 0 then root:CreateDivider() end
             local good = root:CreateButton("Good for")
-            local n = (GetNumClasses and GetNumClasses()) or 13
-            for classID = 1, n do
+            -- Class IDs can have gaps (Classic has no 6 or 10): try them all.
+            for classID = 1, 30 do
                 local ok, name, file = pcall(GetClassInfo, classID)
                 if ok and name then
                     good:CreateCheckbox(ClassColored(name, file), function()
@@ -3789,7 +3789,7 @@ local function OpenMenu(owner, id, crafters)
                     end, function()
                         ToggleClass(id, classID)
                         UI.RefreshProfessions()
-                        return MenuResponse and MenuResponse.Refresh
+                        return ns.Menu.REFRESH()
                     end)
                 end
             end

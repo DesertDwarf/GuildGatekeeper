@@ -98,4 +98,26 @@ for _, r in ipairs(seen) do
 end
 check("seen: each recipe once, with how many know it", n == 3 and count2330 == 2)
 
+-- Size, author, skill bounds.
+local big = { id = 99999999, skill = 99999, ts = 1999999999, live = true,
+    classes = K.FormatClasses({ 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30 }),
+    by = ("b"):rep(48), note = ("n"):rep(80) }
+check("largest record fits one message", #K.Message(big) <= 255)
+check("author over 48 bytes rejected", K.Parse("KC1;6;171;1;1;-;" .. ("b"):rep(49) .. ";") == nil)
+check("control codes in author rejected", K.Parse("KC1;6;171;1;1;-;B\7ob;") == nil)
+check("skill out of range rejected", K.Parse("KC1;6;100000;1;1;-;Bob;") == nil)
+
+-- Removed, then added again.
+K.Set(7000, 171, {}, "")
+check("remove then re-add", K.Remove(7000) and K.Get(7000) == nil and K.Set(7000, 171, {}, "again")
+    and K.Get(7000).note == "again")
+
+-- The cap: a new recipe replaces the oldest removal; with none, it's refused.
+g.keyCrafts = {}
+for i = 1, K.MAX_RECORDS - 1 do g.keyCrafts[i] = { id = i, skill = 1, ts = 100 + i, live = true, classes = "-", by = "x", note = "" } end
+g.keyCrafts[K.MAX_RECORDS] = { id = K.MAX_RECORDS, skill = 1, ts = 1, live = false, classes = "-", by = "x", note = "" }
+check("at the cap, a removal makes room", K.Apply(K.Parse("KC1;90000;171;500;1;-;Bob;")) and g.keyCrafts[K.MAX_RECORDS] == nil)
+check("full of live crafts: new one refused", K.Apply(K.Parse("KC1;90001;171;500;1;-;Bob;")) == false)
+check("...but existing ones still update", K.Apply(K.Parse("KC1;5;171;600;1;-;Bob;upd")) and K.Get(5).note == "upd")
+
 print(("test-keycrafts: %d checks passed"):format(pass))
