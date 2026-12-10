@@ -17,6 +17,7 @@
 --   O1;role|-;ts                              the sender's own chosen role (Roles.lua)
 --   O2;guid;role|-;ts;by                      an officer's chosen role for anyone
 --   OD;count;newest / OQ                      officer-role digest / "send me them" (whisper)
+--   RD1 / RQ1 / RL1                           recipe lists, digest / request / piece (Recipes.lua)
 --
 -- Flow: on login each player broadcasts S1 (or H1) to GUILD. Everyone who
 -- hears a GUILD hello for the first time this session whispers back their own
@@ -53,7 +54,10 @@ end
 
 function Comms.SetSharing(on)
     ns.db.settings.shareData = on and true or false
-    if on then Comms.BroadcastSelf() end
+    if on then
+        Comms.BroadcastSelf()
+        if Comms.SendRecipeDigest then Comms.SendRecipeDigest("GUILD") end
+    end
     if Comms.onSettingChanged then Comms.onSettingChanged() end
 end
 
@@ -213,6 +217,18 @@ local function BuildTalents()
     return "TP1;" .. table.concat(parts, ",")
 end
 
+-- Recipe lists (Recipes.lua): the digest says which lists I have; whoever
+-- lacks one asks for it (RQ1).
+function Comms.SendRecipeDigest(channel, target)
+    if not (IsInGuild() and Comms.IsSharing()) then return end
+    local msg = ns.Recipes.DigestMessage()
+    if msg then Send(msg, channel, target) end
+end
+
+local function SendRecipeList(skill, channel, target)
+    for _, msg in ipairs(ns.Recipes.Messages(skill)) do Send(msg, channel, target) end
+end
+
 -- The self report, then the gear and talents (receivers attach them to the report).
 local function SendSelf(channel, target)
     Send(BuildSelfReport(), channel, target)
@@ -232,6 +248,7 @@ local function SayHello()
     if not IsInGuild() then return end
     if Comms.IsSharing() then
         Comms.BroadcastSelf()
+        Comms.SendRecipeDigest("GUILD")
     else
         Send("H1;" .. Clean(ns.version), "GUILD")
     end
@@ -378,7 +395,10 @@ local function AnswerHello(sender)
     if greeted[sender] then return end
     greeted[sender] = true
     if Comms.IsSharing() then
-        Later(1, 8, function() SendSelf("WHISPER", sender) end)
+        Later(1, 8, function()
+            SendSelf("WHISPER", sender)
+            Comms.SendRecipeDigest("WHISPER", sender)
+        end)
     end
     Later(3, 12, function()
         SendThreshold("WHISPER", sender)
@@ -572,6 +592,54 @@ handlers.OQ = function(_, _, sender)
     end
 end
 
+-- Recipe lists. Each player only ever sends their own.
+local recipeAsked = {}     -- sender:skill -> GetTime() of our last RQ1
+handlers.RD1 = function(parts, entry, sender)
+    local want, dropped = ns.Recipes.ApplyDigest(entry.guid, parts[2])
+    if dropped then RefreshSoon() end
+    for _, skill in ipairs(want) do
+        local key = sender .. ":" .. skill
+        if not recipeAsked[key] or GetTime() - recipeAsked[key] > 30 then
+            recipeAsked[key] = GetTime()
+            Send("RQ1;" .. skill, "WHISPER", sender)
+        end
+    end
+end
+
+-- Answers wait 2 s: when several guildmates ask for the same list (after a
+-- login digest), it goes out once to the guild instead of once per asker.
+local recipeServed = {}    -- sender:skill -> GetTime() we last answered them
+local recipeAnswers = {}   -- skill -> { askers }
+handlers.RQ1 = function(parts, _, sender)
+    if not (IsInGuild() and Comms.IsSharing()) then return end
+    local skill = tonumber(parts[2])
+    local own = ns.cdb and ns.cdb.recipes
+    if not (skill and own and own[skill]) then return end
+    local key = sender .. ":" .. skill
+    if recipeServed[key] and GetTime() - recipeServed[key] < 60 then return end
+    recipeServed[key] = GetTime()
+    local askers = recipeAnswers[skill]
+    if askers then
+        askers[#askers + 1] = sender
+        return
+    end
+    recipeAnswers[skill] = { sender }
+    C_Timer.After(2, function()
+        local list = recipeAnswers[skill]
+        recipeAnswers[skill] = nil
+        if not list then return end
+        if #list >= 2 then
+            SendRecipeList(skill, "GUILD")
+        else
+            SendRecipeList(skill, "WHISPER", list[1])
+        end
+    end)
+end
+
+handlers.RL1 = function(parts, entry)
+    if ns.Recipes.Receive(table.concat(parts, ";"), entry) then RefreshSoon() end
+end
+
 handlers.U1 = function(parts, entry)
     if not CanSendLinks(entry) then return end
     local alt, ts = parts[2], tonumber(parts[3])
@@ -665,6 +733,12 @@ end
 ns.Promotions.onRules = function()
     SendRules("GUILD")
 end
+ns.Recipes.onChange = function(skill)
+    if IsInGuild() and Comms.IsSharing() then
+        SendRecipeList(skill, "GUILD")
+        Comms.SendRecipeDigest("GUILD")   -- lets everyone drop lists for professions I no longer have
+    end
+end
 ns.Recruit.onChange = function()
     if IsInGuild() then SendRecruit("GUILD") end
 end
@@ -672,7 +746,7 @@ end
 local function AskConsent()
     if not IsInGuild() or ns.db.settings.shareData ~= nil then return end
     StaticPopupDialogs.GUILDGATEKEEPER_SHARE = StaticPopupDialogs.GUILDGATEKEEPER_SHARE or {
-        text = "Guild Gatekeeper\n\nShare your character's spec, item level, gear, and profession levels "
+        text = "Guild Gatekeeper\n\nShare your character's spec, item level, gear, professions, and recipes "
             .. "with guildmates who also run Guild Gatekeeper?\n\n"
             .. "Either way, you'll still see what other guildmates share.\n\n"
             .. "You can change this later under Settings.",

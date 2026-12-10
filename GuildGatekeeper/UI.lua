@@ -2151,7 +2151,7 @@ local function BuildSettingsPage(page)
     share.Text:ClearAllPoints()
     share.Text:SetPoint("LEFT", share, "RIGHT", 4, 0)
     share.Text:SetFontObject("GameFontHighlight")
-    share.Text:SetText("Share my character's spec, item level, gear, and profession levels")
+    share.Text:SetText("Share my character's spec, item level, gear, professions, and recipes")
     share:SetScript("OnClick", function(self)
         ns.Comms.SetSharing(self:GetChecked())
         UI.RefreshSettings()
@@ -3669,6 +3669,7 @@ local CRAFT_COLUMNS = {
     { key = "name", label = "Name", width = 180 },
     { key = "level", label = "Lvl", width = 40 },
     { key = "skill", label = "Skill", width = 80 },
+    { key = "recipes", label = "Recipes", width = 70 },
     { key = "seen", label = "Last seen", width = 90 },
     { key = "note", label = "Note", width = 0 },   -- the rest
 }
@@ -3747,6 +3748,32 @@ local function InitCraftMemberRow(row, d)
             local tell = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
             if tell and e.online and not e.isSelf then tell(e.name) end
         end)
+        -- Hover: the member's recipes for this profession (the matching ones while searching).
+        row:SetScript("OnEnter", function(self)
+            local e = self.data and self.data.e
+            if not e then return end
+            GameTooltip:SetOwner(self, "ANCHOR_CURSOR_RIGHT")
+            GameTooltip:SetText(e.name, 1, 1, 1)
+            local ids, ts = ns.Recipes.For(e, craftUI.profession)
+            if not ids then
+                GameTooltip:AddLine(e.isSelf and "Open this profession once to list your recipes."
+                    or "No recipe list shared yet. They need Guild Gatekeeper with sharing on, and to open "
+                    .. "this profession once.", 0.7, 0.7, 0.7, true)
+            else
+                local text = craftUI.search or ""
+                local names = ns.Recipes.Matching(ids, text)
+                local title = text ~= "" and ("%d of %d recipes match"):format(#names, #ids)
+                    or ("%d recipes"):format(#ids)
+                if ts and not e.isSelf then title = title .. ", shared " .. date("%Y-%m-%d", ts) end
+                GameTooltip:AddLine(title, 0.45, 0.78, 1)
+                for i = 1, math.min(#names, 20) do GameTooltip:AddLine(names[i], 1, 1, 1) end
+                if #names > 20 then
+                    GameTooltip:AddLine(("…and %d more. Search above to find one."):format(#names - 20), 0.7, 0.7, 0.7, true)
+                end
+            end
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", GameTooltip_Hide)
     end
     row.data = d
     local e, c = d.e, row.cells
@@ -3758,8 +3785,15 @@ local function InitCraftMemberRow(row, d)
     else
         c.skill:SetText("|cff8a8a8a—|r")
     end
+    c.recipes:SetText(d.recipes and tostring(d.recipes) or "|cff8a8a8a—|r")
     c.seen:SetText(e.online and "|cff40ff40online|r" or (e.lastOnline or ""))
-    c.note:SetText(e.note ~= "" and e.note or "")
+    if d.matches then
+        -- While searching: what they can make that matches, instead of the note.
+        local more = #d.matches > 2 and (" |cff8a8a8a+%d|r"):format(#d.matches - 2) or ""
+        c.note:SetText("|cffffd100" .. table.concat({ d.matches[1], d.matches[2] }, ", ") .. "|r" .. more)
+    else
+        c.note:SetText(e.note ~= "" and e.note or "")
+    end
     local alpha = e.online and 1 or 0.6   -- offline dimmed, as on the roster
     for _, fs in pairs(c) do fs:SetAlpha(alpha) end
     row.selectedTex:SetShown(e.guid == craftUI.selected)
@@ -3783,6 +3817,28 @@ function UI.RefreshProfessions()
     craftUI.list:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants.RetainScrollPosition)
 
     local members = current and current.members or {}
+    -- Recipe counts, and the recipe search: only members who know a match.
+    local search = craftUI.search or ""
+    local known = 0
+    if current then
+        local filtered = {}
+        for _, d in ipairs(members) do
+            local ids = ns.Recipes.For(d.e, current.name)
+            d.recipes = ids and #ids or nil
+            d.matches = nil
+            if ids then known = known + 1 end
+            if search == "" then
+                filtered[#filtered + 1] = d
+            elseif ids then
+                local names = ns.Recipes.Matching(ids, search)
+                if #names > 0 then
+                    d.matches = names
+                    filtered[#filtered + 1] = d
+                end
+            end
+        end
+        members = filtered
+    end
     if craftUI.selected and not CraftSelected() then craftUI.selected = nil end
     craftUI.members:SetDataProvider(CreateDataProvider(members), ScrollBoxConstants.RetainScrollPosition)
     local covered, none = 0, 0
@@ -3797,6 +3853,9 @@ function UI.RefreshProfessions()
     elseif current and current.total == 0 then
         empty = narrowed and ("Nobody matching the class bar has %s."):format(current.name)
             or ("Nobody in the guild has %s."):format(current.name)
+    elseif current and #members == 0 and search ~= "" then
+        empty = known == 0 and ("Nobody has shared their %s recipes yet."):format(current.name)
+            or ("Nobody here knows a %s recipe matching \"%s\"."):format(current.name, search)
     elseif current and #members == 0 then
         empty = ("Nobody with %s is online."):format(current.name)
     end
@@ -3826,6 +3885,27 @@ function BuildProfessionsPage(page)
     online:HookScript("OnLeave", GameTooltip_Hide)
     Skin("Checkbox", online)
     craftUI.online = online
+
+    local search = CreateFrame("EditBox", nil, page, "SearchBoxTemplate")
+    search:SetSize(200, 20)
+    search:SetPoint("LEFT", online.Text, "RIGHT", 24, 0)
+    search.Instructions:SetText("Find a recipe…")
+    search.Instructions:SetWordWrap(false)
+    search:HookScript("OnTextChanged", function(self)
+        craftUI.search = strtrim(self:GetText() or "")
+        UI.RefreshProfessions()
+    end)
+    search:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Find a recipe", 1, 1, 1)
+        GameTooltip:AddLine("Shows only members of the selected profession who know a recipe with this in its name. "
+            .. "Recipe lists come from guildmates who share with Guild Gatekeeper, from the last time they opened "
+            .. "that profession.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    search:HookScript("OnLeave", GameTooltip_Hide)
+    Skin("EditBox", search)
+    craftUI.searchBox = search
 
     craftUI.whisper = Button(page, WHISPER or "Whisper", 90, function()
         local e = CraftSelected()
@@ -3866,8 +3946,8 @@ function BuildProfessionsPage(page)
     craftUI.empty:Hide()
 
     local hint = Label(page, "GameFontDisableSmall",
-        "Skill levels show for you and for guildmates who share with Guild Gatekeeper; Blizzard's roster "
-        .. "lists profession names only. Alts show their main in gray. Double-click to whisper.")
+        "Skill levels and recipes show for you and for guildmates who share with Guild Gatekeeper (recipes once "
+        .. "they open the profession). Hover a member for their recipes. Double-click to whisper.")
     hint:SetPoint("TOPLEFT", left, "BOTTOMLEFT", 6, -4)
     hint:SetPoint("RIGHT", right, "RIGHT", -6, 0)
 end
@@ -5112,7 +5192,7 @@ local function GuideSteps()
     local users = CountGGUsers()
     Add(users > 0, "Ask guildmates to install it",
         (users == 1 and "1 guildmate runs Guild Gatekeeper. " or (users .. " guildmates run Guild Gatekeeper. "))
-        .. "With more of them, you see their spec, item level, gear, and profession levels without inspecting, "
+        .. "With more of them, you see their spec, item level, gear, professions, and recipes without inspecting, "
         .. "alt links stay in sync between officers, and the GG column shows who has it.")
     Add(ns.Comms.IsSharing(), "Share your spec and item level",
         "Lets guildmates who run Guild Gatekeeper see them. You see what others share either way.",

@@ -69,7 +69,7 @@ local ns = {
     version = "0.2.0-dev",
     db = { settings = { shareData = true } },
 }
-for _, f in ipairs({ "Roster", "Alts", "Declared", "Roles", "Promotions", "Recruit", "Comms", "Inspect" }) do
+for _, f in ipairs({ "Roster", "Alts", "Declared", "Roles", "Promotions", "Recruit", "Recipes", "Comms", "Inspect" }) do
     assert(loadfile("../GuildGatekeeper/" .. f .. ".lua"))("GuildGatekeeper", ns)
 end
 local Roster, Alts, Comms = ns.Roster, ns.Alts, ns.Comms
@@ -415,5 +415,64 @@ check("asks at most every 30 s", not anySent(drain(), "^OQ$", nil))
 now = now + 31
 receive("OD;5;99999", "Olive Officer", "WHISPER")
 check("asks again after 30 s", anySent(drain(), "^OQ$", "Olive Officer"))
+
+
+-- Recipe lists (Recipes.lua): digest -> request -> pieces -> stored.
+ns.cdb = { recipes = {} }
+local R = ns.Recipes
+local manyIds = {}
+for i = 1, 150 do manyIds[i] = 2000 + i * 7 end
+local mannyMsgs = {}
+do
+    local hash = R.Hash(manyIds)
+    local pieces = R.Encode(manyIds)
+    for i, p in ipairs(pieces) do mannyMsgs[i] = ("RL1;171;%s;%d;%d;%s"):format(hash, i, #pieces, p) end
+    MEM.online = true
+    receive("RD1;171:" .. hash, "Manny Member")
+    check("missing list: asks for it", anySent(drain(), "^RQ1;171$", "Manny Member"))
+    receive("RD1;171:" .. hash, "Manny Member")
+    check("asks at most every 30 s", not anySent(drain(), "^RQ1;", nil))
+    for i = #mannyMsgs, 1, -1 do receive(mannyMsgs[i], "Manny Member", "WHISPER") end   -- any order
+    local stored = g.members[MEM.guid].recipes and g.members[MEM.guid].recipes[171]
+    check("list stored whole", stored and #stored.ids == 150 and stored.ids[150] == 2000 + 150 * 7)
+    now = now + 31
+    receive("RD1;171:" .. hash, "Manny Member")
+    check("same hash: no request", not anySent(drain(), "^RQ1;", nil))
+    receive("RD1;-", "Manny Member")
+    check("profession gone from the digest: list dropped", g.members[MEM.guid].recipes[171] == nil)
+end
+-- Answering: one asker gets a whisper; several within 2 s get one GUILD copy.
+do
+    local function feed(text, sender)   -- like receive(), but leaves the timers queued
+        for _, fn in ipairs(handlers.CHAT_MSG_ADDON) do fn("CHAT_MSG_ADDON", "GGuard", text, "WHISPER", sender) end
+    end
+    local function count(list, channel)
+        local n = 0
+        for _, m in ipairs(list) do if m.text:match("^RL1;165;") and m.channel == channel then n = n + 1 end end
+        return n
+    end
+    R.SetOwn(165, "Leatherworking", { 3001, 3002, 3010 })
+    out = drain()
+    check("changed list goes to the guild, with a digest", count(out, "GUILD") == 1 and anySent(out, "^RD1;165:", nil))
+    receive("RQ1;165", "Manny Member", "WHISPER")
+    out = drain()
+    check("one asker: whispered", count(out, "WHISPER") == 1 and count(out, "GUILD") == 0)
+    now = now + 61
+    OFF.online = true
+    feed("RQ1;165", "Manny Member")
+    feed("RQ1;165", "Olive Officer")
+    runTimers()
+    out = drain()
+    check("two askers: one GUILD copy", count(out, "GUILD") == 1 and count(out, "WHISPER") == 0)
+    receive("RQ1;999", "Manny Member", "WHISPER")
+    check("unknown list: no answer", not anySent(drain(), "^RL1;999", nil))
+    receive("RQ1;165", "Manny Member", "WHISPER")
+    check("answered once a minute per asker", not anySent(drain(), "^RL1;", nil))
+    ns.db.settings.shareData = false
+    now = now + 61
+    receive("RQ1;165", "Olive Officer", "WHISPER")
+    check("not sharing: no answer", not anySent(drain(), "^RL1;", nil))
+    ns.db.settings.shareData = true
+end
 
 print(("all %d checks passed"):format(pass))
