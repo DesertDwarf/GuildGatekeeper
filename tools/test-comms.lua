@@ -69,7 +69,7 @@ local ns = {
     version = "0.2.0-dev",
     db = { settings = { shareData = true } },
 }
-for _, f in ipairs({ "Roster", "Alts", "Declared", "Roles", "Promotions", "Recruit", "Recipes", "KeyCrafts", "Comms", "Inspect" }) do
+for _, f in ipairs({ "Roster", "Alts", "Declared", "Roles", "Promotions", "Recruit", "Recipes", "KeyCrafts", "Raids", "Comms", "Inspect" }) do
     assert(loadfile("../GuildGatekeeper/" .. f .. ".lua"))("GuildGatekeeper", ns)
 end
 local Roster, Alts, Comms = ns.Roster, ns.Alts, ns.Comms
@@ -499,6 +499,27 @@ do
     check("officers answer KCQ with every record", anySent(drain(), "^KC1;4242;171;", "Manny Member"))
     K.Set(4244, 171, { 1 }, "new one")
     check("local change broadcast to the guild", anySent(drain(), "^KC1;4244;171;%d+;1;1;", nil))
+end
+
+-- Raid plans (Raids.lua): shared only with officers who run GG; accepted only from officers.
+do
+    local R = ns.Raids
+    local plan = R.New(10)
+    plan.slots[1], plan.slots[2] = MEM.guid, ALT.guid
+    OFF.online, OFF.ggVersion = true, "0.4.0"
+    GM.online, GM.ggVersion = true, nil
+    check("shared with officers running GG", Comms.ShareRaidPlan(plan, "MC") == 1)
+    local out = drain()
+    check("plan whispered to the officer", anySent(out, "^RP1;%d+;1;1;10~MC~1%.1%-0003,2%.1%-0004$", "Olive Officer"))
+    check("not sent to an officer without GG", not anySent(out, "^RP1;", "Grand Master"))
+    local heard
+    R.onReceived = function(name, from) heard = name .. "/" .. from end
+    receive("RP1;5;1;1;10~Loot~1.1-0003", "Manny Member", "WHISPER")
+    check("plan from a member ignored", R.Load("Loot (from Manny)") == nil and heard == nil)
+    receive("RP1;6;1;1;10~MC~1.1-0003,2.1-0004", "Olive Officer", "WHISPER")
+    local got = R.Load("MC (from Olive Officer)")
+    check("plan from an officer saved", got and got.slots[1] == MEM.guid and got.slots[2] == ALT.guid)
+    check("officer told", heard == "MC (from Olive Officer)/Olive Officer")
 end
 
 print(("all %d checks passed"):format(pass))

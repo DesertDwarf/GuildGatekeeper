@@ -19,6 +19,7 @@
 --   OD;count;newest / OQ                      officer-role digest / "send me them" (whisper)
 --   RD1 / RQ1 / RL1                           recipe lists, digest / request / piece (Recipes.lua)
 --   KC1 / KCD / KCQ                           key crafts: record / digest / request (KeyCrafts.lua)
+--   RP1;id;part;parts;piece                   a shared raid plan, officer to officer (Raids.lua)
 --
 -- Flow: on login each player broadcasts S1 (or H1) to GUILD. Everyone who
 -- hears a GUILD hello for the first time this session whispers back their own
@@ -672,6 +673,29 @@ handlers.KCQ = function(_, _, sender)
     if kcServed[sender] and GetTime() - kcServed[sender] < 60 then return end
     kcServed[sender] = GetTime()
     for _, rec in ipairs(ns.KeyCrafts.All()) do Send(ns.KeyCrafts.Message(rec), "WHISPER", sender) end
+end
+
+-- A raid plan another officer shared with us.
+handlers.RP1 = function(parts, entry)
+    if not (CanSendLinks(entry) and ns.Alts.CanLink()) then return end
+    local plan = ns.Raids.Receive(table.concat(parts, ";"), entry)
+    if not plan then return end
+    local name = ns.Raids.StoreReceived(plan, entry.name)
+    if name and ns.Raids.onReceived then ns.Raids.onReceived(name, entry.name) end
+end
+
+-- Whispers a plan to every officer online who runs GG. Returns how many.
+function Comms.ShareRaidPlan(plan, name)
+    if not (IsInGuild() and ns.Alts.CanLink()) then return 0 end
+    local msgs = ns.Raids.Messages(plan, name, GetServerTime())
+    local n = 0
+    for _, e in ipairs(ns.Roster.members) do
+        if e.online and not e.isSelf and e.ggVersion and CanSendLinks(e) then
+            n = n + 1
+            for _, msg in ipairs(msgs) do Send(msg, "WHISPER", e.name) end
+        end
+    end
+    return n
 end
 
 handlers.U1 = function(parts, entry)

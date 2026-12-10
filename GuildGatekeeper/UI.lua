@@ -5132,16 +5132,491 @@ do
     end
 end
 
+-------------------------------------------------------------------------------
+-- Raids (a tab of the Management page, B3·13): plan raid groups. Members
+-- on the left (the class bar and "active" filter apply); groups of five
+-- on the right. Drag a member into a slot (or click a member, then a slot),
+-- drag between slots to move or swap, right-click a slot to empty it.
+-- Plans are saved by name on this computer and can be shared with the
+-- other officers online (Raids.lua).
+-------------------------------------------------------------------------------
+local BuildRaidsView   -- defined in the block below (keeps the main chunk under Lua's 200-local limit)
+do
+local rd = { slots = {}, boxes = {} }
+local RAID_LIST_WIDTH = 300
+local SLOT_H, BOX_W, BOX_GAP = 18, 160, 8
+local ROLE_TAG = { TANK = "|cff5999ffT|r", HEALER = "|cff4de666H|r", DAMAGER = "|cffff6659D|r" }
+
+local function Plan()
+    local g = ns.GuildData()
+    if not g then return nil end
+    if not (g.raidDraft and g.raidDraft.slots) then g.raidDraft = ns.Raids.New(10) end
+    return g.raidDraft
+end
+
+local function MarkChanged()
+    local p = Plan()
+    if p then p.changed = true end
+end
+
+local function PickedText()
+    local e = rd.picked and ns.Roster.byGUID[rd.picked]
+    return e and e.name
+end
+
+local function MemberLabel(guid)
+    local e = ns.Roster.byGUID[guid]
+    if not e then return "|cff8a8a8a(left the guild)|r" end
+    local tag = ROLE_TAG[e.role or ""] or "|cff8a8a8a?|r"
+    local name = ClassColored(e.name, e.classFile)
+    if not e.online then name = name .. " |cff8a8a8a(off)|r" end
+    return tag .. " " .. name
+end
+
+-- Dragging: a label follows the cursor; dropping finds the slot under it.
+local function DragFrame()
+    if rd.drag then return rd.drag end
+    local f = CreateFrame("Frame", nil, UIParent)
+    f:SetFrameStrata("TOOLTIP")
+    f:SetSize(160, 18)
+    f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.text:SetPoint("LEFT")
+    f:SetScript("OnUpdate", function(self)
+        local x, y = GetCursorPosition()
+        local s = UIParent:GetEffectiveScale()
+        self:ClearAllPoints()
+        self:SetPoint("LEFT", UIParent, "BOTTOMLEFT", x / s + 14, y / s)
+    end)
+    f:Hide()
+    rd.drag = f
+    return f
+end
+
+local function StartDrag(guid)
+    if not guid then return end
+    rd.dragGUID = guid
+    local f = DragFrame()
+    f.text:SetText(MemberLabel(guid))
+    f:Show()
+end
+
+local function StopDrag()
+    local guid = rd.dragGUID
+    rd.dragGUID = nil
+    if rd.drag then rd.drag:Hide() end
+    if not guid then return end
+    local plan = Plan()
+    if not plan then return end
+    for i, slot in ipairs(rd.slots) do
+        if slot:IsShown() and slot:IsMouseOver() then
+            if ns.Raids.Place(plan, guid, i) then MarkChanged() end
+            UI.RefreshRaids()
+            return
+        end
+    end
+    -- Dropped back on the member list: take them out of the plan.
+    if rd.listInset and rd.listInset:IsMouseOver() and ns.Raids.Unplace(plan, guid) then MarkChanged() end
+    UI.RefreshRaids()
+end
+
+local function InitMemberRow(row, e)
+    if not row.name then
+        row.name = Label(row, "GameFontHighlight")
+        row.name:SetPoint("LEFT", 8, 0)
+        row.name:SetWidth(170)
+        row.level = Label(row)
+        row.level:SetPoint("LEFT", 182, 0)
+        row.level:SetWidth(30)
+        row.where = Label(row)
+        row.where:SetPoint("LEFT", 216, 0)
+        row.where:SetPoint("RIGHT", -6, 0)
+        RowHighlight(row)
+        row.selectedTex = row:CreateTexture(nil, "BACKGROUND")
+        row.selectedTex:SetAllPoints()
+        row.selectedTex:SetColorTexture(0.3, 0.6, 1, 0.25)
+        row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        row:RegisterForDrag("LeftButton")
+        row:SetScript("OnClick", function(self, button)
+            local guid = self.data.guid
+            if button == "RightButton" then
+                UI.OpenMemberMenu(self, self.data)
+                return
+            end
+            -- Click: pick them (then click a slot); a double pick adds them to the first free slot.
+            if rd.picked == guid then
+                rd.picked = nil
+                local plan = Plan()
+                if plan and ns.Raids.Add(plan, guid) then MarkChanged() end
+            else
+                rd.picked = guid
+            end
+            UI.RefreshRaids()
+        end)
+        row:SetScript("OnDragStart", function(self) StartDrag(self.data.guid) end)
+        row:SetScript("OnDragStop", StopDrag)
+    end
+    row.data = e
+    local plan = Plan()
+    local slot = plan and ns.Raids.SlotOf(plan, e.guid)
+    local tag = ROLE_TAG[e.role or ""] or "|cff8a8a8a?|r"
+    row.name:SetText(tag .. " " .. ClassColored(e.name, e.classFile))
+    row.level:SetText(e.level or "")
+    if slot then
+        row.where:SetText(("|cffffd100group %d|r"):format(math.floor((slot - 1) / 5) + 1))
+    else
+        row.where:SetText(e.online and "|cff40ff40online|r" or (e.lastOnline or ""))
+    end
+    local alpha = slot and 0.55 or (e.online and 1 or 0.75)
+    row.name:SetAlpha(alpha)
+    row.level:SetAlpha(alpha)
+    row.selectedTex:SetShown(rd.picked == e.guid)
+end
+
+local function SlotClick(self, button)
+    local plan = Plan()
+    if not plan then return end
+    local guid = plan.slots[self.index]
+    if button == "RightButton" then
+        if guid then
+            plan.slots[self.index] = nil
+            MarkChanged()
+        end
+        rd.picked = nil
+    elseif rd.picked then
+        if ns.Raids.Place(plan, rd.picked, self.index) then MarkChanged() end
+        rd.picked = nil
+    elseif guid then
+        rd.picked = guid   -- pick it up, then click another slot to move or swap
+    end
+    UI.RefreshRaids()
+end
+
+local function Slot(parent, index)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetHeight(SLOT_H)
+    b.index = index
+    local bg = b:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(1, 1, 1, 0.04)
+    b.picked = b:CreateTexture(nil, "BORDER")
+    b.picked:SetAllPoints()
+    b.picked:SetColorTexture(0.3, 0.6, 1, 0.3)
+    RowHighlight(b)
+    b.text = Label(b, "GameFontHighlightSmall")
+    b.text:SetPoint("LEFT", 4, 0)
+    b.text:SetPoint("RIGHT", -4, 0)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnClick", SlotClick)
+    b:SetScript("OnDragStart", function(self)
+        local plan = Plan()
+        StartDrag(plan and plan.slots[self.index])
+    end)
+    b:SetScript("OnDragStop", StopDrag)
+    b:SetScript("OnEnter", function(self)
+        local plan = Plan()
+        local e = plan and plan.slots[self.index] and ns.Roster.byGUID[plan.slots[self.index]]
+        if not e then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(ClassColored(e.name, e.classFile))
+        GameTooltip:AddLine(("Level %s %s"):format(e.level or "?", e.specName or e.className or ""), 1, 1, 1)
+        GameTooltip:AddLine("Drag to move or swap. Right-click to take out.", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    return b
+end
+
+local function LayoutGroups(size)
+    local groups = size / 5
+    local perRow = math.min(groups, 4)
+    for g, box in ipairs(rd.boxes) do
+        local shown = g <= groups
+        box:SetShown(shown)
+        if shown then
+            local col, row = (g - 1) % perRow, math.floor((g - 1) / perRow)
+            box:ClearAllPoints()
+            box:SetPoint("TOPLEFT", rd.grid, "TOPLEFT", col * (BOX_W + BOX_GAP), -row * (SLOT_H * 5 + 30))
+        end
+    end
+    for i, slot in ipairs(rd.slots) do slot:SetShown(i <= size) end
+end
+
+-- Name prompt for Save.
+local saveDialog
+local function AskName(initial, onSave)
+    if not saveDialog then
+        local d = BuildActionDialog("GuildGatekeeperRaidSaveDialog", "Save raid plan", 140)
+        d.prompt:SetText("Plan name (saving under an existing name replaces it):")
+        local edit = CreateFrame("EditBox", nil, d, "InputBoxTemplate")
+        edit:SetSize(300, 20)
+        edit:SetPoint("TOPLEFT", d.prompt, "BOTTOMLEFT", 6, -10)
+        edit:SetAutoFocus(false)
+        edit:SetMaxBytes(ns.Raids.NAME_MAX + 1)
+        Skin("EditBox", edit)
+        local function Save()
+            local name = ns.Raids.CleanName(edit:GetText())
+            if name == "" then return end
+            d:Hide()
+            if d.onSave then d.onSave(name) end
+        end
+        edit:SetScript("OnEnterPressed", Save)
+        edit:SetScript("OnEscapePressed", function() d:Hide() end)
+        d.save = Button(d, SAVE or "Save", 90, Save)
+        d.save:SetPoint("RIGHT", d.cancel, "LEFT", -8, 0)
+        d.edit = edit
+        table.insert(UISpecialFrames, "GuildGatekeeperRaidSaveDialog")   -- Esc closes it
+        saveDialog = d
+    end
+    saveDialog.onSave = onSave
+    saveDialog.edit:SetText(initial or "")
+    saveDialog:Show()
+    saveDialog.edit:SetFocus()
+    saveDialog.edit:HighlightText()
+end
+
+local function InvitableOnline(plan)
+    local out = {}
+    for i = 1, plan.size do
+        local e = plan.slots[i] and ns.Roster.byGUID[plan.slots[i]]
+        if e and e.online and not e.isSelf then out[#out + 1] = e end
+    end
+    return out
+end
+
+function UI.RefreshRaids()
+    if not rd.list then return end
+    local plan = Plan()
+    if not plan then return end
+    if rd.picked and not ns.Roster.byGUID[rd.picked] then rd.picked = nil end
+    LayoutGroups(plan.size)
+    rd.size:GenerateMenu()
+    rd.plans:GenerateMenu()
+
+    local members = ns.Roster.Narrow(ns.Roster.members, UI.SharedFilter())
+    local list = {}
+    for _, e in ipairs(members) do list[#list + 1] = e end
+    table.sort(list, function(a, b)
+        if (a.online and true or false) ~= (b.online and true or false) then return a.online == true end
+        if (a.level or 0) ~= (b.level or 0) then return (a.level or 0) > (b.level or 0) end
+        return a.name < b.name
+    end)
+    rd.list:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants.RetainScrollPosition)
+
+    for i = 1, plan.size do
+        local slot, guid = rd.slots[i], plan.slots[i]
+        slot.text:SetText(guid and MemberLabel(guid) or "|cff555555empty|r")
+        slot.picked:SetShown(guid ~= nil and guid == rd.picked)
+    end
+    for g, box in ipairs(rd.boxes) do
+        if g <= plan.size / 5 then
+            local n = 0
+            for i = (g - 1) * 5 + 1, g * 5 do if plan.slots[i] then n = n + 1 end end
+            box.title:SetText(("Group %d  |cff8a8a8a%d/5|r"):format(g, n))
+        end
+    end
+
+    local s = ns.Raids.Summary(plan, ns.Roster.byGUID)
+    rd.summary:SetText(("%d / %d placed  ·  |cff5999ffTanks %d|r  ·  |cff4de666Healers %d|r  ·  |cffff6659DPS %d|r%s"):format(
+        s.filled, plan.size, s.roles.TANK, s.roles.HEALER, s.roles.DAMAGER,
+        s.roles.unknown > 0 and ("  ·  |cff8a8a8aunknown %d|r"):format(s.roles.unknown) or ""))
+    rd.warnings:SetText(#s.warnings > 0 and ("|cffff5555Plan " .. table.concat(s.warnings, ", ") .. ".|r") or
+        (s.filled > 0 and "|cff40ff40Roles covered.|r" or ""))
+    local classes = {}
+    for file, n in pairs(s.classes) do classes[#classes + 1] = { file = file, n = n } end
+    table.sort(classes, function(a, b) return a.n > b.n or (a.n == b.n and a.file < b.file) end)
+    local parts = {}
+    for _, c in ipairs(classes) do
+        local name = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c.file]) or c.file
+        parts[#parts + 1] = ClassColored(name .. " " .. c.n, c.file)
+    end
+    rd.classes:SetText(table.concat(parts, "  "))
+
+    local online = InvitableOnline(plan)
+    rd.invite:SetText(("Invite %d online"):format(#online))
+    rd.invite:SetEnabled(#online > 0 and ns.Group.CanInvite())
+    rd.share:SetEnabled(s.filled > 0)
+    rd.delete:SetEnabled(plan.name ~= nil and ns.Raids.Load(plan.name) ~= nil)
+    local title = plan.name and ("Plan: |cffffffff%s|r"):format(plan.name) or "Plan: |cffffffffnot saved yet|r"
+    if plan.changed and plan.name then title = title .. "  |cffffd100(changed: Save to keep it)|r" end
+    rd.title:SetText(title)
+    local who = PickedText()
+    rd.hint:SetText(who and ("Picked %s: click a slot to place them (click them again to add to the first free slot)."):format(who)
+        or "Drag members into groups, or click a member and then a slot. Drag between slots to move or swap; right-click a slot to empty it.")
+end
+
+local function LoadPlan(name)
+    local g = ns.GuildData()
+    local p = g and ns.Raids.Load(name)
+    if not p then return end
+    g.raidDraft = p
+    rd.picked = nil
+    UI.RefreshRaids()
+end
+
+function BuildRaidsView(page)
+    local sizeLabel = Label(page, "GameFontHighlight", "Size:")
+    sizeLabel:SetPoint("LEFT", page, "TOPLEFT", 18, -44)
+    rd.size = ns.Menu.Dropdown(page, 90)
+    rd.size:SetPoint("LEFT", sizeLabel, "RIGHT", 8, 0)
+    rd.size:SetupMenu(function(_, root)
+        for _, n in ipairs(ns.Raids.SIZES) do
+            root:CreateRadio(("%d players"):format(n), function(v) local p = Plan(); return p and p.size == v end,
+                function(v)
+                    local p = Plan()
+                    if not p then return end
+                    local dropped = ns.Raids.Resize(p, v)
+                    if dropped > 0 then ns.Print(("%d member%s didn't fit in %d and left the plan."):format(
+                        dropped, dropped == 1 and "" or "s", v)) end
+                    MarkChanged()
+                    UI.RefreshRaids()
+                end, n)
+        end
+    end)
+    Skin("Dropdown", rd.size)
+
+    rd.plans = ns.Menu.Dropdown(page, 190)
+    rd.plans:SetPoint("LEFT", rd.size, "RIGHT", 14, 0)
+    rd.plans:SetDefaultText("Saved plans")
+    rd.plans:SetupMenu(function(_, root)
+        root:CreateButton("New empty plan", function()
+            local g = ns.GuildData()
+            if not g then return end
+            local size = Plan() and Plan().size or 10
+            g.raidDraft = ns.Raids.New(size)
+            rd.picked = nil
+            UI.RefreshRaids()
+        end)
+        local saved = ns.Raids.List()
+        if #saved > 0 then root:CreateDivider() end
+        for _, p in ipairs(saved) do
+            root:CreateButton(("%s  |cff8a8a8a%d/%d|r"):format(p.name, p.count, p.size), function() LoadPlan(p.name) end)
+        end
+    end)
+    Skin("Dropdown", rd.plans)
+
+    local save = Button(page, SAVE or "Save", 70, function()
+        local p = Plan()
+        if not p then return end
+        AskName(p.name, function(name)
+            local saved = ns.Raids.Save(name, p)
+            if saved then
+                p.name, p.changed = saved, nil
+                UI.RefreshRaids()
+            end
+        end)
+    end)
+    save:SetPoint("LEFT", rd.plans, "RIGHT", 10, 0)
+    rd.delete = Button(page, DELETE or "Delete", 70, function()
+        local p = Plan()
+        if p and p.name and ns.Raids.Delete(p.name) then
+            p.name = nil
+            UI.RefreshRaids()
+        end
+    end)
+    rd.delete:SetPoint("LEFT", save, "RIGHT", 6, 0)
+    rd.share = Button(page, "Share", 70, function()
+        local p = Plan()
+        if not p then return end
+        local n = ns.Comms.ShareRaidPlan(p, p.name or "Raid plan")
+        ns.Print(n > 0 and ("shared the plan with %d officer%s online."):format(n, n == 1 and "" or "s")
+            or "no other officer running Guild Gatekeeper is online to share with.")
+    end)
+    rd.share:SetPoint("LEFT", rd.delete, "RIGHT", 6, 0)
+    rd.share:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Share with officers", 1, 1, 1)
+        GameTooltip:AddLine("Sends this plan to the officers online who run Guild Gatekeeper. It shows up in their "
+            .. "Saved plans as \"name (from you)\". It's a copy: later changes aren't sent.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    rd.share:SetScript("OnLeave", GameTooltip_Hide)
+    local clear = Button(page, "Clear", 70, function()
+        local p = Plan()
+        if not p then return end
+        ns.Raids.Clear(p)
+        MarkChanged()
+        rd.picked = nil
+        UI.RefreshRaids()
+    end)
+    clear:SetPoint("LEFT", rd.share, "RIGHT", 6, 0)
+    rd.invite = Button(page, "Invite", 130, function()
+        local p = Plan()
+        if p then ns.Group.InviteMany(InvitableOnline(p)) end
+    end)
+    rd.invite:SetPoint("RIGHT", page, "TOPRIGHT", -12, -44)
+    rd.invite:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Invite this plan", 1, 1, 1)
+        GameTooltip:AddLine("Invites everyone in the plan who is online, a few at a time; the group becomes a raid "
+            .. "once someone accepts. Arrange the raid's groups yourself afterwards.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    rd.invite:SetScript("OnLeave", GameTooltip_Hide)
+
+    MakeClassBar(page, true)
+    local inset = MakeListInset(page, LIST_TOP)
+    inset:ClearAllPoints()
+    inset:SetPoint("TOPLEFT", 10, LIST_TOP)
+    inset:SetPoint("BOTTOMLEFT", 10, 26)
+    inset:SetWidth(RAID_LIST_WIDTH)
+    local h1 = Label(inset, "GameFontNormalSmall", "Member")
+    h1:SetPoint("TOPLEFT", 12, -5)
+    local h2 = Label(inset, "GameFontNormalSmall", "Lvl")
+    h2:SetPoint("TOPLEFT", 186, -5)
+    rd.listInset = inset
+    rd.list = MakeScrollList(inset, InitMemberRow)
+
+    rd.title = Label(page, "GameFontNormal")
+    rd.title:SetPoint("TOPLEFT", inset, "TOPRIGHT", 14, -2)
+    rd.grid = CreateFrame("Frame", nil, page)
+    rd.grid:SetPoint("TOPLEFT", inset, "TOPRIGHT", 14, -24)
+    rd.grid:SetSize(4 * BOX_W + 3 * BOX_GAP, 2 * (SLOT_H * 5 + 30))
+    for g = 1, 8 do
+        local box = CreateFrame("Frame", nil, rd.grid)
+        box:SetSize(BOX_W, SLOT_H * 5 + 22)
+        box.title = Label(box, "GameFontNormalSmall")
+        box.title:SetPoint("TOPLEFT", 2, 0)
+        for s = 1, 5 do
+            local index = (g - 1) * 5 + s
+            local slot = Slot(box, index)
+            slot:SetPoint("TOPLEFT", 0, -16 - (s - 1) * SLOT_H)
+            slot:SetPoint("RIGHT", 0, 0)
+            rd.slots[index] = slot
+        end
+        rd.boxes[g] = box
+    end
+    rd.summary = Label(page, "GameFontHighlight")
+    rd.summary:SetPoint("TOPLEFT", rd.grid, "BOTTOMLEFT", 0, -6)
+    rd.warnings = Label(page, "GameFontHighlightSmall")
+    rd.warnings:SetPoint("TOPLEFT", rd.summary, "BOTTOMLEFT", 0, -6)
+    rd.classes = Label(page, "GameFontHighlightSmall")
+    rd.classes:SetPoint("TOPLEFT", rd.warnings, "BOTTOMLEFT", 0, -6)
+    rd.classes:SetPoint("RIGHT", page, "RIGHT", -12, 0)
+    rd.classes:SetWordWrap(true)
+    rd.hint = Label(page, "GameFontDisableSmall")
+    rd.hint:SetPoint("TOPLEFT", inset, "BOTTOMLEFT", 6, -4)
+    rd.hint:SetPoint("RIGHT", page, "RIGHT", -12, 0)
+
+    ns.Raids.onReceived = function(name, sender)
+        ns.Print(("%s shared the raid plan \"%s\". Load it from Management > Raids > Saved plans."):format(
+            (tostring(sender):gsub("%-.*$", "")), name))
+        if page:IsVisible() then UI.RefreshRaids() end
+    end
+end
+end
+
 local MGMT_VIEWS = {
     { key = "promotions", label = "Promotions" },
     { key = "inactive", label = "Inactive" },
     { key = "recruiting", label = "Recruiting" },
+    { key = "raids", label = "Raids" },
 }
 local MGMT_TAB_HEIGHT = 30
 
 local function MgmtView()
     local v = ns.cdb.mgmtView
-    return (v == "inactive" or v == "promotions" or v == "recruiting") and v or "promotions"
+    return (v == "inactive" or v == "promotions" or v == "recruiting" or v == "raids") and v or "promotions"
 end
 
 function UI.RefreshManagement()
@@ -5157,6 +5632,7 @@ function UI.RefreshManagement()
     end
     if view == "inactive" then UI.RefreshInactive()
     elseif view == "recruiting" then UI.RefreshRecruit()
+    elseif view == "raids" then UI.RefreshRaids()
     else RefreshPromotions() end
 end
 
@@ -5208,6 +5684,7 @@ local function BuildManagementPage(page)
     BuildPromotionsView(mgmtUI.views.promotions)
     BuildInactivePage(mgmtUI.views.inactive)
     BuildRecruitView(mgmtUI.views.recruiting)
+    BuildRaidsView(mgmtUI.views.raids)
     mgmtUI.views[MgmtView()]:Show()
 end
 
