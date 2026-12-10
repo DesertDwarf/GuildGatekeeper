@@ -1836,6 +1836,7 @@ local function MakeScrollList(inset, initializer)
     view:SetElementInitializer("Button", initializer)
     ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
     Skin("ScrollBar", scrollBar)
+    scrollBox.scrollBar = scrollBar   -- hidden with the list when a page swaps lists
     return scrollBox
 end
 
@@ -3656,6 +3657,335 @@ ns.On("PLAYER_REGEN_ENABLED", function()
 end)
 
 -------------------------------------------------------------------------------
+-- Key crafts (B3·12): a view of the Professions page ("Key crafts" at the
+-- top of its profession list). Officers add crafts from the recipes
+-- guildmates have shared, and set a note and the classes each is good for;
+-- everyone sees who can make them (KeyCrafts.lua). Click a row: officers
+-- edit it, everyone can whisper someone online who can make it.
+-------------------------------------------------------------------------------
+local KC = {}   -- the view, used by the Professions page below
+do
+local ui = {}
+local KC_COLUMNS = {
+    { key = "recipe", label = "Key craft", width = 200 },
+    { key = "prof", label = "Profession", width = 110 },
+    { key = "goodfor", label = "Good for", width = 180 },
+    { key = "crafters", label = "Who can make it", width = 0 },   -- the rest
+}
+
+local function LayoutCells(cells)
+    local x = 6
+    for _, col in ipairs(KC_COLUMNS) do
+        local c = cells[col.key]
+        c:ClearAllPoints()
+        c:SetPoint("LEFT", x, 0)
+        if col.width > 0 then
+            c:SetWidth(col.width - 8)
+            x = x + col.width
+        else
+            c:SetPoint("RIGHT", -6, 0)
+        end
+    end
+end
+
+local function RecipeName(id) return ns.Recipes.Name(id) or ("Recipe " .. id) end
+
+local function GoodForText(rec)
+    local parts = {}
+    for _, c in ipairs(ns.KeyCrafts.GoodFor(rec)) do parts[#parts + 1] = ClassColored(c.name, c.file) end
+    return #parts > 0 and table.concat(parts, ", ") or "|cff8a8a8aanyone|r"
+end
+
+local function CraftersText(list)
+    if #list == 0 then return "|cffcc6666nobody known yet|r" end
+    local parts = {}
+    for i = 1, math.min(#list, 3) do
+        local e = list[i]
+        parts[i] = e.online and ("|cff40ff40" .. e.name .. "|r") or e.name
+    end
+    local more = #list > 3 and (" |cff8a8a8a+%d|r"):format(#list - 3) or ""
+    return table.concat(parts, ", ") .. more
+end
+
+local function Tell(name)
+    local tell = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
+    if tell then tell(name) end
+end
+
+-- The note editor (officers).
+local noteDialog
+local function EditNote(id)
+    local rec = ns.KeyCrafts.Get(id)
+    if not rec then return end
+    if not noteDialog then
+        local d = BuildActionDialog("GuildGatekeeperKeyCraftNote", "Key craft note", 140)
+        local edit = CreateFrame("EditBox", nil, d, "InputBoxTemplate")
+        edit:SetSize(310, 20)
+        edit:SetPoint("TOPLEFT", d.prompt, "BOTTOMLEFT", 6, -10)
+        edit:SetAutoFocus(false)
+        edit:SetMaxBytes(ns.KeyCrafts.NOTE_MAX + 1)
+        Skin("EditBox", edit)
+        local function Save()
+            local r = ns.KeyCrafts.Get(d.id)
+            if r then ns.KeyCrafts.Set(r.id, r.skill, ns.KeyCrafts.ParseClasses(r.classes), edit:GetText()) end
+            d:Hide()
+            UI.RefreshProfessions()
+        end
+        edit:SetScript("OnEnterPressed", Save)
+        edit:SetScript("OnEscapePressed", function() d:Hide() end)
+        d.save = Button(d, SAVE or "Save", 90, Save)
+        d.save:SetPoint("RIGHT", d.cancel, "LEFT", -8, 0)
+        d.edit = edit
+        table.insert(UISpecialFrames, "GuildGatekeeperKeyCraftNote")   -- Esc closes it
+        noteDialog = d
+    end
+    noteDialog.id = id
+    noteDialog.prompt:SetText(RecipeName(id) .. "  |cff8a8a8a(up to " .. ns.KeyCrafts.NOTE_MAX .. " characters)|r")
+    noteDialog.edit:SetText(rec.note or "")
+    noteDialog:Show()
+    noteDialog.edit:SetFocus()
+end
+
+local function HasClass(rec, classID)
+    for _, c in ipairs(ns.KeyCrafts.ParseClasses(rec.classes) or {}) do
+        if c == classID then return true end
+    end
+    return false
+end
+
+local function ToggleClass(id, classID)
+    local rec = ns.KeyCrafts.Get(id)
+    if not rec then return end
+    local list, out = ns.KeyCrafts.ParseClasses(rec.classes) or {}, {}
+    local had = false
+    for _, c in ipairs(list) do
+        if c == classID then had = true else out[#out + 1] = c end
+    end
+    if not had then out[#out + 1] = classID end
+    ns.KeyCrafts.Set(id, rec.skill, out, rec.note)
+end
+
+local function OpenMenu(owner, id, crafters)
+    if not ns.KeyCrafts.Get(id) then return end
+    ns.Menu.Context(owner, function(_, root)
+        root:CreateTitle(RecipeName(id))
+        local online = 0
+        for _, e in ipairs(crafters or {}) do
+            if e.online and not e.isSelf and online < 5 then
+                online = online + 1
+                root:CreateButton("Whisper " .. e.name, function() Tell(e.name) end)
+            end
+        end
+        if ns.KeyCrafts.CanEdit() then
+            if online > 0 then root:CreateDivider() end
+            local good = root:CreateButton("Good for")
+            local n = (GetNumClasses and GetNumClasses()) or 13
+            for classID = 1, n do
+                local ok, name, file = pcall(GetClassInfo, classID)
+                if ok and name then
+                    good:CreateCheckbox(ClassColored(name, file), function()
+                        local r = ns.KeyCrafts.Get(id)
+                        return r ~= nil and HasClass(r, classID)
+                    end, function()
+                        ToggleClass(id, classID)
+                        UI.RefreshProfessions()
+                        return MenuResponse and MenuResponse.Refresh
+                    end)
+                end
+            end
+            root:CreateButton("Edit note…", function() EditNote(id) end)
+            root:CreateButton("Remove from key crafts", function()
+                ns.KeyCrafts.Remove(id)
+                UI.RefreshProfessions()
+            end)
+        elseif online == 0 then
+            root:CreateTitle("Nobody who can make it is online")
+        end
+    end)
+end
+
+local function InitRow(row, d)
+    if not row.cells then
+        row.cells = {}
+        for _, col in ipairs(KC_COLUMNS) do row.cells[col.key] = Label(row) end
+        LayoutCells(row.cells)
+        RowHighlight(row)
+        row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        row:SetScript("OnClick", function(self)
+            GameTooltip:Hide()
+            OpenMenu(self, self.data.rec.id, self.data.crafters)
+        end)
+        row:SetScript("OnEnter", function(self)
+            local x = self.data
+            if not x then return end
+            GameTooltip:SetOwner(self, "ANCHOR_CURSOR_RIGHT")
+            GameTooltip:SetText(x.name, 1, 1, 1)
+            GameTooltip:AddLine(x.prof, 0.7, 0.7, 0.7)
+            GameTooltip:AddLine("Good for: " .. GoodForText(x.rec), 1, 1, 1, true)
+            if x.rec.note ~= "" then GameTooltip:AddLine(x.rec.note, 1, 0.82, 0, true) end
+            GameTooltip:AddLine(("Can make it (%d):"):format(#x.crafters), 0.45, 0.78, 1)
+            for i = 1, math.min(#x.crafters, 15) do
+                local e = x.crafters[i]
+                GameTooltip:AddLine(e.online and (e.name .. "  |cff40ff40online|r") or e.name, 1, 1, 1)
+            end
+            if #x.crafters > 15 then GameTooltip:AddLine(("…and %d more"):format(#x.crafters - 15), 0.7, 0.7, 0.7) end
+            GameTooltip:AddLine(("Set by %s, %s"):format(x.rec.by or "?", date("%Y-%m-%d", x.rec.ts)), 0.5, 0.5, 0.5)
+            GameTooltip:AddLine(ns.KeyCrafts.CanEdit() and "Click to change it or whisper a crafter."
+                or "Click to whisper someone online who can make it.", 0.5, 0.5, 0.5, true)
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", GameTooltip_Hide)
+    end
+    row.data = d
+    local c = row.cells
+    c.recipe:SetText(d.name)
+    c.prof:SetText(d.prof)
+    c.goodfor:SetText(GoodForText(d.rec))
+    c.crafters:SetText(CraftersText(d.crafters))
+end
+
+-- The "Add a key craft" picker: every recipe GG has seen in a shared list.
+local picker
+local function InitPickRow(row, d)
+    if not row.label then
+        row.label = Label(row, "GameFontHighlight")
+        row.label:SetPoint("LEFT", 8, 0)
+        row.label:SetPoint("RIGHT", -170, 0)
+        row.info = Label(row, "GameFontHighlightSmall")
+        row.info:SetPoint("RIGHT", -8, 0)
+        row.info:SetJustifyH("RIGHT")
+        RowHighlight(row)
+        row:SetScript("OnClick", function(self)
+            local x = self.data
+            if not x or x.already then return end
+            ns.KeyCrafts.Set(x.id, x.skill, {}, "")
+            picker:Hide()
+            UI.RefreshProfessions()
+        end)
+    end
+    row.data = d
+    row.label:SetText(d.name)
+    local grey = d.already and 0.5 or 1
+    row.label:SetTextColor(grey, grey, grey)
+    row.info:SetText(d.already and "already a key craft"
+        or ("%s · %d know%s it"):format(d.prof, d.count, d.count == 1 and "s" or ""))
+end
+
+local function FillPicker()
+    local text = strtrim(picker.search:GetText() or ""):lower()
+    local rows = {}
+    for _, r in ipairs(ns.KeyCrafts.Seen(ns.Roster.members)) do
+        local name = ns.Recipes.Name(r.id)
+        if name and (text == "" or name:lower():find(text, 1, true)) then
+            rows[#rows + 1] = { id = r.id, skill = r.skill, count = r.count, name = name,
+                prof = ns.Recipes.ProfessionName(r.skill), already = ns.KeyCrafts.Get(r.id) ~= nil }
+        end
+    end
+    table.sort(rows, function(a, b)
+        if a.prof ~= b.prof then return a.prof < b.prof end
+        return a.name < b.name
+    end)
+    picker.list:SetDataProvider(CreateDataProvider(rows))
+    if #rows > 0 then
+        picker.prompt:SetText("Click a recipe to add it. Set its note and classes afterwards from its row.")
+    elseif text ~= "" then
+        picker.prompt:SetText("No shared recipe matches.")
+    else
+        picker.prompt:SetText("No shared recipes yet. Guildmates who share with Guild Gatekeeper need to open "
+            .. "their professions once.")
+    end
+end
+
+function KC.OpenPicker()
+    if not ns.KeyCrafts.CanEdit() then return end
+    if not picker then
+        local d = BuildActionDialog("GuildGatekeeperKeyCraftPicker", "Add a key craft", 460)
+        d:SetWidth(480)
+        local search = CreateFrame("EditBox", nil, d, "SearchBoxTemplate")
+        search:SetSize(240, 20)
+        search:SetPoint("TOPLEFT", 22, -70)
+        search.Instructions:SetText("Find a recipe…")
+        search:HookScript("OnTextChanged", function() FillPicker() end)
+        Skin("EditBox", search)
+        d.search = search
+        local inset = CreateFrame("Frame", nil, d, "InsetFrameTemplate")
+        Skin("Inset", inset)
+        inset:SetPoint("TOPLEFT", 12, -96)
+        inset:SetPoint("BOTTOMRIGHT", -12, 44)
+        local h1 = Label(inset, "GameFontNormalSmall", "Recipe")
+        h1:SetPoint("TOPLEFT", 12, -5)
+        local h2 = Label(inset, "GameFontNormalSmall", "Profession · who knows it")
+        h2:SetPoint("TOPRIGHT", -30, -5)
+        d.list = MakeScrollList(inset, InitPickRow)
+        table.insert(UISpecialFrames, "GuildGatekeeperKeyCraftPicker")   -- Esc closes it
+        picker = d
+    end
+    picker.search:SetText("")
+    FillPicker()
+    picker:Show()
+end
+
+-- Built into the Professions page's right-hand list area.
+function KC.Build(right)
+    local header = CreateFrame("Frame", nil, right)
+    header:SetPoint("TOPLEFT", 4, -2)
+    header:SetPoint("TOPRIGHT", -22, -2)
+    header:SetHeight(18)
+    local cells = {}
+    for _, col in ipairs(KC_COLUMNS) do cells[col.key] = Label(header, "GameFontNormalSmall", col.label) end
+    LayoutCells(cells)
+    ui.header = header
+    ui.list = MakeScrollList(right, InitRow)
+    KC.Show(false)
+end
+
+function KC.Show(on)
+    ui.header:SetShown(on)
+    ui.list:SetShown(on)
+    ui.list.scrollBar:SetShown(on)
+end
+
+-- Fills the view. `members`: who counts as a crafter (the page's filters).
+-- Returns how many key crafts are shown and the empty-list text, if any.
+function KC.Refresh(members, search)
+    local rows = {}
+    search = (search or ""):lower()
+    local total = 0
+    for _, rec in ipairs(ns.KeyCrafts.List()) do
+        total = total + 1
+        local name = RecipeName(rec.id)
+        if search == "" or name:lower():find(search, 1, true) then
+            rows[#rows + 1] = { rec = rec, name = name, prof = ns.Recipes.ProfessionName(rec.skill),
+                crafters = ns.KeyCrafts.Crafters(rec.id, members) }
+        end
+    end
+    table.sort(rows, function(a, b)
+        if a.prof ~= b.prof then return a.prof < b.prof end
+        return a.name < b.name
+    end)
+    ui.list:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants.RetainScrollPosition)
+    local empty
+    if total == 0 then
+        empty = ns.KeyCrafts.CanEdit() and "No key crafts yet. Click \"Add key craft…\" to pick from shared recipes."
+            or "No key crafts yet. Officers add them."
+    elseif #rows == 0 then
+        empty = "No key craft matches the search."
+    end
+    return #rows, empty
+end
+
+-- The key crafts in a list of recipe IDs (for a member's tooltip), by name.
+function KC.NamesIn(ids)
+    local out = {}
+    for _, rec in ipairs(ns.KeyCrafts.List()) do
+        if ns.KeyCrafts.Knows(ids, rec.id) then out[#out + 1] = RecipeName(rec.id) end
+    end
+    table.sort(out)
+    return out
+end
+end
+
+-------------------------------------------------------------------------------
 -- Professions page: every profession with how many guildmates have it
 -- (including the ones nobody has), and who has the selected one
 -- (Stats.Crafters). Skill levels come from sharing; Blizzard's roster
@@ -3710,13 +4040,24 @@ local function InitCraftProfessionRow(row, r)
         row.selectedTex:SetAllPoints()
         row.selectedTex:SetColorTexture(0.3, 0.6, 1, 0.25)
         row:SetScript("OnClick", function(self)
-            ns.cdb.craftProfession = self.data.name
+            if self.data.keyCrafts then
+                ns.cdb.craftView = "key"
+            else
+                ns.cdb.craftView = nil
+                ns.cdb.craftProfession = self.data.name
+            end
             craftUI.selected = nil
             UI.RefreshProfessions()
         end)
     end
     row.data = r
     row.label:SetText(r.name)
+    if r.keyCrafts then
+        row.label:SetTextColor(1, 0.82, 0)
+        row.count:SetText(tostring(r.total))
+        row.selectedTex:SetShown(craftUI.view == "key")
+        return
+    end
     if r.total == 0 then
         row.label:SetTextColor(0.6, 0.6, 0.6)
         row.count:SetText("|cffcc6666nobody|r")
@@ -3724,7 +4065,7 @@ local function InitCraftProfessionRow(row, r)
         row.label:SetTextColor(1, 1, 1)
         row.count:SetText(r.shown == r.total and tostring(r.total) or (r.shown .. " / " .. r.total))
     end
-    row.selectedTex:SetShown(r.name == craftUI.profession)
+    row.selectedTex:SetShown(craftUI.view ~= "key" and r.name == craftUI.profession)
 end
 
 local function InitCraftMemberRow(row, d)
@@ -3760,6 +4101,10 @@ local function InitCraftMemberRow(row, d)
                     or "No recipe list shared yet. They need Guild Gatekeeper with sharing on, and to open "
                     .. "this profession once.", 0.7, 0.7, 0.7, true)
             else
+                local keys = KC.NamesIn(ids)
+                if #keys > 0 then
+                    GameTooltip:AddLine("Key crafts: " .. table.concat(keys, ", "), 1, 0.82, 0, true)
+                end
                 local text = craftUI.search or ""
                 local names = ns.Recipes.Matching(ids, text)
                 local title = text ~= "" and ("%d of %d recipes match"):format(#names, #ids)
@@ -3814,7 +4159,32 @@ function UI.RefreshProfessions()
     end
     current = current or firstWithAny or rows[1]
     craftUI.profession = current and current.name
-    craftUI.list:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants.RetainScrollPosition)
+    craftUI.view = ns.cdb.craftView
+    local listRows = { { keyCrafts = true, name = "Key crafts", total = #ns.KeyCrafts.List() } }
+    for _, r in ipairs(rows) do listRows[#listRows + 1] = r end
+    craftUI.list:SetDataProvider(CreateDataProvider(listRows), ScrollBoxConstants.RetainScrollPosition)
+
+    -- The Key crafts view: its own list in place of the member list.
+    local keyView = craftUI.view == "key"
+    craftUI.header:SetShown(not keyView)
+    craftUI.members:SetShown(not keyView)
+    craftUI.members.scrollBar:SetShown(not keyView)
+    KC.Show(keyView)
+    craftUI.whisper:SetShown(not keyView)
+    craftUI.add:SetShown(keyView and ns.KeyCrafts.CanEdit())
+    if keyView then
+        local crafters = ns.Roster.Narrow(ns.Roster.members, shared)
+        if onlineOnly then
+            local on = {}
+            for _, e in ipairs(crafters) do if e.online then on[#on + 1] = e end end
+            crafters = on
+        end
+        local n, empty = KC.Refresh(crafters, craftUI.search)
+        craftUI.count:SetText(("%d key craft%s"):format(n, n == 1 and "" or "s"))
+        craftUI.empty:SetText(empty or "")
+        craftUI.empty:SetShown(empty ~= nil)
+        return
+    end
 
     local members = current and current.members or {}
     -- Recipe counts, and the recipe search: only members who know a match.
@@ -3898,9 +4268,9 @@ function BuildProfessionsPage(page)
     search:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText("Find a recipe", 1, 1, 1)
-        GameTooltip:AddLine("Shows only members of the selected profession who know a recipe with this in its name. "
-            .. "Recipe lists come from guildmates who share with Guild Gatekeeper, from the last time they opened "
-            .. "that profession.", nil, nil, nil, true)
+        GameTooltip:AddLine("Shows only members of the selected profession who know a recipe with this in its name "
+            .. "(in Key crafts: only the matching key crafts). Recipe lists come from guildmates who share with "
+            .. "Guild Gatekeeper, from the last time they opened that profession.", nil, nil, nil, true)
         GameTooltip:Show()
     end)
     search:HookScript("OnLeave", GameTooltip_Hide)
@@ -3913,9 +4283,12 @@ function BuildProfessionsPage(page)
         if e and tell then tell(e.name) end
     end)
     craftUI.whisper:SetPoint("RIGHT", page, "TOPRIGHT", -12, -44)
+    craftUI.add = Button(page, "Add key craft…", 120, function() KC.OpenPicker() end)
+    craftUI.add:SetPoint("RIGHT", page, "TOPRIGHT", -12, -44)
+    craftUI.add:Hide()
     craftUI.count = Label(page, "GameFontNormalSmall")
     craftUI.count:SetJustifyH("RIGHT")
-    craftUI.count:SetPoint("RIGHT", craftUI.whisper, "LEFT", -12, 0)
+    craftUI.count:SetPoint("RIGHT", page, "TOPRIGHT", -146, -44)
 
     MakeClassBar(page, true)
     local left = MakeListInset(page)
@@ -3940,14 +4313,17 @@ function BuildProfessionsPage(page)
     local cells = {}
     for _, col in ipairs(CRAFT_COLUMNS) do cells[col.key] = Label(header, "GameFontNormalSmall", col.label) end
     LayoutCraftCells(cells)
+    craftUI.header = header
     craftUI.members = MakeScrollList(right, InitCraftMemberRow)
+    KC.Build(right)
     craftUI.empty = Label(right, "GameFontDisable")
     craftUI.empty:SetPoint("CENTER")
     craftUI.empty:Hide()
 
     local hint = Label(page, "GameFontDisableSmall",
         "Skill levels and recipes show for you and for guildmates who share with Guild Gatekeeper (recipes once "
-        .. "they open the profession). Hover a member for their recipes. Double-click to whisper.")
+        .. "they open the profession). Hover a member for their recipes; double-click to whisper. Key crafts: "
+        .. "the guild's important crafts, kept by officers.")
     hint:SetPoint("TOPLEFT", left, "BOTTOMLEFT", 6, -4)
     hint:SetPoint("RIGHT", right, "RIGHT", -6, 0)
 end

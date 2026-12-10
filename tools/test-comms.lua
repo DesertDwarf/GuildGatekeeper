@@ -69,7 +69,7 @@ local ns = {
     version = "0.2.0-dev",
     db = { settings = { shareData = true } },
 }
-for _, f in ipairs({ "Roster", "Alts", "Declared", "Roles", "Promotions", "Recruit", "Recipes", "Comms", "Inspect" }) do
+for _, f in ipairs({ "Roster", "Alts", "Declared", "Roles", "Promotions", "Recruit", "Recipes", "KeyCrafts", "Comms", "Inspect" }) do
     assert(loadfile("../GuildGatekeeper/" .. f .. ".lua"))("GuildGatekeeper", ns)
 end
 local Roster, Alts, Comms = ns.Roster, ns.Alts, ns.Comms
@@ -478,6 +478,27 @@ do
     receive("RQ1;165", "Olive Officer", "WHISPER")
     check("not sharing: no answer", not anySent(drain(), "^RL1;", nil))
     ns.db.settings.shareData = true
+end
+
+
+-- Key crafts (KeyCrafts.lua): records only from officers; digest -> request.
+do
+    local K = ns.KeyCrafts
+    receive(("KC1;4242;171;%d;1;-;Manny;x"):format(now), "Manny Member")
+    check("key craft from a member ignored", K.Get(4242) == nil)
+    receive(("KC1;4242;171;%d;1;2;Olive;flask"):format(now), "Olive Officer")
+    check("key craft from an officer stored", K.Get(4242) and K.Get(4242).note == "flask")
+    receive("KC1;4243;171;1;1;99;Olive;bad", "Olive Officer")
+    check("malformed key craft ignored", K.Get(4243) == nil)
+    OFF.online = true
+    receive("KCD;5;99999999", "Olive Officer", "WHISPER")
+    check("behind on key crafts: asks with KCQ", anySent(drain(), "^KCQ$", "Olive Officer"))
+    receive("KCD;5;99999999", "Manny Member", "WHISPER")
+    check("key craft digest from a member ignored", not anySent(drain(), "^KCQ$", nil))
+    receive("KCQ", "Manny Member", "WHISPER")
+    check("officers answer KCQ with every record", anySent(drain(), "^KC1;4242;171;", "Manny Member"))
+    K.Set(4244, 171, { 1 }, "new one")
+    check("local change broadcast to the guild", anySent(drain(), "^KC1;4244;171;%d+;1;1;", nil))
 end
 
 print(("all %d checks passed"):format(pass))

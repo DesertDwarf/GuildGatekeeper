@@ -18,6 +18,7 @@
 --   O2;guid;role|-;ts;by                      an officer's chosen role for anyone
 --   OD;count;newest / OQ                      officer-role digest / "send me them" (whisper)
 --   RD1 / RQ1 / RL1                           recipe lists, digest / request / piece (Recipes.lua)
+--   KC1 / KCD / KCQ                           key crafts: record / digest / request (KeyCrafts.lua)
 --
 -- Flow: on login each player broadcasts S1 (or H1) to GUILD. Everyone who
 -- hears a GUILD hello for the first time this session whispers back their own
@@ -415,6 +416,8 @@ local function AnswerHello(sender)
         if ns.Alts.CanLink() then
             local count, newest = ns.Roles.Digest()
             if count > 0 then Send(("OD;%d;%d"):format(count, newest), "WHISPER", sender) end
+            local kc, kcNewest = ns.KeyCrafts.Digest()
+            if kc > 0 then Send(("KCD;%d;%d"):format(kc, kcNewest), "WHISPER", sender) end
         end
     end)
 end
@@ -640,6 +643,35 @@ handlers.RL1 = function(parts, entry)
     if ns.Recipes.Receive(table.concat(parts, ";"), entry) then RefreshSoon() end
 end
 
+-- Key crafts: records from officers; a digest offer and a request, like OD/OQ.
+handlers.KC1 = function(parts, entry)
+    if not CanSendLinks(entry) then return end
+    local rec = ns.KeyCrafts.Parse(table.concat(parts, ";"))
+    if rec and ns.KeyCrafts.Apply(rec) then RefreshSoon() end
+end
+
+local kcRequestedAt = 0
+local kcServed = {}
+handlers.KCD = function(parts, entry, sender)
+    if not CanSendLinks(entry) then return end
+    local count, newest = tonumber(parts[2]), tonumber(parts[3])
+    if not (count and newest) then return end
+    local myCount, myNewest = ns.KeyCrafts.Digest()
+    if newest > myNewest or (newest == myNewest and count > myCount) then
+        if GetTime() - kcRequestedAt > 30 then
+            kcRequestedAt = GetTime()
+            Send("KCQ", "WHISPER", sender)
+        end
+    end
+end
+
+handlers.KCQ = function(_, _, sender)
+    if not ns.Alts.CanLink() then return end
+    if kcServed[sender] and GetTime() - kcServed[sender] < 60 then return end
+    kcServed[sender] = GetTime()
+    for _, rec in ipairs(ns.KeyCrafts.All()) do Send(ns.KeyCrafts.Message(rec), "WHISPER", sender) end
+end
+
 handlers.U1 = function(parts, entry)
     if not CanSendLinks(entry) then return end
     local alt, ts = parts[2], tonumber(parts[3])
@@ -744,6 +776,9 @@ ns.Recipes.onChange = function()
         recipeDigestPending = false
         Comms.SendRecipeDigest("GUILD")
     end)
+end
+ns.KeyCrafts.onChange = function(rec)
+    if IsInGuild() then Send(ns.KeyCrafts.Message(rec), "GUILD") end
 end
 ns.Recruit.onChange = function()
     if IsInGuild() then SendRecruit("GUILD") end
