@@ -69,7 +69,7 @@ local ns = {
     version = "0.2.0-dev",
     db = { settings = { shareData = true } },
 }
-for _, f in ipairs({ "Bank", "Roster", "Alts", "Declared", "Roles", "Promotions", "Recruit", "Recipes", "KeyCrafts", "Raids", "Comms", "Inspect" }) do
+for _, f in ipairs({ "Bank", "Roster", "Alts", "Declared", "Roles", "Promotions", "Recruit", "Recipes", "KeyCrafts", "Raids", "History", "Comms", "Inspect" }) do
     assert(loadfile("../GuildGatekeeper/" .. f .. ".lua"))("GuildGatekeeper", ns)
 end
 local Roster, Alts, Comms = ns.Roster, ns.Alts, ns.Comms
@@ -566,6 +566,24 @@ do
     out = drain()
     check("BQ1 answered with own tabs only", anySent(out, "^BK1;%d+;1;1;1~", "Olive Officer") and not anySent(out, "^BK1;%d+;1;1;2~", nil))
     check("received gold not passed on", not anySent(out, "^BG1;", nil))
+end
+
+-- Guild history (History.lua): only the Guild Master's text is accepted or served.
+do
+    local Hi = ns.History
+    local text = ("GH1;7;1;1;%d~2005~Gwen~Hello"):format(now)
+    receive(text, "Olive Officer")
+    check("history from an officer ignored", Hi.Get() == nil)
+    receive(text, "Grand Master")
+    check("history from the GM kept", Hi.Get() and Hi.Get().story == "Hello" and Hi.Get().by == "Grand Master")
+    receive(("GHD;%d"):format(now + 100), "Olive Officer", "WHISPER")
+    check("history digest from an officer ignored", not anySent(drain(), "^GHQ$", nil))
+    receive(("GHD;%d"):format(now + 100), "Grand Master", "WHISPER")
+    check("behind on history: asks the GM", anySent(drain(), "^GHQ$", "Grand Master"))
+    receive(("GHD;%d"):format(now), "Grand Master", "WHISPER")
+    check("up to date: doesn't ask", not anySent(drain(), "^GHQ$", nil))
+    receive("GHQ", "Manny Member", "WHISPER")
+    check("non-GM doesn't answer HQ", not anySent(drain(), "^GH1;", nil))
 end
 
 print(("all %d checks passed"):format(pass))

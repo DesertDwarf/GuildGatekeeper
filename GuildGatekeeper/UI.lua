@@ -1115,7 +1115,7 @@ local function BuildRanksPage(page)
     pagesLabel:SetPoint("BOTTOMLEFT", 12, 18)
     ranksUI.pageChecks = {}
     local prev
-    for _, def in ipairs({ { "audit", "Audit log" } }) do
+    for _, def in ipairs({ { "audit", "Audit log" }, { "history", "History" } }) do
         local cb = CreateFrame("CheckButton", nil, inset, "UICheckButtonTemplate")
         cb:SetSize(24, 24)
         if prev then
@@ -1133,9 +1133,9 @@ local function BuildRanksPage(page)
         cb:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetText(def[2] .. ": officers only", 1, 1, 1)
-            GameTooltip:AddLine("Hides this page in Guild Gatekeeper from ranks below the officer rank. "
-                .. "It only tidies their window: Blizzard's own guild log and roster still show the same things.",
-                nil, nil, nil, true)
+            GameTooltip:AddLine("Hides this page in Guild Gatekeeper from ranks below the officer rank."
+                .. (def[1] == "audit" and " It only tidies their window: Blizzard's own guild log and roster "
+                    .. "still show the same things." or ""), nil, nil, nil, true)
             if not IsGuildLeader() then GameTooltip:AddLine("Only the Guild Master can change this.", 1, 0.3, 0.3, true) end
             GameTooltip:Show()
         end)
@@ -6189,6 +6189,203 @@ end
 end
 
 -------------------------------------------------------------------------------
+-- History page (B3·15): when the guild was founded, its founders, and its
+-- story, written by the Guild Master (History.lua), plus facts GG knows.
+-------------------------------------------------------------------------------
+local BuildHistoryPage   -- defined in the block below (keeps the main chunk under Lua's 200-local limit)
+do
+local hi = {}
+
+local function Field(d, label, anchor, width, maxBytes)
+    local l = Label(d, "GameFontNormal", label)
+    l:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -14)
+    local edit = CreateFrame("EditBox", nil, d, "InputBoxTemplate")
+    edit:SetSize(width, 20)
+    edit:SetPoint("TOPLEFT", l, "BOTTOMLEFT", 6, -4)
+    edit:SetAutoFocus(false)
+    edit:SetMaxBytes(maxBytes + 1)
+    edit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    Skin("EditBox", edit)
+    return l, edit
+end
+
+local function UpdateCounter()
+    local d = hi.dialog
+    local n = #(d.story:GetText() or "")
+    d.counter:SetText(("%d / %d"):format(n, ns.History.STORY_MAX))
+    d.counter:SetTextColor(n > ns.History.STORY_MAX and 1 or 0.6, n > ns.History.STORY_MAX and 0.3 or 0.6, 0.6)
+end
+
+local function BuildEditDialog()
+    local d = BuildActionDialog("GuildGatekeeperHistoryEdit", "Edit guild history", 470)
+    d:SetWidth(540)
+    d.prompt:SetText("Everyone running Guild Gatekeeper sees this on the History page.")
+    local foundedLabel
+    foundedLabel, d.founded = Field(d, "Founded (for example \"March 2005\")", d.prompt, 240, ns.History.FOUNDED_MAX)
+    local foundersLabel
+    foundersLabel, d.founders = Field(d, "Founders (names, separated by commas)", d.founded, 490, ns.History.FOUNDERS_MAX)
+    foundersLabel:SetPoint("TOPLEFT", d.founded, "BOTTOMLEFT", -6, -14)
+    d.charter = Button(d, "Add charter signers", 170, function()
+        local names = ns.History.CharterNames()
+        if not names then return end
+        local have, list = {}, {}
+        for name in (d.founders:GetText() or ""):gmatch("[^,]+") do
+            name = strtrim(name)
+            if name ~= "" and not have[name:lower()] then have[name:lower()] = true; list[#list + 1] = name end
+        end
+        for _, name in ipairs(names) do
+            if not have[name:lower()] then have[name:lower()] = true; list[#list + 1] = name end
+        end
+        d.founders:SetText(ns.Recruit.Cut(table.concat(list, ", "), ns.History.FOUNDERS_MAX))
+    end)
+    d.charter:SetPoint("LEFT", foundersLabel, "RIGHT", 12, 0)
+    d.charter:SetHeight(20)
+    d.charter:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Guild charter", 1, 1, 1)
+        GameTooltip:AddLine("Adds the names that signed this guild's charter, as seen on this account when the "
+            .. "charter was open.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    d.charter:SetScript("OnLeave", GameTooltip_Hide)
+
+    local storyLabel = Label(d, "GameFontNormal", "Story")
+    storyLabel:SetPoint("TOPLEFT", d.founders, "BOTTOMLEFT", -6, -14)
+    d.counter = Label(d, "GameFontHighlightSmall")
+    d.counter:SetPoint("TOP", storyLabel, "TOP", 0, 0)
+    d.counter:SetPoint("RIGHT", d, "RIGHT", -20, 0)
+    local box = CreateFrame("Frame", nil, d, "InsetFrameTemplate")
+    Skin("Inset", box)
+    box:SetPoint("TOPLEFT", storyLabel, "BOTTOMLEFT", 0, -4)
+    box:SetPoint("BOTTOMRIGHT", -14, 44)
+    local scroll = CreateFrame("ScrollFrame", nil, box, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 6, -6)
+    scroll:SetPoint("BOTTOMRIGHT", -26, 6)
+    local story = CreateFrame("EditBox", nil, scroll)
+    story:SetMultiLine(true)
+    story:SetAutoFocus(false)
+    story:SetFontObject(ChatFontNormal)
+    story:SetWidth(460)
+    story:SetMaxBytes(ns.History.STORY_MAX + 1)
+    story:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    story:SetScript("OnTextChanged", UpdateCounter)
+    story:SetScript("OnCursorChanged", function(_, _, y, _, h)
+        -- Keep the cursor in view while typing.
+        local top, height = scroll:GetVerticalScroll(), scroll:GetHeight()
+        if -y < top then scroll:SetVerticalScroll(-y)
+        elseif -y + h > top + height then scroll:SetVerticalScroll(-y + h - height) end
+    end)
+    scroll:SetScrollChild(story)
+    scroll:SetScript("OnSizeChanged", function(self, w) story:SetWidth(math.max(100, w)) end)
+    box:EnableMouse(true)
+    box:SetScript("OnMouseDown", function() story:SetFocus() end)
+    d.story = story
+
+    d.save = Button(d, SAVE or "Save", 90, function()
+        if ns.History.Set(d.founded:GetText(), d.founders:GetText(), d.story:GetText()) then
+            d:Hide()
+            UI.RefreshHistory()
+        end
+    end)
+    d.save:SetPoint("RIGHT", d.cancel, "LEFT", -8, 0)
+    table.insert(UISpecialFrames, "GuildGatekeeperHistoryEdit")
+    hi.dialog = d
+    return d
+end
+
+local function OpenEditor()
+    if not ns.History.CanEdit() then return end
+    local d = hi.dialog or BuildEditDialog()
+    local h = ns.History.Get() or {}
+    d.founded:SetText(h.founded or "")
+    d.founders:SetText(h.founders or "")
+    d.story:SetText(h.story or "")
+    local names = ns.History.CharterNames()
+    d.charter:SetShown(names ~= nil)
+    if names then d.charter:SetText(("Add charter signers (%d)"):format(#names)) end
+    UpdateCounter()
+    d:Show()
+end
+
+local function Day(ts) return ts and date("%Y-%m-%d", ts) or nil end
+
+function UI.RefreshHistory()
+    if not hi.title then return end
+    local guild = IsInGuild() and GetGuildInfo("player")
+    if type(guild) ~= "string" or ns.IsSecret(guild) then guild = "" end
+    hi.title:SetText(guild ~= "" and guild or "Guild history")
+    local canEdit = ns.History.CanEdit()
+    hi.edit:SetShown(canEdit)
+    local h = ns.History.Get()
+    local any = h and ((h.founded or "") ~= "" or (h.founders or "") ~= "" or (h.story or "") ~= "")
+    hi.founded:SetText(h and (h.founded or "") ~= "" and ("|cffffd100Founded|r  " .. h.founded) or "")
+    hi.founders:SetText(h and (h.founders or "") ~= "" and ("|cffffd100Founders|r  " .. h.founders) or "")
+    local story = h and h.story or ""
+    if not any then
+        story = canEdit and "|cff8a8a8aWrite down when the guild was founded, who founded it, and its story: click "
+            .. "Edit. Everyone running Guild Gatekeeper sees it here.|r"
+            or "|cff8a8a8aThe Guild Master hasn't written the guild's story yet.|r"
+    end
+    hi.story:SetText(story)
+    hi.child:SetHeight(math.max(hi.story:GetStringHeight() + 8, 10))
+    hi.by:SetText(any and h.ts and ("|cff8a8a8aWritten by %s · %s|r"):format(h.by or "?", Day(h.ts)) or "")
+
+    local f = ns.History.Facts()
+    local facts = { ("%d members today"):format(f.members) }
+    if f.firstJoin then facts[#facts + 1] = "oldest join in the guild log: " .. Day(f.firstJoin) end
+    if f.firstSeen then facts[#facts + 1] = "Guild Gatekeeper first saw the guild: " .. Day(f.firstSeen) end
+    hi.facts:SetText(table.concat(facts, "  ·  "))
+end
+
+function BuildHistoryPage(page)
+    hi.title = Label(page, "GameFontNormalLarge")
+    hi.title:SetPoint("TOPLEFT", 18, -40)
+    hi.edit = Button(page, "Edit…", 90, OpenEditor)
+    hi.edit:SetPoint("TOPRIGHT", -14, -36)
+    hi.founded = Label(page, "GameFontHighlight")
+    hi.founded:SetPoint("TOPLEFT", hi.title, "BOTTOMLEFT", 0, -12)
+    hi.founders = Label(page, "GameFontHighlight")
+    hi.founders:SetPoint("TOPLEFT", hi.founded, "BOTTOMLEFT", 0, -6)
+    hi.founders:SetPoint("RIGHT", page, "RIGHT", -18, 0)
+    hi.founders:SetWordWrap(true)
+
+    local inset = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
+    Skin("Inset", inset)
+    inset:SetPoint("TOPLEFT", 10, -110)
+    inset:SetPoint("BOTTOMRIGHT", -10, 48)
+    local scroll = CreateFrame("ScrollFrame", nil, inset, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 12, -10)
+    scroll:SetPoint("BOTTOMRIGHT", -30, 10)
+    local child = CreateFrame("Frame", nil, scroll)
+    child:SetSize(400, 10)
+    scroll:SetScrollChild(child)
+    hi.story = child:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    hi.story:SetPoint("TOPLEFT", 0, -2)
+    hi.story:SetJustifyH("LEFT")
+    hi.story:SetJustifyV("TOP")
+    hi.story:SetSpacing(3)
+    hi.story:SetWordWrap(true)
+    scroll:SetScript("OnSizeChanged", function(_, w)
+        child:SetWidth(w)
+        hi.story:SetWidth(w - 4)
+        child:SetHeight(math.max(hi.story:GetStringHeight() + 8, 10))
+    end)
+    hi.child = child
+
+    hi.facts = Label(page, "GameFontHighlightSmall")
+    hi.facts:SetPoint("BOTTOMLEFT", 16, 28)
+    hi.facts:SetPoint("RIGHT", page, "RIGHT", -16, 0)
+    hi.by = Label(page, "GameFontHighlightSmall")
+    hi.by:SetPoint("BOTTOMLEFT", 16, 12)
+
+    page:SetScript("OnShow", function() UI.RefreshHistory() end)
+    ns.History.onReceived = function()
+        if page:IsVisible() then UI.RefreshHistory() end
+    end
+end
+end
+
+-------------------------------------------------------------------------------
 -- Tabs and window
 -------------------------------------------------------------------------------
 -- Sidebar sections, top to bottom. New sections (Alts, Bank, Audit log,
@@ -6205,6 +6402,7 @@ local SECTIONS = {
     { key = "ranks",  label = "Ranks" },
     { key = "audit",  label = "Audit log", officer = true },
     { key = "bank",   label = "Bank" },
+    { key = "history", label = "History", officer = true },
     { key = "settings", label = "Settings", always = true },
     { key = "guide", label = "Getting started" },
 }
@@ -6374,6 +6572,7 @@ local function SelectSection(key)
         ns.Audit.Request()
         UI.RefreshAudit()
     elseif key == "bank" then UI.RefreshBank()
+    elseif key == "history" then UI.RefreshHistory()
     elseif key == "charts" then UI.RefreshCharts()
     elseif key == "professions" then UI.RefreshProfessions()
     elseif key == "levels" then UI.RefreshLevels()
@@ -6610,6 +6809,7 @@ local function Build()
     BuildGuidePage(pages.guide)
     BuildAuditPage(pages.audit)
     BuildBankPage(pages.bank)
+    BuildHistoryPage(pages.history)
     BuildRanksPage(pages.ranks)
 
     frame:SetScript("OnShow", function()

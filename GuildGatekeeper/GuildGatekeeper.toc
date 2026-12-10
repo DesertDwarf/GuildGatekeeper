@@ -32,6 +32,7 @@ Recruit.lua
 Recipes.lua
 KeyCrafts.lua
 Raids.lua
+History.lua
 Comms.lua
 Inspect.lua
 Gear.lua

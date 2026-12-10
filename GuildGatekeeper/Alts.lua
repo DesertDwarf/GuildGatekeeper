@@ -134,8 +134,8 @@ end
 -------------------------------------------------------------------------------
 -- (The Inactive list moved to the Management page, which is always
 -- officers-only; an "inactive" key from an older GM's client is ignored.)
-Alts.OFFICER_PAGES = { "audit" }
-local PAGE_OK = { audit = true }
+Alts.OFFICER_PAGES = { "audit", "history" }
+local PAGE_OK = { audit = true, history = true }
 Alts.onPages = nil   -- function(): set by Comms.lua to share the GM's change
 
 function Alts.IsOfficer() return Alts.CanLink() end

@@ -20,6 +20,8 @@
 --   RD1 / RQ1 / RL1                           recipe lists, digest / request / piece (Recipes.lua)
 --   KC1 / KCD / KCQ                           key crafts: record / digest / request (KeyCrafts.lua)
 --   RP1;id;part;parts;piece                   a shared raid plan, officer to officer (Raids.lua)
+--   GH1;id;part;parts;piece / GHD;ts / GHQ     guild history, from the GM only: text / digest /
+--                                             request (History.lua)
 --   BG1 / BK1 / BD1 / BQ1                     guild bank copy, officer to officers at their rank or
 --                                             higher: gold / a tab / digest / request (Bank.lua)
 --
@@ -410,6 +412,8 @@ local function AnswerHello(sender)
         SendRules("WHISPER", sender)
         SendRecruit("WHISPER", sender)
         SendDigest(sender)
+        local history = IsGuildLeader() and ns.History.Get()
+        if history then Send(("GHD;%d"):format(history.ts or 0), "WHISPER", sender) end
         local declared = ns.Declared.Message()
         if declared then Send(declared, "WHISPER", sender) end
         local role = ns.Roles.Message()
@@ -759,6 +763,30 @@ function Comms.ShareRaidPlan(plan, name)
     return n
 end
 
+-- Guild history (History.lua): only the Guild Master's text counts.
+handlers.GH1 = function(parts, entry)
+    if entry.rankOrder ~= 1 then return end
+    if ns.History.Receive(table.concat(parts, ";"), entry, entry.name) and ns.History.onReceived then
+        ns.History.onReceived()
+    end
+end
+local historyAskedAt, historyServed = {}, {}
+handlers.GHD = function(parts, entry, sender)
+    if entry.rankOrder ~= 1 then return end
+    local ts, h = tonumber(parts[2]), ns.History.Get()
+    if not (ts and ts > (h and h.ts or 0)) then return end
+    if GetTime() - (historyAskedAt[sender] or -1000) > 30 then
+        historyAskedAt[sender] = GetTime()
+        Send("GHQ", "WHISPER", sender)
+    end
+end
+handlers.GHQ = function(parts, entry, sender)
+    if not IsGuildLeader() then return end
+    if GetTime() - (historyServed[sender] or -1000) < 60 then return end
+    historyServed[sender] = GetTime()
+    for _, msg in ipairs(ns.History.Messages()) do Send(msg, "WHISPER", sender) end
+end
+
 handlers.U1 = function(parts, entry)
     if not CanSendLinks(entry) then return end
     local alt, ts = parts[2], tonumber(parts[3])
@@ -863,6 +891,10 @@ ns.Recipes.onChange = function()
         recipeDigestPending = false
         Comms.SendRecipeDigest("GUILD")
     end)
+end
+ns.History.onChange = function()
+    if not IsInGuild() then return end
+    for _, msg in ipairs(ns.History.Messages()) do Send(msg, "GUILD") end
 end
 ns.KeyCrafts.onChange = function(rec)
     if IsInGuild() then Send(ns.KeyCrafts.Message(rec), "GUILD") end
