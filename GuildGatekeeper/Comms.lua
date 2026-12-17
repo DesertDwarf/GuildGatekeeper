@@ -945,7 +945,7 @@ end
 local function AskConsent()
     if not IsInGuild() or ns.db.settings.shareData ~= nil then return end
     StaticPopupDialogs.GUILDGATEKEEPER_SHARE = StaticPopupDialogs.GUILDGATEKEEPER_SHARE or {
-        text = "Guild Gatekeeper\n\nShare your character's spec, item level, gear, professions, and recipes "
+        text = "Guild Gatekeeper\n\nShare your character's spec, talents, item level, gear, professions, and recipes "
             .. "with guildmates who also run Guild Gatekeeper?\n\n"
             .. "Either way, you'll still see what other guildmates share.\n\n"
             .. "You can change this later under Settings.",

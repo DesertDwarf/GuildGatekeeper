@@ -2167,7 +2167,7 @@ local function BuildSettingsPage(page)
     share.Text:ClearAllPoints()
     share.Text:SetPoint("LEFT", share, "RIGHT", 4, 0)
     share.Text:SetFontObject("GameFontHighlight")
-    share.Text:SetText("Share my character's spec, item level, gear, professions, and recipes")
+    share.Text:SetText("Share my character's spec, talents, item level, gear, professions, and recipes")
     share:SetScript("OnClick", function(self)
         ns.Comms.SetSharing(self:GetChecked())
         UI.RefreshSettings()
@@ -6080,7 +6080,7 @@ local function GuideSteps()
     local users = CountGGUsers()
     Add(users > 0, "Ask guildmates to install it",
         (users == 1 and "1 guildmate runs Guild Gatekeeper. " or (users .. " guildmates run Guild Gatekeeper. "))
-        .. "With more of them, you see their spec, item level, gear, professions, and recipes without inspecting, "
+        .. "With more of them, you see their spec, talents, item level, gear, professions, and recipes without inspecting, "
         .. "alt links stay in sync between officers, and the GG column shows who has it.")
     Add(ns.Comms.IsSharing(), "Share your spec and item level",
         "Lets guildmates who run Guild Gatekeeper see them. You see what others share either way.",
